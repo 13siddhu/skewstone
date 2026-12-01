@@ -1,14 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { cssTextChange } from '../app/utils/reviews'
 import { runJobsOnce } from '../server/services/jobs'
-import { applyPageOps, createPage, getPage } from '../server/services/pages'
+import { applyPageOps, createPage, getPage, readDoc } from '../server/services/pages'
 import { createPublishHandler } from '../server/services/publish'
-import { approveReview, getReview, submitPage, summariseDiff } from '../server/services/reviews'
+import { summariseDiff } from '../server/services/reviews'
 import { createDefaultRegistry } from '../shared/blocks/registry'
 import { runChecks } from '../shared/checks'
 import { diffPages, type BlockChange } from '../shared/diff'
 import { emptyPageDoc, type PageDoc } from '../shared/page'
 import { setup } from './helpers'
+import { publishPageNow } from '../server/services/publish-now'
 
 const registry = createDefaultRegistry()
 const handlers = { publish: createPublishHandler(), send_email: { run: () => ({ skipped: true }) }, purge_cache: { run: () => ({ skipped: true }) } }
@@ -84,25 +85,22 @@ describe('custom CSS checks', () => {
   })
 })
 
-describe('review of a later CSS edit', () => {
-  it('returns css before and after without the live document', async () => {
+// Was "review of a later CSS edit" (the review screen). There is no review now; the same diff shows what changes.
+describe('a later CSS edit against live', () => {
+  it('shows css before and after', async () => {
     const s = setup()
     const { page } = createPage(s.ctx, s.editor, { title: 'Winter appeal', template: 'standard' })
     applyPageOps(s.ctx, s.editor, page.id, 0, [{ op: 'add_block', block: { id: 'b_css01', type: 'Quote', props: { text: 'They gave him a second chance.', attribution: 'A volunteer' } } }])
     const firstCss = '.wrap { color: #112233 }'
     const secondCss = '.wrap { color: #445566 }'
     applyPageOps(s.ctx, s.admin, page.id, getPage(s.ctx, page.id).revision, [{ op: 'set_block_css', blockId: 'b_css01', css: firstCss }])
-    const first = submitPage(s.ctx, s.editor, page.id)
-    approveReview(s.ctx, s.admin, first.reviewId, { versionId: first.versionId })
+    publishPageNow(s.ctx, s.admin, page.id)
     while (await runJobsOnce(s.ctx, handlers)) {}
     expect(getPage(s.ctx, page.id).page.publishedVersionId).toBeTruthy()
 
     applyPageOps(s.ctx, s.admin, page.id, getPage(s.ctx, page.id).revision, [{ op: 'set_block_css', blockId: 'b_css01', css: secondCss }])
-    const second = submitPage(s.ctx, s.editor, page.id)
-    const detail = getReview(s.ctx, s.admin, second.reviewId)
-    expect(detail.target.type).toBe('page')
-    if (!('diff' in detail)) throw new Error('expected a page review')
-    expect(detail).not.toHaveProperty('liveDoc')
-    expect(changed(detail.diff.blocks)).toMatchObject({ blockId: 'b_css01', fields: ['css'], cssBefore: firstCss, cssAfter: secondCss })
+    const row = getPage(s.ctx, page.id).page
+    const diff = diffPages(readDoc(s.ctx, row.publishedVersionId!), readDoc(s.ctx, row.draftVersionId!))
+    expect(changed(diff.blocks)).toMatchObject({ blockId: 'b_css01', fields: ['css'], cssBefore: firstCss, cssAfter: secondCss })
   })
 })

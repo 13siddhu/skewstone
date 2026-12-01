@@ -11,10 +11,7 @@ let siteName = ''
 let draftSecret = ''
 let draftId = ''
 let readSecret = ''
-let denySecret = ''
-let denyId = ''
 let publishSecret = ''
-let publishId = ''
 
 const MARKER = 'ZEBRA-PERSONALITY-MARKER'
 const REASON = 'The owner asked for a warmer, shorter voice.'
@@ -54,17 +51,13 @@ beforeAll(async () => {
   editor = new Client(server.baseUrl)
   await editor.login('editor@example.org', PASSWORD)
 
-  const draft = await admin.post('/agent/tokens', { name: 'Drafter', access: 'draft', rules: [] })
+  const draft = await admin.post('/agent/tokens', { name: 'Drafter', access: 'draft' })
   draftSecret = draft.body.secret
   draftId = draft.body.token.id
-  const reader = await admin.post('/agent/tokens', { name: 'Reader', access: 'read', rules: [] })
+  const reader = await admin.post('/agent/tokens', { name: 'Reader', access: 'read' })
   readSecret = reader.body.secret
-  const deny = await admin.post('/agent/tokens', { name: 'Deny all', access: 'draft', rules: [{ label: 'Nothing', actions: '*', result: 'deny' }] })
-  denySecret = deny.body.secret
-  denyId = deny.body.token.id
-  const publisher = await admin.post('/agent/tokens', { name: 'Publisher', access: 'draft', rules: [{ label: 'Everything', actions: '*', result: 'publish' }] })
+  const publisher = await admin.post('/agent/tokens', { name: 'Publisher', access: 'draft' })
   publishSecret = publisher.body.secret
-  publishId = publisher.body.token.id
 })
 
 afterAll(async () => {
@@ -111,11 +104,6 @@ describe('update_soul over the gateway', () => {
     expect(stripped.body.error.message).toContain('48001')
     expect(stripped.body.error.message).toContain('48,000')
 
-    const denied = await rest('/soul', { method: 'POST', token: denySecret, body: { text: 'Be warm and brief.', reason: REASON } })
-    expect(denied.status).toBe(403)
-    expect(denied.body.error.code).toBe('rule_denied')
-    const list = await admin.get('/settings/soul/proposals')
-    expect(list.body.proposals.filter((p: { tokenId: string }) => p.tokenId === denyId)).toHaveLength(0)
   })
 })
 
@@ -176,11 +164,10 @@ describe('admin decisions', () => {
     await resetSoul()
   })
 
-  it('leaves a publish-all always-allow token pending until an admin approves', async () => {
+  // Was "a publish-all always-allow token". A token acting as an admin still only proposes; an admin approves.
+  it('leaves a proposal from an admin-owned token pending until an admin approves', async () => {
     await resetSoul()
     expect(siteName).toBe('Example charity')
-    const on = await admin.post(`/agent/tokens/${publishId}/always-allow`, { permanent: true, siteName, password: PASSWORD })
-    expect(on.status).toBe(200)
     const proposed = await rest('/soul', { method: 'POST', token: publishSecret, body: { text: 'Always-allow must not apply this voice.', reason: REASON } })
     expect(proposed.status).toBe(200)
     expect(proposed.body.status).toBe('pending')

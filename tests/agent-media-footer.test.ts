@@ -9,10 +9,10 @@ import { MAX_PENDING_IMPORTS, createMediaImportHandler } from '../server/service
 import { callOperation } from '../server/services/agent/operations'
 import { revokeAgentToken } from '../server/services/agent/tokens'
 import { runJobsOnce } from '../server/services/jobs'
-import { approveReview } from '../server/services/reviews'
-import { createSitePart, editSitePart, submitSitePart } from '../server/services/site-parts'
+import { publishSitePart } from '../server/services/publish-now'
+import { createSitePart, editSitePart } from '../server/services/site-parts'
 import { defaultSitePartDoc } from '../shared/site-parts'
-import { PUBLISH_ALL, code, drain, handlers, world, type World } from './agent-helpers'
+import { code, drain, handlers, world, type World } from './agent-helpers'
 
 const REASON = 'The owner sent this for the site'
 const call = (w: World, name: string, input: Record<string, unknown>) => callOperation(w.ctx, w.agent, name, input) as any
@@ -34,7 +34,7 @@ const IMG_URL = 'https://photos.example.org/dogs/rescued-dog.png'
 
 describe('import_media', () => {
   it('queues, imports in the background, sets alt text, and the photo is then listed', async () => {
-    const w = await world([])
+    const w = await world()
     const data = await png()
     const q = call(w, 'import_media', { url: IMG_URL, alt: 'A dog resting on a blanket.', reason: REASON })
     expect(q.status).toBe('queued')
@@ -53,7 +53,7 @@ describe('import_media', () => {
   })
 
   it('returns the existing photo for a duplicate', async () => {
-    const w = await world([])
+    const w = await world()
     const data = await png()
     const f = fakeFetch({ [IMG_URL]: () => new Response(new Uint8Array(data), { headers: { 'content-type': 'image/png' } }) })
     call(w, 'import_media', { url: IMG_URL, alt: 'A dog.', reason: REASON })
@@ -65,7 +65,7 @@ describe('import_media', () => {
   })
 
   it('refuses unsafe addresses up front and private destinations at fetch time, and checks every redirect', async () => {
-    const w = await world([])
+    const w = await world()
     for (const url of ['http://photos.example.org/a.png', 'https://localhost/a.png', 'https://10.0.0.1/a.png', 'https://user:pw@photos.example.org/a.png', 'file:///etc/passwd']) {
       expect(await code(() => call(w, 'import_media', { url, alt: 'x x', reason: REASON })), url).toBe('validation_failed')
     }
@@ -84,7 +84,7 @@ describe('import_media', () => {
   })
 
   it('fails plainly for pages that are not images, missing files and oversized files', async () => {
-    const w = await world([])
+    const w = await world()
     const html = call(w, 'import_media', { url: 'https://photos.example.org/page', alt: 'A dog.', reason: REASON })
     const missing = call(w, 'import_media', { url: 'https://photos.example.org/gone.png', alt: 'A dog.', reason: REASON })
     const big = call(w, 'import_media', { url: 'https://photos.example.org/big.png', alt: 'A dog.', reason: REASON })
@@ -104,10 +104,10 @@ describe('import_media', () => {
   })
 
   it('is per token: another token cannot see the import, a revoked token cancels it, and pending imports are capped', async () => {
-    const w = await world([])
+    const w = await world()
     const q = call(w, 'import_media', { url: IMG_URL, alt: 'A dog.', reason: REASON })
     const { addToken } = await import('./agent-helpers')
-    const other = addToken(w, { name: 'Other', access: 'draft', rules: [] })
+    const other = addToken(w, { name: 'Other', access: 'draft' })
     expect(await code(() => callOperation(w.ctx, other.agent, 'get_media_import', { import_id: q.import_id }))).toBe('not_found')
     for (let i = 1; i < MAX_PENDING_IMPORTS; i++) call(w, 'import_media', { url: `${IMG_URL}?n=${i}`, alt: 'A dog.', reason: REASON })
     expect(await code(() => call(w, 'import_media', { url: IMG_URL, alt: 'A dog.', reason: REASON }))).toBe('rate_limited')
@@ -118,9 +118,9 @@ describe('import_media', () => {
   })
 
   it('needs a draft token', async () => {
-    const w = await world([])
+    const w = await world()
     const { addToken } = await import('./agent-helpers')
-    const ro = addToken(w, { name: 'Reader', access: 'read', rules: [] })
+    const ro = addToken(w, { name: 'Reader', access: 'read' })
     expect(await code(() => callOperation(w.ctx, ro.agent, 'import_media', { url: IMG_URL, alt: 'A dog.', reason: REASON }))).toBe('forbidden')
     expect(await code(() => callOperation(w.ctx, ro.agent, 'list_media', {}))).toBe('ok')
   })
@@ -128,7 +128,7 @@ describe('import_media', () => {
 
 describe('set_alt_text', () => {
   it('sets or clears alt text with no change or approval, and audits the old value', async () => {
-    const w = await world([])
+    const w = await world()
     const data = await png()
     const q = call(w, 'import_media', { url: IMG_URL, decorative: true, reason: REASON })
     await runImports(w, fakeFetch({ [IMG_URL]: () => new Response(new Uint8Array(data), { headers: { 'content-type': 'image/png' } }) }))
@@ -144,18 +144,17 @@ describe('set_alt_text', () => {
 })
 
 describe('set_footer', () => {
-  async function withFooter(rules: unknown[] = PUBLISH_ALL) {
-    const w = await world(rules)
+  async function withFooter() {
+    const w = await world()
     const id = createSitePart(w.ctx, 'footer', 'main', 'Footer')
     editSitePart(w.ctx, w.admin, id, 0, { ...(defaultSitePartDoc('footer') as object), contact: { email: 'old@example.org', phone: null, address: null } } as never)
-    const sub = submitSitePart(w.ctx, w.admin, id)
-    approveReview(w.ctx, w.approver, sub.reviewId, { versionId: sub.versionId })
+    publishSitePart(w.ctx, w.admin, id)
     await drain(w)
     return w
   }
 
-  it('changes contact, social, text and charity number as a draft, and a rule can publish it', async () => {
-    const w = await withFooter([{ label: 'Footer', actions: ['edit_footer'], result: 'publish', limits: { allowNewLinks: true } }])
+  it('changes contact, social, text and charity number as a draft, and publishes it as the token owner', async () => {
+    const w = await withFooter()
     const r = call(w, 'set_footer', {
       contact: { email: 'help@example.org', phone: '+91 98290 00000' },
       social: [{ network: 'instagram', url: 'https://instagram.com/example' }],
@@ -172,9 +171,9 @@ describe('set_footer', () => {
     expect(JSON.stringify(call(w, 'get_site_part', { kind: 'footer' }))).not.toContain('old@example.org')
   })
 
-  it('publishes as the token owner without an edit_footer rule (no address to confirm), and refuses bad values without making a change', async () => {
-    const w = await withFooter([{ label: 'Text', actions: ['edit_text'], result: 'publish' }])
-    // Was goes_to_review. The owner (admin) can edit the footer, so the token publishes it as them; a footer has no address.
+  it('needs no address to confirm for the footer, and refuses bad values without making a change', async () => {
+    const w = await withFooter()
+    // The owner (admin) can edit the footer, so the token publishes it as them; a footer has no address.
     expect(call(w, 'set_footer', { charity_number: '12345', reason: REASON }).if_you_publish.outcome).toBe('goes_live')
     const w2 = await withFooter()
     expect(await code(() => call(w2, 'set_footer', { contact: { phone: 'call us!' }, reason: REASON }))).toBe('validation_failed')
@@ -222,10 +221,6 @@ describe('set_footer', () => {
     expect(clearedLegal.result.footer_now.linksMenuKey).toBeNull()
   })
 
-  it('obeys a deny rule for edit_footer', async () => {
-    const w = await withFooter([{ label: 'Leave the footer', actions: ['edit_footer'], result: 'deny' }])
-    expect(await code(() => call(w, 'set_footer', { charity_number: '12345', reason: REASON }))).toBe('rule_denied')
-  })
 })
 
 const HEADER = {
@@ -238,12 +233,11 @@ const HEADER = {
 }
 
 describe('set_header', () => {
-  async function withHeader(rules: unknown[] = PUBLISH_ALL, extra: object = HEADER) {
-    const w = await world(rules)
+  async function withHeader(extra: object = HEADER) {
+    const w = await world()
     const id = createSitePart(w.ctx, 'header', 'main', 'Header')
     editSitePart(w.ctx, w.admin, id, 0, { ...(defaultSitePartDoc('header') as object), ...extra } as never)
-    const sub = submitSitePart(w.ctx, w.admin, id)
-    approveReview(w.ctx, w.approver, sub.reviewId, { versionId: sub.versionId })
+    publishSitePart(w.ctx, w.admin, id)
     await drain(w)
     return w
   }
@@ -294,7 +288,7 @@ describe('set_header', () => {
   })
 
   it('refuses a heart when there is no Donate button, and a bad link, and writes nothing', async () => {
-    const w = await withHeader(PUBLISH_ALL, { style: 'centred', overHero: false, cta: null, utility: { label: 'Report', target: { type: 'url', url: '/report' } } })
+    const w = await withHeader({ style: 'centred', overHero: false, cta: null, utility: { label: 'Report', target: { type: 'url', url: '/report' } } })
     const before = call(w, 'get_site_part', { kind: 'header' })
     expect(await code(() => call(w, 'set_header', { icon: 'heart', over_hero: true, reason: REASON }))).toBe('validation_failed')
     expect(await code(() => call(w, 'set_header', { icon: null, reason: REASON }))).toBe('validation_failed')
@@ -318,41 +312,24 @@ describe('set_header', () => {
     expect(afterLive.document).toEqual(live.document)
     expect(call(w, 'list_changes', {}).changes).toHaveLength(0)
     expect(call(w2, 'list_changes', {}).changes).toHaveLength(0)
-    const bare = await world(PUBLISH_ALL)
+    const bare = await world()
     expect(await code(() => call(bare, 'set_header', { over_hero: true, reason: REASON }))).toBe('not_found')
     expect(await code(() => call(bare, 'get_site_part', { kind: 'header' }))).toBe('not_found')
   })
 
-  it('publishes a new small link only when the rule allows new links, and see-through or the heart do not count as a new link', async () => {
-    const allow = await withHeader([{ label: 'Header', actions: ['edit_header'], result: 'publish', limits: { allowNewLinks: true } }])
+  it('publishes a new small link, see-through and the heart as the token owner, with no rule', async () => {
+    const allow = await withHeader()
     const published = call(allow, 'set_header', { utility: { label: 'Helpline', url: 'https://example.org/help' }, reason: REASON })
     expect(published.if_you_publish.outcome).toBe('goes_live')
     call(allow, 'publish_change', { change_id: published.change.id })
     await drain(allow)
     expect(call(allow, 'get_site_part', { kind: 'header' }).document.utility).toEqual({ label: 'Helpline', target: { type: 'url', url: 'https://example.org/help' } })
 
-    const review = await withHeader([{ label: 'Header', actions: ['edit_header'], result: 'publish' }])
-    const held = call(review, 'set_header', { utility: { label: 'Helpline', url: 'https://example.org/help' }, reason: REASON })
-    // Was goes_to_review: the rule still does not cover a new link, but the owner can edit the header, so it goes live as them.
-    expect(held.if_you_publish.outcome).toBe('goes_live')
-    expect(held.if_you_publish.reasons.join(' ')).toMatch(/adds a link/)
-    expect(held.result.header_now.utility.label).toBe('Helpline')
-
-    const seeThrough = await withHeader([{ label: 'Header', actions: ['edit_header'], result: 'publish' }])
+    const seeThrough = await withHeader()
     expect(call(seeThrough, 'set_header', { over_hero: true, reason: REASON }).if_you_publish.outcome).toBe('goes_live')
-    const heart = await withHeader([{ label: 'Header', actions: ['edit_header'], result: 'publish' }])
+    const heart = await withHeader()
     const hearted = call(heart, 'set_header', { icon: 'heart', reason: REASON })
     expect(hearted.if_you_publish.outcome).toBe('goes_live')
     expect(hearted.result.header_now.cta).toEqual({ ...HEADER.cta, icon: 'heart' })
-
-    const footerOnly = await withHeader([{ label: 'Footer only', actions: ['edit_header'], result: 'publish', targets: { siteParts: ['footer'] } }])
-    expect(call(footerOnly, 'set_header', { over_hero: true, reason: REASON }).if_you_publish.outcome).toBe('goes_live') // was goes_to_review: owner publishes
-  })
-
-  it('obeys a deny rule for edit_header and does not make a change', async () => {
-    const w = await withHeader([{ label: 'Leave the header', actions: ['edit_header'], result: 'deny' }])
-    expect(await code(() => call(w, 'set_header', { over_hero: true, reason: REASON }))).toBe('rule_denied')
-    expect(call(w, 'get_site_part', { kind: 'header' }).document.overHero).toBe(false)
-    expect(call(w, 'list_changes', {}).changes).toHaveLength(0)
   })
 })

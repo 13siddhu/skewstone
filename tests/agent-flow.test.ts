@@ -24,16 +24,16 @@ describe('the 3am takedown', () => {
     expect(r.results.map((x: any) => x.link.kind).sort()).toEqual(['button', 'menu_target', 'text_link'])
   })
 
-  it('removes the link as one draft, and a rule lets it go live', async () => {
+  it('removes the link as one draft, and it goes live once the person confirms the address', async () => {
     const r = G.removeLink(w.ctx, w.agent, parse(S.removeLinkInput, { url: SIGNUP, everywhere: true, expected_matches: 3, reason: 'Event cancelled, asked by Claire' }) as never) as any
     expect(r.change.status).toBe('open')
     expect(r.result.links_removed).toBe(3)
     expect(r.result.complete).toBe(true)
-    expect(r.if_you_publish.outcome).toBe('goes_live')
+    expect(r.if_you_publish.outcome).toBe('goes_live_after_confirm')
     // Nothing is live yet.
     expect(JSON.stringify(readDoc(w.ctx, requirePage(w.ctx, w.pageId).publishedVersionId!))).toContain(SIGNUP)
 
-    const p = G.publishChange(w.ctx, w.agent, { change_id: r.change.id }) as any
+    const p = G.publishChange(w.ctx, w.agent, { change_id: r.change.id, confirm_url: '/events' }) as any
     expect(p.result.published).toBe(true)
     expect(p.change.status).toBe('publishing')
     await drain(w)

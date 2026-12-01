@@ -1,7 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { Client } from './client'
 import { ADMIN_EMAIL, PASSWORD, startServer, type TestServer } from './server'
-import { RULE_PRESETS } from '../../shared/agent/presets'
 
 // The agent gateway over real HTTP: REST, MCP, tokens, the admin screens' API, and Cloudflare Access bypass.
 let server: TestServer
@@ -36,7 +35,6 @@ beforeAll(async () => {
   server = await startServer({ SITEBUILDER_AGENT_GATEWAY: '1' })
   admin = new Client(server.baseUrl)
   await admin.login(ADMIN_EMAIL, PASSWORD)
-  expect((await admin.patch('/settings', { workflow: { selfApproval: true } })).status).toBe(200)
   const created = await admin.post('/pages', { title: 'Partners', template: 'standard' })
   pageId = created.body.page.id
   const e = await admin.post(`/pages/${pageId}/ops`, { baseRevision: 0, ops: [{ op: 'set_seo', description: 'Our partners' }, { op: 'add_block', block: { type: 'RichText', props: { content: para('our partner') } } }] })
@@ -63,8 +61,7 @@ describe('the gateway is off unless switched on', () => {
 
 describe('tokens and the admin API', () => {
   it('makes a token, shows the secret once, and never lists it', async () => {
-    const preset = RULE_PRESETS.find((p) => p.key === 'takedown')!
-    const made = await admin.post('/agent/tokens', { name: 'Claude, emergencies', access: preset.access, rules: preset.rules })
+    const made = await admin.post('/agent/tokens', { name: 'Claude, emergencies', access: 'draft' })
     expect(made.status).toBe(200)
     secret = made.body.secret
     tokenId = made.body.token.id
@@ -76,22 +73,12 @@ describe('tokens and the admin API', () => {
     expect((await new Client(server.baseUrl).post('/agent/tokens', { name: 'nope' })).status).toBe(401)
   })
 
-  it('switches always-allow on permanently, shows it in the listing, and switches it off', async () => {
-    const name = (await rest('/site')).body.site.name as string
-    const url = `/agent/tokens/${tokenId}/always-allow`
-    expect((await admin.post(url, { permanent: true, siteName: 'Wrong', password: PASSWORD })).status).toBe(400)
-    expect((await admin.post(url, { permanent: true, siteName: name, password: 'not the password' })).status).toBe(403)
-    expect((await admin.post(url, { siteName: name, password: PASSWORD })).status).toBe(400)
-    expect((await admin.post(url, { days: 2, permanent: true, siteName: name, password: PASSWORD })).status).toBe(400)
-    const on = await admin.post(url, { permanent: true, siteName: name, password: PASSWORD })
-    expect(on.status).toBe(200)
-    expect(on.body.token.alwaysAllow).toEqual({ permanent: true, until: null })
-    expect((await admin.get('/agent/tokens')).body.tokens.find((t: any) => t.id === tokenId).alwaysAllow).toEqual({ permanent: true, until: null })
-    expect((await rest('/site')).body.you.always_allow).toEqual({ permanent: true, until: null })
-    const off = await admin.del(url)
-    expect(off.status).toBe(200)
-    expect(off.body.token.alwaysAllow).toBeNull()
-    expect((await rest('/site')).body.you.always_allow).toBeNull()
+  // Always-allow and token rules were removed on 2 Dec 2026: a token is its owner. The old routes are gone.
+  it('has no always-allow or presets routes, and refuses rules on a token', async () => {
+    expect((await admin.post(`/agent/tokens/${tokenId}/always-allow`, { permanent: true })).status).toBe(404)
+    expect((await admin.get('/agent/presets')).status).toBe(404)
+    expect((await admin.post('/agent/tokens', { name: 'With rules', access: 'draft', rules: [] })).status).toBe(400)
+    expect(JSON.stringify((await admin.get('/agent/tokens')).body)).not.toMatch(/always.?allow|"rules"/i)
   })
 
   it('refuses requests without a good token, with the right headers', async () => {
@@ -115,10 +102,10 @@ describe('REST', () => {
     expect(Object.keys(r.body.paths)).toContain('/edits/remove-link')
   })
 
-  it('takes a link down end to end: find, remove as a draft, publish by rule, see it live, undo', async () => {
+  it('takes a link down end to end: find, remove as a draft, publish once the address is confirmed, see it live, undo', async () => {
     const site = await rest('/site')
     expect(site.status).toBe(200)
-    expect(site.body.you.can_publish_by_yourself).toBe(true)
+    expect(site.body.you.can_publish_pages).toBe(true)
 
     const found = await rest(`/links?url=${encodeURIComponent(LINK)}`)
     expect(found.body.total).toBe(1)
@@ -130,11 +117,13 @@ describe('REST', () => {
 
     const removed = await rest('/edits/remove-link', { method: 'POST', body: { url: LINK, everywhere: true, expected_matches: 1, reason: 'The owner asked to take down the old partner link.' } })
     expect(removed.status).toBe(200)
-    expect(removed.body.if_you_publish.outcome).toBe('goes_live')
+    expect(removed.body.if_you_publish.outcome).toBe('goes_live_after_confirm')
     const id = removed.body.change.id as string
     expect((await admin.get(`/pages/${pageId}`)).body.page.publishedVersionId).toBeTruthy()
 
-    const published = await rest(`/changes/${id}/publish`, { method: 'POST', body: {} })
+    const unconfirmed = await rest(`/changes/${id}/publish`, { method: 'POST', body: {} })
+    expect(unconfirmed.body.error.code).toBe('confirmation_required')
+    const published = await rest(`/changes/${id}/publish`, { method: 'POST', body: { confirm_url: '/partners' } })
     expect(published.status).toBe(200)
     expect(published.body.result.published).toBe(true)
     const done = await until(() => rest(`/changes/${id}`), (r) => r.body.change.status === 'published')
@@ -160,8 +149,9 @@ describe('REST', () => {
   })
 })
 
+// Was "stays pending review under an edit_sections publish rule". CSS follows the page edit right now.
 describe('removing a section that has custom CSS', () => {
-  it('stays pending review under an edit_sections publish rule, and the live page is unchanged', async () => {
+  it('goes live as the token owner once the address is confirmed', async () => {
     const created = await admin.post('/pages', { title: 'Styled note', template: 'standard' })
     const id = created.body.page.id as string
     const sheet = 'a { color: #123456 }'
@@ -181,20 +171,20 @@ describe('removing a section that has custom CSS', () => {
     expect((await admin.job(ok.body.jobId)).state).toBe('done')
     const publishedVersionId = (await admin.get(`/pages/${id}`)).body.page.publishedVersionId as string
 
-    const made = await admin.post('/agent/tokens', { name: 'Section editor', access: 'draft', rules: [{ label: 'Sections', actions: ['edit_sections'], result: 'publish' }] })
+    const made = await admin.post('/agent/tokens', { name: 'Section editor', access: 'draft' })
     expect(made.status).toBe(200)
     const token = made.body.secret as string
     const removed = await rest('/edits/remove-component', { method: 'POST', token, body: { page_id: id, block_id: quoteId, reason: 'The owner asked to remove the styled quote.' } })
     expect(removed.status).toBe(200)
-    expect(removed.body.if_you_publish.outcome).toBe('goes_to_review')
-    expect(removed.body.if_you_publish.reasons[0]).toMatch(/Custom CSS always needs a person to review it/)
+    expect(removed.body.if_you_publish.outcome).toBe('goes_live_after_confirm')
     const changeId = removed.body.change.id as string
-    const published = await rest(`/changes/${changeId}/publish`, { method: 'POST', token, body: {} })
+    const published = await rest(`/changes/${changeId}/publish`, { method: 'POST', token, body: { confirm_url: (await admin.get(`/pages/${id}`)).body.page.path } })
     expect(published.status).toBe(200)
-    expect(published.body.result.published).toBe(false)
-    expect(published.body.change.status).toBe('review')
-    const live = await admin.get(`/pages/${id}/versions/${publishedVersionId}`)
-    expect(live.body.doc.blocks.find((b: { id: string }) => b.id === quoteId).css).toBe(sheet)
+    expect(published.body.result.published).toBe(true)
+    const done = await until(() => rest(`/changes/${changeId}`, { token }), (r) => r.body.change.status === 'published')
+    expect(done.body.change.status).toBe('published')
+    const live = await admin.get(`/pages/${id}`)
+    expect(live.body.page.publishedVersionId).not.toBe(publishedVersionId)
   })
 })
 

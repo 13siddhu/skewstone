@@ -3,11 +3,11 @@ import { AppError } from '../server/services/errors'
 import { runJobsOnce } from '../server/services/jobs'
 import { applyPageOps, binPage, createPage } from '../server/services/pages'
 import { createPublishHandler, currentRelease, pagesLinkingTo, rollbackSite } from '../server/services/publish'
-import { approveReview, getReview, sendBackReview, submitPage } from '../server/services/reviews'
-import { createSitePart, editSitePart, getSitePart, listSiteParts, listSitePartVersions, submitSitePart } from '../server/services/site-parts'
+import { createSitePart, editSitePart, getSitePart, listSiteParts, listSitePartVersions } from '../server/services/site-parts'
 import { defaultSitePartDoc, sitePartLinks, validateSitePartDoc, type BannerDoc, type FooterDoc, type HeaderDoc } from '../shared/site-parts'
 import { richTextFromParagraphs } from '../shared/richtext'
 import { setup } from './helpers'
+import { publishPageNow, publishSitePart } from '../server/services/publish-now'
 
 function code(fn: () => unknown): string {
   try {
@@ -24,8 +24,7 @@ const handlers = { publish: createPublishHandler(), purge_cache: { run: () => ({
 async function livePage(s: ReturnType<typeof setup>, title: string) {
   const { page } = createPage(s.ctx, s.editor, { title, template: 'standard' })
   applyPageOps(s.ctx, s.editor, page.id, 0, [{ op: 'set_seo', description: `${title} page` }])
-  const sub = submitPage(s.ctx, s.editor, page.id)
-  approveReview(s.ctx, s.approver, sub.reviewId, { versionId: sub.versionId })
+  const sub = publishPageNow(s.ctx, s.approver, page.id)
   await runJobsOnce(s.ctx, handlers)
   return page
 }
@@ -68,11 +67,10 @@ describe('site parts', () => {
     // A menu that links to a page stops that page being binned.
     expect(code(() => binPage(s.ctx, s.editor, draftPage.id))).toBe('invalid_state')
 
-    const sub = submitSitePart(s.ctx, s.approver, menuId)
+    // Whoever may edit the menu publishes it; nobody approves it (2 Dec 2026).
+    expect(code(() => publishSitePart(s.ctx, s.editor, menuId))).toBe('forbidden')
+    const sub = publishSitePart(s.ctx, s.approver, menuId)
     expect(sub.summary).toBe('New main menu')
-    expect(getReview(s.ctx, s.admin, sub.reviewId).target.type).toBe('site_part')
-    expect(code(() => approveReview(s.ctx, s.approver, sub.reviewId, { versionId: sub.versionId }))).toBe('forbidden')
-    approveReview(s.ctx, s.admin, sub.reviewId, { versionId: sub.versionId })
     await runJobsOnce(s.ctx, handlers)
     const part = getSitePart(s.ctx, menuId)
     expect(part.part.workflowState).toBe('published')
@@ -87,31 +85,6 @@ describe('site parts', () => {
     expect(getSitePart(s.ctx, menuId).part.workflowState).toBe('draft')
   })
 
-  it('editing withdraws a pending review and send back returns it to rest', () => {
-    const s = setup()
-    const id = createSitePart(s.ctx, 'banner', 'banner', 'Banner')
-    editSitePart(s.ctx, s.approver, id, 0, { schemaVersion: 1, enabled: true, message: 'Winter appeal now on' })
-    const sub = submitSitePart(s.ctx, s.approver, id)
-    expect(getSitePart(s.ctx, id).part.workflowState).toBe('in_review')
-    const r = editSitePart(s.ctx, s.approver, id, 1, { schemaVersion: 1, enabled: true, message: 'Winter appeal: double your gift' })
-    expect(r.reviewWithdrawn).toBe(true)
-    expect(code(() => approveReview(s.ctx, s.admin, sub.reviewId, { versionId: sub.versionId }))).toBe('invalid_state')
-    const sub2 = submitSitePart(s.ctx, s.approver, id)
-    sendBackReview(s.ctx, s.admin, sub2.reviewId, 'Shorter please')
-    expect(getSitePart(s.ctx, id).part.workflowState).toBe('draft')
-  })
-
-  it('does not withdraw a pending review when the same draft is saved again', () => {
-    const s = setup()
-    const id = createSitePart(s.ctx, 'banner', 'banner', 'Banner')
-    const doc = { schemaVersion: 1 as const, enabled: true, message: 'Winter appeal now on' }
-    const saved = editSitePart(s.ctx, s.approver, id, 0, doc)
-    submitSitePart(s.ctx, s.approver, id)
-    const again = editSitePart(s.ctx, s.approver, id, saved.revision, doc)
-    expect(again.reviewWithdrawn).toBe(false)
-    expect(again.revision).toBe(saved.revision)
-    expect(getSitePart(s.ctx, id).part.workflowState).toBe('in_review')
-  })
 })
 
 const oldHeader = {
@@ -286,8 +259,7 @@ describe('site parts saved before the optional shell fields', () => {
 
 async function publishPart(s: ReturnType<typeof setup>, id: string, doc: unknown) {
   const saved = editSitePart(s.ctx, s.approver, id, getSitePart(s.ctx, id).revision, doc)
-  const sub = submitSitePart(s.ctx, s.approver, id)
-  approveReview(s.ctx, s.admin, sub.reviewId, { versionId: sub.versionId })
+  publishSitePart(s.ctx, s.admin, id)
   await runJobsOnce(s.ctx, handlers)
   return saved
 }

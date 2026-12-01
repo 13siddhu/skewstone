@@ -6,8 +6,8 @@ import { emptyPageDoc } from '../shared/page'
 import { auditEvents } from '../server/db/schema'
 import { AppError } from '../server/services/errors'
 import { applyPageOps, createPage, getPage, undoOp } from '../server/services/pages'
-import { submitPage } from '../server/services/reviews'
 import { setup } from './helpers'
+import { publishPageNow } from '../server/services/publish-now'
 
 const registry = createDefaultRegistry()
 let n = 0
@@ -106,21 +106,16 @@ function pageWithQuote(s: ReturnType<typeof setup>) {
 }
 
 describe('custom CSS operations', () => {
-  it('lets only an admin set or clear custom CSS', () => {
+  // Page CSS follows the page edit right (Spencer, 2 Dec 2026): anyone who can edit the page, a publisher included.
+  it('lets anyone who can edit the page set or clear custom CSS', () => {
     const s = setup()
     const pageId = pageWithQuote(s)
     const before = getPage(s.ctx, pageId)
-    const refused = err(() => applyPageOps(s.ctx, s.editor, pageId, before.revision, [{ op: 'set_block_css', blockId: 'b_css01', css: CSS }]))
-    expect(refused.code).toBe('forbidden')
-    expect(refused.message).toBe('Custom CSS changes need an admin.')
-    expect(getPage(s.ctx, pageId).revision).toBe(before.revision)
-    expect(getPage(s.ctx, pageId).doc.blocks[0]!.css).toBeUndefined()
-
-    const set = applyPageOps(s.ctx, s.admin, pageId, before.revision, [{ op: 'set_block_css', blockId: 'b_css01', css: CSS }])
+    const set = applyPageOps(s.ctx, s.publisher, pageId, before.revision, [{ op: 'set_block_css', blockId: 'b_css01', css: CSS }])
     expect(set.doc.blocks[0]!.css).toBe(CSS)
-    const cleared = applyPageOps(s.ctx, s.admin, pageId, set.revision, [{ op: 'set_block_css', blockId: 'b_css01', css: ' \n ' }])
+    const cleared = applyPageOps(s.ctx, s.editor, pageId, set.revision, [{ op: 'set_block_css', blockId: 'b_css01', css: ' \n ' }])
     expect(cleared.doc.blocks[0]!.css).toBeUndefined()
-    const back = undoOp(s.ctx, s.admin, pageId, cleared.opIds[0]!)
+    const back = undoOp(s.ctx, s.editor, pageId, cleared.opIds[0]!)
     expect(back.doc.blocks[0]!.css).toBe(CSS)
   })
 
@@ -151,23 +146,13 @@ describe('custom CSS operations', () => {
     expect(doc.blocks[0]!.props.text).toBe(QUOTE.text)
   })
 
-  it('lets an editor duplicate the exact CSS and refuses any other copy', () => {
+  it('lets an editor add a section with CSS of its own, and drops blank CSS', () => {
     const s = setup()
     const pageId = pageWithQuote(s)
-    applyPageOps(s.ctx, s.admin, pageId, getPage(s.ctx, pageId).revision, [{ op: 'set_block_css', blockId: 'b_css01', css: CSS }])
     const rev = getPage(s.ctx, pageId).revision
-    const invented = err(() => applyPageOps(s.ctx, s.editor, pageId, rev, [{ op: 'add_block', afterBlockId: 'b_css01', block: { id: 'b_css02', type: 'Quote', props: QUOTE, css: '.a { color: blue }' } }]))
-    expect(invented.code).toBe('forbidden')
-    expect(invented.message).toBe('Custom CSS changes need an admin.')
-    const loose = err(() => applyPageOps(s.ctx, s.editor, pageId, rev, [{ op: 'add_block', block: { id: 'b_css03', type: 'Quote', props: QUOTE, css: CSS } }]))
-    expect(loose.code).toBe('forbidden')
-    const trimmed = err(() => applyPageOps(s.ctx, s.editor, pageId, rev, [{ op: 'add_block', afterBlockId: 'b_css01', block: { id: 'b_css04', type: 'Quote', props: QUOTE, css: CSS.trim() } }]))
-    expect(trimmed.code).toBe('forbidden')
-    expect(getPage(s.ctx, pageId).revision).toBe(rev)
-
-    const copied = applyPageOps(s.ctx, s.editor, pageId, rev, [{ op: 'add_block', afterBlockId: 'b_css01', block: { id: 'b_css02', type: 'Quote', props: QUOTE, css: CSS } }])
-    expect(copied.doc.blocks.find((block) => block.id === 'b_css02')?.css).toBe(CSS)
-    const blank = applyPageOps(s.ctx, s.editor, pageId, copied.revision, [{ op: 'add_block', block: { id: 'b_css05', type: 'Quote', props: QUOTE, css: '  ' } }])
+    const added = applyPageOps(s.ctx, s.editor, pageId, rev, [{ op: 'add_block', afterBlockId: 'b_css01', block: { id: 'b_css02', type: 'Quote', props: QUOTE, css: '.a { color: blue }' } }])
+    expect(added.doc.blocks.find((block) => block.id === 'b_css02')?.css).toBe('.a { color: blue }')
+    const blank = applyPageOps(s.ctx, s.editor, pageId, added.revision, [{ op: 'add_block', block: { id: 'b_css05', type: 'Quote', props: QUOTE, css: '  ' } }])
     expect(blank.doc.blocks.find((block) => block.id === 'b_css05')?.css).toBeUndefined()
   })
 
@@ -215,7 +200,7 @@ describe('custom CSS operations', () => {
     const s = setup()
     const pageId = pageWithQuote(s)
     applyPageOps(s.ctx, s.admin, pageId, getPage(s.ctx, pageId).revision, [{ op: 'set_block_css', blockId: 'b_css01', css: '.a { position: fixed; display: none; opacity: 0.5 }' }])
-    const sub = submitPage(s.ctx, s.editor, pageId)
+    const sub = publishPageNow(s.ctx, s.editor, pageId)
     expect(sub.warnings.filter((warning) => warning.path === 'blocks.0.css').map((warning) => warning.message)).toEqual([
       'This CSS uses position: fixed, so it can cover other parts of the page.',
       'This CSS hides something (display: none, visibility: hidden or opacity: 0).',

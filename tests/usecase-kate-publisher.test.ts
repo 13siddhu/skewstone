@@ -29,7 +29,7 @@ const text = (s: string) => ({ type: 'RichText', props: { content: richTextFromP
 type Kate = { id: string; role: any; isOperator: boolean }
 
 async function kateWorld(role: 'publisher' | 'editor' = 'publisher') {
-  const w = await world([])
+  const w = await world()
   updateSettings(w.ctx, w.admin, { primaryDomain: DOMAIN })
   const { user } = createUser(w.ctx, { email: 'kate@example.org', name: 'Kate', role: role as any, password: PASSWORD_FOR_TESTS })
   const kate: Kate = { id: user.id, role: user.role, isOperator: false }
@@ -42,7 +42,7 @@ type KW = Awaited<ReturnType<typeof kateWorld>>
  * so that "the gateway enforces the owner's role" is tested separately from "the mint API can set an owner".
  */
 function kateToken(w: KW) {
-  const made = createAgentToken(w.ctx, w.admin, { name: "Kate's ChatGPT", access: 'draft', rules: [] })
+  const made = createAgentToken(w.ctx, w.admin, { name: "Kate's ChatGPT", access: 'draft' })
   w.ctx.db.update(agentTokens).set({ ownerUserId: w.kate.id }).where(eq(agentTokens.id, made.token.id)).run()
   return authenticateAgent(w.ctx, made.secret, null)
 }
@@ -83,7 +83,7 @@ describe('Kate as a person (Publisher) in the builder', () => {
 describe("Kate's AI token belongs to her account", () => {
   it('an admin can mint a token owned by Kate (proposed contract: ownerUserId), and it acts as Kate', async () => {
     const w = await kateWorld()
-    const made = createAgentToken(w.ctx, w.admin, { name: "Kate's ChatGPT", access: 'draft', rules: [], ownerUserId: w.kate.id } as any)
+    const made = createAgentToken(w.ctx, w.admin, { name: "Kate's ChatGPT", access: 'draft', ownerUserId: w.kate.id } as any)
     expect(made.token.ownerUserId).toBe(w.kate.id)
     const agent = authenticateAgent(w.ctx, made.secret, null)
     expect(agent.actor.id).toBe(w.kate.id)
@@ -99,7 +99,7 @@ describe("Kate's AI token belongs to her account", () => {
     expect(site.you.can_update).toEqual(expect.arrayContaining(['pages']))
     expect(site.you.cannot_update).toEqual(expect.arrayContaining(['settings', 'menu', 'header', 'footer', 'branding', 'templates']))
     expect(site.you.can_update).not.toEqual(expect.arrayContaining(['menu']))
-    expect(site.you.can_publish_by_yourself).toBe(true) // pages, after Kate confirms
+    expect(site.you.can_publish_pages).toBe(true) // pages, after Kate confirms
   })
 
 })

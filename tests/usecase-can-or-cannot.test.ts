@@ -268,7 +268,7 @@ describe('no approval workflow is left', () => {
     for (const f of ['app/pages/approvals', 'app/components/approvals', 'app/pages/settings/workflow.vue', 'server/api/v1/reviews/[id]/approve.post.ts', 'server/api/v1/reviews/[id]/send-back.post.ts', 'server/api/v1/agent/changes/[id]/approve.post.ts']) expect(existsSync(f), f).toBe(false)
     expect('workflow' in siteSettingsSchema.shape).toBe(false)
     expect('workflow' in readSettings({ workflow: { selfApproval: true } })).toBe(false)
-    expect(OPERATIONS.map((o) => o.name).filter((n) => /approve|review/.test(n))).toEqual([])
+    expect(OPERATIONS.map((o) => o.name).filter((n) => /approve|(^|_)review/.test(n))).toEqual([])
   })
 
   it('publishing never leaves anything pending on another person', async () => {

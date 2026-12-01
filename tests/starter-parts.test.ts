@@ -3,11 +3,11 @@ import { eq } from 'drizzle-orm'
 import { runJobsOnce } from '../server/services/jobs'
 import { createPage } from '../server/services/pages'
 import { currentRelease } from '../server/services/publish'
-import { approveReview, submitPage } from '../server/services/reviews'
 import { createSitePart, editSitePart, publishUntouchedStarterPart, requireSitePart } from '../server/services/site-parts'
 import { siteParts } from '../server/db/schema'
 import { createPublishHandler } from '../server/services/publish'
 import { setup } from './helpers'
+import { publishPageNow } from '../server/services/publish-now'
 
 const handlers = { publish: createPublishHandler(), purge_cache: { run: () => ({}) }, send_email: { run: () => ({}) } }
 
@@ -23,8 +23,7 @@ describe('starter header, menu and footer', () => {
     expect(requireSitePart(s.ctx, legal).publishedVersionId).toBeNull()
 
     const { page } = createPage(s.ctx, s.editor, { title: 'Home', template: 'standard' })
-    const sub = submitPage(s.ctx, s.editor, page.id)
-    approveReview(s.ctx, s.approver, sub.reviewId, { versionId: sub.versionId })
+    const sub = publishPageNow(s.ctx, s.approver, page.id)
     await runJobsOnce(s.ctx, handlers)
     const manifest = currentRelease(s.ctx)!.manifest
     expect(manifest.siteParts[menu]).toBe(requireSitePart(s.ctx, menu).publishedVersionId)

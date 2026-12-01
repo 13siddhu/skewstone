@@ -6,16 +6,15 @@ import { writeTarGz } from '../shared/plugins/archive'
 import { agentCalls, auditEvents, notifications, pluginProposals, plugins } from '../server/db/schema'
 import { toolList } from '../server/services/agent/mcp'
 import { callOperation } from '../server/services/agent/operations'
-import { authenticateAgent, enableAlwaysAllow } from '../server/services/agent/tokens'
 import { AppError } from '../server/services/errors'
 import { applyPageOps, readDoc, requirePage } from '../server/services/pages'
 import { installPluginArchive } from '../server/services/plugins/install'
 import { disablePlugin } from '../server/services/plugins/lifecycle'
 import { clearPluginRuntimes } from '../server/services/plugins/runtime'
-import { approveReview } from '../server/services/reviews'
-import { editTemplate, getTemplate, getTemplateRules, listTemplates, submitTemplate } from '../server/services/templates'
+import { publishTemplate } from '../server/services/publish-now'
+import { editTemplate, getTemplate, getTemplateRules, listTemplates } from '../server/services/templates'
 import { setBlockRegistry } from '../server/utils/state'
-import { PASSWORD_FOR_TESTS, PUBLISH_ALL, addToken, code, drain, world, type World } from './agent-helpers'
+import { addToken, code, drain, world, type World } from './agent-helpers'
 
 afterEach(() => {
   setBlockRegistry(createDefaultRegistry())
@@ -25,7 +24,7 @@ afterEach(() => {
 const REASON = 'The owner asked for a short note section.'
 const MARKER = 'Marker sentence for the note block only.'
 const TEXT_ONLY = 'Upload this plugin from Settings, Plugins. The agent tool accepts text files only.'
-const NEXT_STEPS = 'Nothing is installed until a person approves it on Settings, Plugins. Rules and always-allow cannot install it.'
+const NEXT_STEPS = 'Nothing is installed until a person approves it on Settings, Plugins.'
 const CLOSED = 'This plugin block is not open to agents.'
 const FILE_MARKER = 'PACKAGE-MARKER-9'
 
@@ -138,8 +137,7 @@ async function allow(w: World, types: string[]) {
   const extra = types.filter((type) => !current.doc.allowedBlocks.includes(type))
   if (!extra.length) return
   editTemplate(w.ctx, w.admin, row.id, current.revision, { ...current.doc, allowedBlocks: [...current.doc.allowedBlocks, ...extra] })
-  const sub = submitTemplate(w.ctx, w.admin, row.id)
-  approveReview(w.ctx, w.approver, sub.reviewId, { versionId: sub.versionId })
+  publishTemplate(w.ctx, w.admin, row.id)
   await drain(w)
   const rules = getTemplateRules(w.ctx, 'standard')
   for (const type of types) expect(rules?.allowedBlocks, type).toContain(type)
@@ -191,33 +189,15 @@ describe('propose_plugin', () => {
     expect(w.ctx.db.select().from(notifications).all()).toHaveLength(notes)
   })
 
-  it('stays pending under always-allow and a publish-all rule', async () => {
-    const w = await world(PUBLISH_ALL)
-    enableAlwaysAllow(w.ctx, w.admin, w.tokenId, { days: 1, siteName: 'Test charity', password: PASSWORD_FOR_TESTS })
-    const agent = authenticateAgent(w.ctx, w.secret, null)
-    const r = await call(w, 'propose_plugin', { files: textFiles(manifest('allow-note', [noteBlock()])), reason: REASON }, agent)
+  // Plugin approve stays a person's step (Spencer, 2 Dec 2026), even for a token that acts as an admin.
+  it('stays pending even though the token acts as an admin', async () => {
+    const w = await world()
+    expect(w.agent.actor.role).toBe('admin')
+    const r = await call(w, 'propose_plugin', { files: textFiles(manifest('allow-note', [noteBlock()])), reason: REASON })
     expect(r.status).toBe('pending')
     expect(r.next_steps).toBe(NEXT_STEPS)
     expect(w.ctx.db.select().from(plugins).all()).toHaveLength(0)
     expect(w.ctx.db.select().from(pluginProposals).all()[0]?.status).toBe('pending')
-  })
-
-  it('refuses an unscoped deny of every action and stores nothing', async () => {
-    const w = await world([{ label: 'Nothing', actions: '*', result: 'deny' }])
-    const err = await raised(() => call(w, 'propose_plugin', { files: textFiles(manifest('denied-note', [noteBlock()])), reason: REASON }))
-    expect(err.code).toBe('rule_denied')
-    expect(err.message).toContain('Nothing')
-    expect(w.ctx.db.select().from(pluginProposals).all()).toHaveLength(0)
-    expect(w.ctx.db.select().from(plugins).all()).toHaveLength(0)
-    expect(w.ctx.db.select().from(auditEvents).where(eq(auditEvents.action, 'plugin.proposal_created')).all()).toHaveLength(0)
-  })
-
-  it('still stores a proposal when the deny rule is limited to one page', async () => {
-    const w = await world([{ label: 'Not the events page', actions: '*', targets: { pagePaths: ['/events'] }, result: 'deny' }])
-    const r = await call(w, 'propose_plugin', { files: textFiles(manifest('scoped-note', [noteBlock()])), reason: REASON })
-    expect(r.status).toBe('pending')
-    expect(w.ctx.db.select().from(pluginProposals).all()).toHaveLength(1)
-    expect(w.ctx.db.select().from(plugins).all()).toHaveLength(0)
   })
 
   it('refuses a file that is not text, and a second pending proposal for the same plugin', async () => {
@@ -247,8 +227,8 @@ describe('propose_plugin', () => {
 })
 
 describe('plugin blocks and the agent', () => {
-  it('drafts a writable block, sets the money floor only for a money block, and keeps describe off the tool list', async () => {
-    const w = await world(PUBLISH_ALL)
+  it('drafts a writable block, warns about money only for a money block, and keeps describe off the tool list', async () => {
+    const w = await world()
     await installPluginArchive(w.ctx, w.admin, pack(kit()), null)
     await allow(w, ['agent-kit/Note', 'agent-kit/Gift'])
 
@@ -275,22 +255,19 @@ describe('plugin blocks and the agent', () => {
     expect(await code(() => call(w, 'edit_component', { page_id: w.pageId, block_id: hero.id, props: { accountRef: 'acct-1' }, reason: REASON }))).not.toBe('never_list')
     call(w, 'discard_change', { change_id: edited.change.id })
 
-    enableAlwaysAllow(w.ctx, w.admin, w.tokenId, { days: 1, siteName: 'Test charity', password: PASSWORD_FOR_TESTS })
-    const agent = authenticateAgent(w.ctx, w.secret, null)
-    const plain = call(w, 'add_component', { path: '/events', type: 'agent-kit/Note', props: { heading: 'Hello' }, reason: REASON }, agent)
-    expect(plain.if_you_publish.outcome, JSON.stringify(plain.if_you_publish)).toBe('goes_live')
-    expect(plain.if_you_publish.reasons.join(' ')).not.toMatch(/money section/)
-    call(w, 'discard_change', { change_id: plain.change.id }, agent)
-    const money = call(w, 'add_component', { path: '/events', type: 'agent-kit/Gift', props: { heading: 'Hello' }, reason: REASON }, agent)
-    // Was goes_to_review. Always-allow still refuses a money section, so the token publishes as its person only after
-    // the address is confirmed (the person can edit pages, money sections included).
+    const plain = call(w, 'add_component', { path: '/events', type: 'agent-kit/Note', props: { heading: 'Hello' }, reason: REASON })
+    expect(plain.if_you_publish.outcome, JSON.stringify(plain.if_you_publish)).toBe('goes_live_after_confirm')
+    expect((plain.if_you_publish.warnings ?? []).join(' ')).not.toMatch(/money section/)
+    call(w, 'discard_change', { change_id: plain.change.id })
+    const money = call(w, 'add_component', { path: '/events', type: 'agent-kit/Gift', props: { heading: 'Hello' }, reason: REASON })
+    // Was goes_to_review. A money section is a warning now; the person publishes after confirming the address.
     expect(money.if_you_publish.outcome).toBe('goes_live_after_confirm')
-    expect(money.if_you_publish.reasons.join(' ')).toMatch(/money section/)
-    expect(await code(() => call(w, 'publish_change', { change_id: money.change.id }, agent))).toBe('confirmation_required')
+    expect(money.if_you_publish.warnings.join(' ')).toMatch(/money section/)
+    expect(await code(() => call(w, 'publish_change', { change_id: money.change.id }))).toBe('confirmation_required')
   })
 
   it('refuses a block that is not open to agents, including one whose plugin is off', async () => {
-    const w = await world(PUBLISH_ALL)
+    const w = await world()
     await installPluginArchive(w.ctx, w.admin, pack(closedDoc()), null)
     const shelf = await installPluginArchive(w.ctx, w.admin, pack(manifest('shelf-note', [noteBlock({ agent: { writable: true, describe: 'A shelf note.' } })])), null)
     await allow(w, ['closed-note/Note', 'shelf-note/Note'])

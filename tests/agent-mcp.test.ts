@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { AppError } from '../server/services/errors'
 import { handleRpc, parseRpc, toolList, type RpcRequest } from '../server/services/agent/mcp'
 import { PROMPTS, RECIPES, RESOURCES, SERVER_INSTRUCTIONS, SERVER_INSTRUCTIONS_ESSENTIALS } from '../server/services/agent/mcp-docs'
-import { AGENT_BUDGET_TOKENS, AGENT_LOAD_BUDGET_TOKENS, AGENT_RULES_MAX_CHARS, MIN_CONTEXT_TOKENS, SERVER_INSTRUCTIONS_ESSENTIALS_MAX_CHARS, TOOL_DESCRIPTION_MAX_CHARS, TOOL_SUMMARY_MAX_BYTES, budgetChars } from '../shared/agent/context-budget'
+import { AGENT_BUDGET_TOKENS, AGENT_LOAD_BUDGET_TOKENS, MIN_CONTEXT_TOKENS, SERVER_INSTRUCTIONS_ESSENTIALS_MAX_CHARS, TOOL_DESCRIPTION_MAX_CHARS, TOOL_SUMMARY_MAX_BYTES, budgetChars } from '../shared/agent/context-budget'
 import { getSite } from '../server/services/agent/gateway'
 import { authenticateAgent, createAgentToken } from '../server/services/agent/tokens'
 import { ERROR_CATALOG, OPERATIONS, inputJsonSchema, toolDescription } from '../server/services/agent/operations'
@@ -158,19 +158,10 @@ describe('MCP protocol', () => {
   })
 })
 
-describe('rules inside the agent context budget', () => {
-  it('refuses rules too long to load, and get_site with the longest rules still fits', async () => {
+describe('get_site inside the agent context budget', () => {
+  // Tokens have no rules of their own since 2 Dec 2026, so what get_site carries no longer grows with a token.
+  it('get_site for a token fits its budget', async () => {
     const w = await world()
-    const paths = Array.from({ length: 50 }, (_, i) => `/a-long-section-name-for-budget-tests/page-${i}/*`)
-    const rule = (i: number) => ({ label: `Rule ${i}`, actions: ['edit_text'], result: 'publish', targets: { pagePaths: paths } })
-    const big = Array.from({ length: 50 }, (_, i) => rule(i))
-    expect(JSON.stringify(big).length).toBeGreaterThan(AGENT_RULES_MAX_CHARS)
-    expect(() => createAgentToken(w.ctx, w.admin, { name: 'Too many rules', access: 'draft', rules: big } as never)).toThrow(/too long for an AI/)
-    // Fill the rules up to just under the cap, then measure what an agent loads.
-    const fits: ReturnType<typeof rule>[] = []
-    for (let i = 0; JSON.stringify([...fits, rule(i)]).length <= AGENT_RULES_MAX_CHARS - 200; i++) fits.push(rule(i))
-    const made = createAgentToken(w.ctx, w.admin, { name: 'Many rules', access: 'draft', rules: fits } as never)
-    const agent = authenticateAgent(w.ctx, made.secret, null)
-    expect(JSON.stringify(getSite(w.ctx, agent), null, 2).length).toBeLessThan(budgetChars(AGENT_BUDGET_TOKENS.rules))
+    expect(JSON.stringify(getSite(w.ctx, w.agent), null, 2).length).toBeLessThan(budgetChars(AGENT_BUDGET_TOKENS.you))
   })
 })

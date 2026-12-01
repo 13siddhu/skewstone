@@ -3,13 +3,13 @@ import { renderSitePartPreview } from '../server/services/draft-preview'
 import { runJobsOnce } from '../server/services/jobs'
 import { createPage } from '../server/services/pages'
 import { createPublishHandler } from '../server/services/publish'
-import { approveReview, submitPage } from '../server/services/reviews'
 import { addSitePart, createSitePart, requireSitePart } from '../server/services/site-parts'
 import { renderPageHtml } from '../server/services/render'
 import { defaultSitePartDoc, type BannerDoc, type FooterDoc, type HeaderDoc, type MenuDoc } from '../shared/site-parts'
 import { emptyPageDoc } from '../shared/page'
 import { AppError } from '../server/services/errors'
 import { setup } from './helpers'
+import { publishPageNow } from '../server/services/publish-now'
 
 const handlers = { publish: createPublishHandler(), purge_cache: { run: () => ({}) }, send_email: { run: () => ({}) } }
 const STRIP: BannerDoc = {
@@ -28,8 +28,7 @@ async function liveSite() {
   const banner = createSitePart(s.ctx, 'banner', 'main', 'Site banner', s.admin, { live: true })
   const spare = createSitePart(s.ctx, 'menu', 'spare', 'Spare menu', s.admin)
   const { page } = createPage(s.ctx, s.editor, { title: 'Home', template: 'standard', slug: 'home' })
-  const sub = submitPage(s.ctx, s.editor, page.id)
-  approveReview(s.ctx, s.approver, sub.reviewId, { versionId: sub.versionId })
+  const sub = publishPageNow(s.ctx, s.approver, page.id)
   await runJobsOnce(s.ctx, handlers)
   return { s, header, main, banner, spare, pageId: page.id }
 }

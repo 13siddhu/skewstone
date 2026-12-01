@@ -45,17 +45,19 @@ describe('task-scoped AI tools', () => {
 })
 
 describe('roles', () => {
+  // Since 2 Dec 2026 there is no review.decide or design.css: whoever can edit something publishes it, and CSS follows
+  // the edit right of what it sits on.
   it('maps actions to roles and operator rights', () => {
-    expect(can({ role: 'editor', isOperator: false }, 'page.edit')).toBe(true)
-    expect(can({ role: 'editor', isOperator: false }, 'review.decide')).toBe(false)
-    expect(can({ role: 'approver', isOperator: false }, 'review.decide')).toBe(true)
+    for (const action of ['page.edit', 'page.publish', 'page.unpublish', 'page.restoreFromBin'] as const) expect(can({ role: 'publisher', isOperator: false }, action), action).toBe(true)
+    expect(can({ role: 'publisher', isOperator: false }, 'template.edit')).toBe(false)
+    expect(can({ role: 'editor', isOperator: false }, 'template.edit')).toBe(true)
+    expect(can({ role: 'editor', isOperator: false }, 'brand.edit')).toBe(false)
+    expect(can({ role: 'approver', isOperator: false }, 'brand.edit')).toBe(true)
     expect(can({ role: 'approver', isOperator: false }, 'site.rollback')).toBe(false)
-    expect(can({ role: 'editor', isOperator: false }, 'design.css')).toBe(false)
-    expect(can({ role: 'approver', isOperator: false }, 'design.css')).toBe(false)
-    expect(can({ role: 'admin', isOperator: false }, 'design.css')).toBe(true)
+    expect(can({ role: 'approver', isOperator: false }, 'settings.manage')).toBe(false)
     expect(can({ role: 'admin', isOperator: false }, 'site.rollback')).toBe(true)
     expect(can({ role: 'admin', isOperator: false }, 'system.read')).toBe(false)
     expect(can({ role: 'editor', isOperator: true }, 'system.read')).toBe(true)
-    expect(can({ role: 'editor', isOperator: true }, 'review.decide')).toBe(false)
+    expect(can({ role: 'editor', isOperator: true }, 'settings.manage')).toBe(false)
   })
 })

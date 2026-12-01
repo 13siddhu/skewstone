@@ -1,7 +1,5 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { normaliseRules } from '../shared/agent/rules'
-import { RULE_PRESETS } from '../shared/agent/presets'
 import { buildOpenApi } from '../server/services/agent/openapi'
 import { GATEWAY_DOC_PATH, OPENAPI_PATH, TOOLS_DOC_PATH, renderOpenApi, renderToolsDoc, withToolCount } from '../server/services/agent/docs-gen'
 import { OPERATIONS } from '../server/services/agent/operations'
@@ -40,12 +38,3 @@ describe('generated reference docs', () => {
   })
 })
 
-describe('rule presets', () => {
-  it('are valid rules', () => {
-    for (const p of RULE_PRESETS) {
-      expect(normaliseRules(p.rules).ok, p.key).toBe(true)
-      if (p.access === 'read') expect(p.rules).toHaveLength(0)
-    }
-    expect(new Set(RULE_PRESETS.map((p) => p.key)).size).toBe(RULE_PRESETS.length)
-  })
-})

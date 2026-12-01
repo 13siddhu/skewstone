@@ -4,8 +4,7 @@ import { runJobsOnce } from '../server/services/jobs'
 import { createPage } from '../server/services/pages'
 import { createPublishHandler, currentRelease, rollbackSite } from '../server/services/publish'
 import { publishTemplate } from '../server/services/publish-now'
-import { approveReview } from '../server/services/reviews'
-import { createTemplateDraft, editTemplate, getTemplate, getTemplateRules, listTemplates, submitTemplate } from '../server/services/templates'
+import { createTemplateDraft, editTemplate, getTemplate, getTemplateRules, listTemplates } from '../server/services/templates'
 import { setup } from './helpers'
 
 function code(fn: () => unknown): string {
@@ -71,8 +70,7 @@ describe('page types', () => {
     const originalRequired = getTemplateRules(s.ctx, 'campaign')!.requiredBlocks
     const first = getTemplate(s.ctx, campaign.id)
     editTemplate(s.ctx, s.admin, campaign.id, first.revision, { ...first.doc, requiredBlocks: ['Hero'] })
-    const sub = submitTemplate(s.ctx, s.admin, campaign.id)
-    approveReview(s.ctx, s.approver, sub.reviewId, { versionId: sub.versionId })
+    const sub = publishTemplate(s.ctx, s.approver, campaign.id)
     await runJobsOnce(s.ctx, handlers)
     const firstRelease = currentRelease(s.ctx)!
     expect(firstRelease.manifest.templates?.[campaign.id]).toBe(sub.versionId)
@@ -80,8 +78,7 @@ describe('page types', () => {
 
     const second = getTemplate(s.ctx, campaign.id)
     editTemplate(s.ctx, s.admin, campaign.id, second.revision, { ...second.doc, requiredBlocks: ['Hero', 'DonationEmbed', 'RichText'] })
-    const sub2 = submitTemplate(s.ctx, s.admin, campaign.id)
-    approveReview(s.ctx, s.approver, sub2.reviewId, { versionId: sub2.versionId })
+    const sub2 = publishTemplate(s.ctx, s.approver, campaign.id)
     await runJobsOnce(s.ctx, handlers)
     expect(getTemplateRules(s.ctx, 'campaign')?.requiredBlocks).toEqual(['Hero', 'DonationEmbed', 'RichText'])
 

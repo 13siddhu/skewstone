@@ -20,7 +20,9 @@ describe('settings, secrets, redirects, memory, system', () => {
     const bad = await admin.patch('/settings', { tracking: { ga4: 'UA-123' } })
     expect(bad.status).toBe(400)
     expect(bad.body.error.fields[0].path).toBe('tracking.ga4')
-    const ok = await admin.patch('/settings', { tracking: { ga4: 'G-ABC123XYZ' }, workflow: { selfApproval: false } })
+    // The workflow settings went with the approval workflow (2 Dec 2026).
+    expect((await admin.patch('/settings', { workflow: { selfApproval: false } })).status).toBe(400)
+    const ok = await admin.patch('/settings', { tracking: { ga4: 'G-ABC123XYZ' } })
     expect(ok.body.settings.tracking.ga4).toBe('G-ABC123XYZ')
     const ai = await admin.patch('/settings', { ai: { provider: 'openai', model: 'gpt-4o', monthlyCapPence: 1500, sessionCapPence: 100, requestCapPence: 25, enabled: false } })
     expect(ai.status).toBe(200)

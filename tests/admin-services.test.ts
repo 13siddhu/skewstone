@@ -13,10 +13,10 @@ import { acceptMemory, addMemory, deleteMemory, listMemory } from '../server/ser
 import { applyPageOps, binPage, createPage, getPage, listBin, restoreFromBin } from '../server/services/pages'
 import { createPublishHandler } from '../server/services/publish'
 import { createRedirect, deleteRedirect, listRedirects } from '../server/services/redirects'
-import { approveReview, submitPage } from '../server/services/reviews'
 import { getSettings, updateSettings } from '../server/services/settings'
 import { systemStatus } from '../server/services/system'
 import { setup } from './helpers'
+import { publishPageNow } from '../server/services/publish-now'
 
 function code(fn: () => unknown): string {
   try {
@@ -31,14 +31,15 @@ function code(fn: () => unknown): string {
 describe('settings', () => {
   it('reads defaults, merges patches, validates ids, and is admin only', async () => {
     const s = setup()
-    expect(getSettings(s.ctx).settings.workflow.selfApproval).toBe(false)
+    expect('workflow' in getSettings(s.ctx).settings).toBe(false)
     expect(getSettings(s.ctx).secretsSet).toEqual({ ai_api_key: false, cloudflare_token: false, google_oauth_client_secret: false })
     const next = updateSettings(s.ctx, s.admin, { name: 'Animal rescue', tracking: { ga4: 'G-ABC123XYZ' } })
     expect(next.name).toBe('Animal rescue')
     expect(next.settings.tracking).toEqual({ ga4: 'G-ABC123XYZ', gtm: null, plausible: null, cookiebot: null })
     updateSettings(s.ctx, s.admin, { tracking: { plausible: 'example.org' } })
     expect(getSettings(s.ctx).settings.tracking.ga4).toBe('G-ABC123XYZ')
-    expect(code(() => updateSettings(s.ctx, s.approver, { workflow: { selfApproval: true } }))).toBe('forbidden')
+    expect(code(() => updateSettings(s.ctx, s.approver, { tracking: { ga4: 'G-ZZZ999' } }))).toBe('forbidden')
+    expect(() => updateSettings(s.ctx, s.admin, { workflow: { selfApproval: true } } as never)).toThrow(/workflow/)
   })
 
   it('stores a sanitised robots.txt and rejects HTML', () => {
@@ -51,16 +52,6 @@ describe('settings', () => {
     s.sqlite.close()
   })
 
-  it('self-approval setting is what approval reads', async () => {
-    const s = setup()
-    const { page } = createPage(s.ctx, s.approver, { title: 'Contact', template: 'standard' })
-    applyPageOps(s.ctx, s.approver, page.id, 0, [{ op: 'set_seo', description: 'How to reach us' }])
-    const { reviewId, versionId } = submitPage(s.ctx, s.approver, page.id)
-    expect(code(() => approveReview(s.ctx, s.approver, reviewId, { versionId }))).toBe('forbidden')
-    updateSettings(s.ctx, s.admin, { workflow: { selfApproval: true } })
-    expect(approveReview(s.ctx, s.approver, reviewId, { versionId }).selfApproved).toBe(true)
-  })
-
   it('does not rebuild when nothing is live', () => {
     const s = setup()
     const saved = updateSettings(s.ctx, s.admin, { name: 'Animal rescue', primaryDomain: 'example.org', tracking: { ga4: 'G-ABC123XYZ' }, seo: { allowIndexing: false } })
@@ -69,11 +60,10 @@ describe('settings', () => {
     s.sqlite.close()
   })
 
-  it('queues one settings rebuild for a live site, and ignores mail, AI, workflow and embed providers', async () => {
+  it('queues one settings rebuild for a live site, and ignores mail, AI and embed providers', async () => {
     const s = setup()
     await publishOnePage(s)
     expect(updateSettings(s.ctx, s.admin, { name: 'Test charity', primaryDomain: null, titlePattern: '{page} | {site}' }).rebuilding).toBe(false)
-    expect(updateSettings(s.ctx, s.admin, { workflow: { selfApproval: true } }).rebuilding).toBe(false)
     expect(updateSettings(s.ctx, s.admin, { allowedEmbedProviders: ['youtube'] }).rebuilding).toBe(false)
     expect(updateSettings(s.ctx, s.admin, { ai: { enabled: true } }).rebuilding).toBe(false)
     expect(updateSettings(s.ctx, s.admin, { mail: { from: 'noreply@example.org' } }).rebuilding).toBe(false)
@@ -125,16 +115,17 @@ describe('settings', () => {
     s.sqlite.close()
   })
 
-  it('a failed settings rebuild tells admins and does not rewind a review or a page', () => {
+  it('a failed settings rebuild tells admins and does not rewind a page being published', () => {
     const s = setup()
     const { page } = createPage(s.ctx, s.editor, { title: 'About', template: 'standard' })
     applyPageOps(s.ctx, s.editor, page.id, 0, [{ op: 'set_seo', description: 'About the charity' }])
-    const { reviewId } = submitPage(s.ctx, s.editor, page.id)
+    const { reviewId } = publishPageNow(s.ctx, s.editor, page.id)
+    const stateBefore = s.ctx.db.select().from(pages).where(eq(pages.id, page.id)).get()?.workflowState
     const jobId = enqueueJob(s.ctx, 'publish', { rebuild: 'settings' }, { createdBy: s.admin.id })
     const job = getJob(s.ctx, jobId)!
     createPublishHandler().onFinalFailure!(s.ctx, job, new Error('disk full'))
-    expect(s.ctx.db.select().from(reviews).where(eq(reviews.id, reviewId)).get()?.state).toBe('pending')
-    expect(s.ctx.db.select().from(pages).where(eq(pages.id, page.id)).get()?.workflowState).toBe('in_review')
+    expect(s.ctx.db.select().from(reviews).where(eq(reviews.id, reviewId)).get()?.state).toBe('approved')
+    expect(s.ctx.db.select().from(pages).where(eq(pages.id, page.id)).get()?.workflowState).toBe(stateBefore)
     const notes = s.ctx.db.select().from(notifications).all().filter((note) => note.kind === 'publish_failed')
     expect(notes.map((note) => note.userId)).toEqual([s.admin.id])
     expect(notes[0]!.message).toBe('Publishing failed: disk full')
@@ -154,8 +145,7 @@ function settingsRebuildJobs(s: ReturnType<typeof setup>) {
 async function publishOnePage(s: ReturnType<typeof setup>) {
   const { page } = createPage(s.ctx, s.editor, { title: 'About', template: 'standard' })
   applyPageOps(s.ctx, s.editor, page.id, 0, [{ op: 'set_seo', description: 'About the charity' }])
-  const submitted = submitPage(s.ctx, s.editor, page.id)
-  approveReview(s.ctx, s.approver, submitted.reviewId, { versionId: submitted.versionId })
+  publishPageNow(s.ctx, s.approver, page.id)
   await runJobsOnce(s.ctx, { publish: createPublishHandler(), purge_cache: { run: () => ({}) }, send_email: { run: () => ({}) } })
   return page
 }
@@ -174,8 +164,7 @@ describe('redirects', () => {
     // A page published at a redirected address removes the redirect.
     const { page } = createPage(s.ctx, s.editor, { title: 'New page', template: 'standard', slug: 'old-page' })
     applyPageOps(s.ctx, s.editor, page.id, 0, [{ op: 'set_seo', description: 'Back again' }])
-    const { reviewId, versionId } = submitPage(s.ctx, s.editor, page.id)
-    approveReview(s.ctx, s.approver, reviewId, { versionId })
+    publishPageNow(s.ctx, s.approver, page.id)
     await runJobsOnce(s.ctx, { publish: createPublishHandler(), purge_cache: { run: () => ({}) }, send_email: { run: () => ({}) } })
     expect(listRedirects(s.ctx).map((r) => r.fromPath)).not.toContain('/old-page')
     expect(code(() => createRedirect(s.ctx, s.approver, { fromPath: '/old-page', toPath: '/x' }))).toBe('validation_failed')
@@ -265,8 +254,8 @@ describe('bin', () => {
     expect(listBin(s.ctx).map((p) => p.id)).toEqual([page.id])
     expect(code(() => getPage(s.ctx, page.id))).toBe('not_found')
     createPage(s.ctx, s.editor, { title: 'Events', template: 'standard' })
-    expect(code(() => restoreFromBin(s.ctx, s.editor, page.id))).toBe('forbidden')
-    const r = restoreFromBin(s.ctx, s.approver, page.id)
+    // A publisher has full domain over pages (2 Dec 2026), the bin included.
+    const r = restoreFromBin(s.ctx, s.publisher, page.id)
     expect(r.moved).toBe(true)
     expect(r.page.path).toBe('/events-restored')
     expect(getPage(s.ctx, page.id).page.deletedAt).toBeNull()

@@ -16,7 +16,7 @@ beforeAll(async () => {
 const para = (text: string) => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] })
 
 describe('pages over HTTP', () => {
-  it('create, edit with conflicts, submit, approve the pinned version, publish, unpublish, bin and restore', async () => {
+  it('create, edit with conflicts, publish at the confirmed address, unpublish, bin and restore', async () => {
     const created = await editor.post('/pages', { title: 'Winter appeal', template: 'standard' })
     expect(created.status).toBe(200)
     const id = created.body.page.id as string
@@ -49,22 +49,22 @@ describe('pages over HTTP', () => {
     const sub = await editor.post(`/pages/${id}/publish`, { address: '/winter-appeal', note: 'Ready' })
     expect(sub.status).toBe(200)
     expect((await editor.job(sub.body.jobId)).state).toBe('done')
-    expect((await editor.get('/reviews')).body.items.filter((r: { state: string }) => r.state === 'pending')).toHaveLength(0)
+    expect((await editor.get('/reviews')).status).toBe(404)
     const live = await editor.get(`/pages/${id}`)
     expect(live.body.page.workflowState).toBe('published')
     expect(live.body.page.publishedVersionId).toBe(sub.body.versionId)
     expect((await approver.get('/releases')).body.items[0].manifest.pages[id].path).toBe('/winter-appeal')
 
-    expect((await editor.post(`/pages/${id}/unpublish`, {})).status).toBe(403)
-    const off = await approver.post(`/pages/${id}/unpublish`, { redirectTo: '/' })
-    await approver.job(off.body.jobId)
+    // Whoever can edit a page takes it offline, deletes it and restores it (2 Dec 2026).
+    const off = await editor.post(`/pages/${id}/unpublish`, { redirectTo: '/' })
+    await editor.job(off.body.jobId)
     expect((await editor.get(`/pages/${id}`)).body.page.workflowState).toBe('unpublished')
     expect((await approver.get('/redirects')).body.items).toEqual([expect.objectContaining({ fromPath: '/winter-appeal', toPath: '/', source: 'unpublish' })])
 
-    expect((await approver.del(`/pages/${id}`)).status).toBe(200)
+    expect((await editor.del(`/pages/${id}`)).status).toBe(200)
     expect((await editor.get(`/pages/${id}`)).status).toBe(404)
     expect((await approver.get('/pages/bin')).body.items.map((p: { id: string }) => p.id)).toContain(id)
-    const back = await approver.post(`/pages/${id}/restore`)
+    const back = await editor.post(`/pages/${id}/restore`)
     expect(back.status).toBe(200)
     expect(back.body.page.path).toBe('/winter-appeal')
   })

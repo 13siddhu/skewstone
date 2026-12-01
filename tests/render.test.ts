@@ -12,7 +12,6 @@ import { createMediaRenditionsHandler, updateMedia, uploadMedia } from '../serve
 import { applyPageOps, createPage, getPage } from '../server/services/pages'
 import { createPublishHandler, currentRelease, unpublishPage } from '../server/services/publish'
 import { createFileReleaseWriter, readCurrentReleaseId } from '../server/services/release'
-import { approveReview, submitPage } from '../server/services/reviews'
 import {
   EMBED_JS,
   HERO_JS,
@@ -36,12 +35,13 @@ import { CssRejected } from '../shared/css/sanitize'
 import { Hero, MatchThermometer, TrustStrip } from '../shared/blocks/library'
 import { emptyPageDoc } from '../shared/page'
 import { defaultBrandDoc, validateBrandDoc } from '../shared/brand'
-import { editBrand, getBrand, submitBrand } from '../server/services/brand'
+import { editBrand, getBrand } from '../server/services/brand'
 import { defaultSitePartDoc, type HeaderDoc } from '../shared/site-parts'
 import { richTextFromParagraphs } from '../shared/richtext'
 import { runJobsOnce } from '../server/services/jobs'
 import { updateSettings } from '../server/services/settings'
 import { IMG, setup } from './helpers'
+import { publishPageNow, publishBrand } from '../server/services/publish-now'
 
 /** Structural newlines between records are fine. A value must not contain `$`, a raw newline, or an unescaped quote. */
 function assertNginxMapSafe(text: string) {
@@ -782,14 +782,14 @@ describe('custom CSS in rendered HTML', () => {
 async function publishStandard(s: ReturnType<typeof setup>, title: string, heading: string) {
   const { page } = createPage(s.ctx, s.editor, { title, template: 'standard' })
   applyPageOps(s.ctx, s.editor, page.id, 0, [{ op: 'add_block', block: { type: 'Hero', props: { heading, image: IMG } } }])
-  const sub = submitPage(s.ctx, s.editor, page.id)
-  const { jobId } = approveReview(s.ctx, s.approver, sub.reviewId, { versionId: sub.versionId })
+  const sub = publishPageNow(s.ctx, s.approver, page.id)
+  const { jobId } = sub
   return { page, jobId, versionId: sub.versionId }
 }
 
 describe('published brand CSS', () => {
   it('writes the unprefixed rule after the theme, restores the previous style when it is cleared, and purges the shell', async () => {
-    const s = setup({ selfApproval: true })
+    const s = setup()
     s.ctx.db.update(sites).set({ primaryDomain: 'example.org' }).where(eq(sites.id, s.ctx.siteId)).run()
     const root = mkdtempSync(join(tmpdir(), 'sb-brand-css-'))
     const writer = createFileReleaseWriter(root, { keep: 10 })
@@ -801,8 +801,7 @@ describe('published brand CSS', () => {
     const { page } = createPage(s.ctx, s.editor, { title: 'Home', template: 'standard' })
     applyPageOps(s.ctx, s.editor, page.id, 0, [{ op: 'add_block', block: { id: 'b_css01', type: 'Hero', props: { heading: 'Hello', image: IMG } } }])
     applyPageOps(s.ctx, s.admin, page.id, getPage(s.ctx, page.id).revision, [{ op: 'set_block_css', blockId: 'b_css01', css: '.wrap { color: #123456 }' }])
-    const pageReview = submitPage(s.ctx, s.editor, page.id)
-    approveReview(s.ctx, s.admin, pageReview.reviewId, { versionId: pageReview.versionId })
+    const pageReview = publishPageNow(s.ctx, s.admin, page.id)
     while (await runJobsOnce(s.ctx, handlers)) {}
 
     const before = styleText(readFileSync(join(root, 'releases', readCurrentReleaseId(root)!, 'home', 'index.html'), 'utf8'))
@@ -812,8 +811,7 @@ describe('published brand CSS', () => {
 
     const sheet = 'a.sitewide { color: #abcdef }'
     const saved = editBrand(s.ctx, s.admin, getBrand(s.ctx).revision, { ...defaultBrandDoc(), customCss: sheet })
-    const brandReview = submitBrand(s.ctx, s.admin)
-    approveReview(s.ctx, s.admin, brandReview.reviewId, { versionId: brandReview.versionId })
+    const brandReview = publishBrand(s.ctx, s.admin)
     while (await runJobsOnce(s.ctx, handlers)) {}
     expect(lastPurgeTags(s.ctx)).toEqual(['shell'])
 
@@ -827,8 +825,7 @@ describe('published brand CSS', () => {
 
     const current = getBrand(s.ctx)
     editBrand(s.ctx, s.admin, current.revision, { ...current.doc, customCss: '  ' })
-    const clearedReview = submitBrand(s.ctx, s.admin)
-    approveReview(s.ctx, s.admin, clearedReview.reviewId, { versionId: clearedReview.versionId })
+    const clearedReview = publishBrand(s.ctx, s.admin)
     while (await runJobsOnce(s.ctx, handlers)) {}
     expect(lastPurgeTags(s.ctx)).toEqual(['shell'])
     const cleared = styleText(readFileSync(join(root, 'releases', readCurrentReleaseId(root)!, 'home', 'index.html'), 'utf8'))
@@ -921,8 +918,7 @@ describe('filesystem releases and Cloudflare purge', () => {
         },
       },
     ])
-    const sub = submitPage(s.ctx, s.editor, page.id)
-    approveReview(s.ctx, s.approver, sub.reviewId, { versionId: sub.versionId })
+    const sub = publishPageNow(s.ctx, s.approver, page.id)
     while (await runJobsOnce(s.ctx, handlers)) {}
     const release2 = currentRelease(s.ctx)!.id
     const storyPath = getPage(s.ctx, page.id).page.path
@@ -934,8 +930,7 @@ describe('filesystem releases and Cloudflare purge', () => {
     applyPageOps(s.ctx, s.editor, page.id, getPage(s.ctx, page.id).revision, [
       { op: 'update_props', blockId: 'b_herocar1', props: { mode: 'image' } },
     ])
-    const dropped = submitPage(s.ctx, s.editor, page.id)
-    approveReview(s.ctx, s.approver, dropped.reviewId, { versionId: dropped.versionId })
+    const dropped = publishPageNow(s.ctx, s.approver, page.id)
     while (await runJobsOnce(s.ctx, handlers)) {}
     const release3 = currentRelease(s.ctx)!.id
     const droppedHtml = readFileSync(join(root, 'releases', release3, htmlPathFor(storyPath)), 'utf8')
@@ -966,8 +961,7 @@ describe('filesystem releases and Cloudflare purge', () => {
     applyPageOps(s.ctx, s.editor, page.id, 0, [
       { op: 'add_block', block: { id: 'b_thermo01', type: 'MatchThermometer', props: MatchThermometer.sample as Record<string, unknown> } },
     ])
-    const sub = submitPage(s.ctx, s.editor, page.id)
-    approveReview(s.ctx, s.approver, sub.reviewId, { versionId: sub.versionId })
+    const sub = publishPageNow(s.ctx, s.approver, page.id)
     while (await runJobsOnce(s.ctx, handlers)) {}
     const release2 = currentRelease(s.ctx)!.id
     const storyPath = getPage(s.ctx, page.id).page.path
@@ -980,8 +974,7 @@ describe('filesystem releases and Cloudflare purge', () => {
       { op: 'remove_block', blockId: 'b_thermo01' },
       { op: 'add_block', block: { id: 'b_rich0001', type: 'RichText', props: { content: richTextFromParagraphs(['Still here']) } } },
     ])
-    const dropped = submitPage(s.ctx, s.editor, page.id)
-    approveReview(s.ctx, s.approver, dropped.reviewId, { versionId: dropped.versionId })
+    const dropped = publishPageNow(s.ctx, s.approver, page.id)
     while (await runJobsOnce(s.ctx, handlers)) {}
     const release3 = currentRelease(s.ctx)!.id
     const droppedHtml = readFileSync(join(root, 'releases', release3, htmlPathFor(storyPath)), 'utf8')
@@ -1010,8 +1003,7 @@ describe('filesystem releases and Cloudflare purge', () => {
       { op: 'add_block', block: { type: 'CallToAction', props: { heading: 'Learn more', button: { label: 'About us', href: '/about-us' }, tone: 'accent' } } },
       { op: 'set_seo', description: 'Welcome' },
     ])
-    const homeSub = submitPage(s.ctx, s.editor, home.id)
-    approveReview(s.ctx, s.approver, homeSub.reviewId, { versionId: homeSub.versionId })
+    const homeSub = publishPageNow(s.ctx, s.approver, home.id)
     while (await runJobsOnce(s.ctx, handlers)) {}
 
     const afterHome = currentRelease(s.ctx)!
@@ -1021,8 +1013,7 @@ describe('filesystem releases and Cloudflare purge', () => {
     const homeInode = statSync(homeFile).ino
 
     applyPageOps(s.ctx, s.editor, about.page.id, getPage(s.ctx, about.page.id).revision, [{ op: 'set_meta', slug: 'who-we-are' }])
-    const moved = submitPage(s.ctx, s.editor, about.page.id)
-    approveReview(s.ctx, s.approver, moved.reviewId, { versionId: moved.versionId })
+    const moved = publishPageNow(s.ctx, s.approver, about.page.id)
     while (await runJobsOnce(s.ctx, handlers)) {}
 
     const afterMove = currentRelease(s.ctx)!
@@ -1035,16 +1026,14 @@ describe('filesystem releases and Cloudflare purge', () => {
 
     const inodeAfterMove = statSync(movedHome).ino
     applyPageOps(s.ctx, s.editor, about.page.id, getPage(s.ctx, about.page.id).revision, [{ op: 'set_seo', description: 'A longer about page' }])
-    const bodyOnly = submitPage(s.ctx, s.editor, about.page.id)
-    approveReview(s.ctx, s.approver, bodyOnly.reviewId, { versionId: bodyOnly.versionId })
+    const bodyOnly = publishPageNow(s.ctx, s.approver, about.page.id)
     while (await runJobsOnce(s.ctx, handlers)) {}
     const afterBody = currentRelease(s.ctx)!
     expect(statSync(join(root, 'releases', afterBody.id, 'home', 'index.html')).ino).toBe(inodeAfterMove)
     expect(lastPurgeTags(s.ctx)).toEqual([`page-${about.page.id}`])
 
     applyPageOps(s.ctx, s.editor, about.page.id, getPage(s.ctx, about.page.id).revision, [{ op: 'set_meta', title: 'Our story' }])
-    const renamed = submitPage(s.ctx, s.editor, about.page.id)
-    approveReview(s.ctx, s.approver, renamed.reviewId, { versionId: renamed.versionId })
+    const renamed = publishPageNow(s.ctx, s.approver, about.page.id)
     while (await runJobsOnce(s.ctx, handlers)) {}
     const afterTitle = currentRelease(s.ctx)!
     expect(statSync(join(root, 'releases', afterTitle.id, 'home', 'index.html')).ino).not.toBe(inodeAfterMove)
@@ -1189,8 +1178,7 @@ describe('published brand logo', () => {
     while (await runJobsOnce(s.ctx, handlers)) {}
 
     editBrand(s.ctx, s.admin, 0, { ...defaultBrandDoc(), logoMediaId: media.id, menuStyle: 'centred' })
-    const sub = submitBrand(s.ctx, s.admin)
-    approveReview(s.ctx, s.approver, sub.reviewId, { versionId: sub.versionId })
+    const sub = publishBrand(s.ctx, s.approver)
     while (await runJobsOnce(s.ctx, handlers)) {}
 
     const releaseId = readCurrentReleaseId(root)!
@@ -1242,8 +1230,7 @@ describe('published photos', () => {
       { op: 'add_block', block: { type: 'Hero', props: { heading: 'Rescue', image: { media: media.id, alt: 'A dog' } } } },
       { op: 'add_block', block: { type: 'TextAndImage', props: { heading: 'Healed', content: richTextFromParagraphs(['Better now.']), image: { media: media.id, alt: 'A dog' } } } },
     ])
-    const sub = submitPage(s.ctx, s.editor, page.id)
-    approveReview(s.ctx, s.approver, sub.reviewId, { versionId: sub.versionId })
+    const sub = publishPageNow(s.ctx, s.approver, page.id)
     while (await runJobsOnce(s.ctx, handlers)) {}
 
     const html = readFileSync(join(root, 'releases', readCurrentReleaseId(root)!, 'rescue', 'index.html'), 'utf8')
@@ -1269,13 +1256,13 @@ describe('published photos', () => {
     expect(rendered.html).not.toContain('<video')
   })
 
-  it('will not submit a page whose photo is not in the media library', async () => {
+  it('will not publish a page whose photo is not in the media library', async () => {
     const s = setup()
     const { page } = createPage(s.ctx, s.editor, { title: 'Broken', template: 'standard' })
     applyPageOps(s.ctx, s.editor, page.id, 0, [{ op: 'add_block', block: { type: 'Hero', props: { heading: 'Broken', image: { media: 'med_000000000000000000000000ZZ', alt: 'A dog' } } } }])
     let err: any
     try {
-      submitPage(s.ctx, s.editor, page.id)
+      publishPageNow(s.ctx, s.editor, page.id)
     } catch (e) {
       err = e
     }
@@ -1303,8 +1290,7 @@ describe('published custom CSS', () => {
     if (!block) throw new Error('missing section')
     block.css = '.wrap { color: #123456 }'
     s.ctx.db.update(versions).set({ doc }).where(eq(versions.id, draft.page.draftVersionId!)).run()
-    const sub = submitPage(s.ctx, s.editor, page.id)
-    approveReview(s.ctx, s.admin, sub.reviewId, { versionId: sub.versionId })
+    const sub = publishPageNow(s.ctx, s.admin, page.id)
     while (await runJobsOnce(s.ctx, handlers)) {}
 
     const releaseId = readCurrentReleaseId(root)!
@@ -1334,8 +1320,8 @@ describe('published custom CSS', () => {
     if (!block) throw new Error('missing section')
     block.css = '.wrap { color: #123456 }'
     s.ctx.db.update(versions).set({ doc }).where(eq(versions.id, draft.page.draftVersionId!)).run()
-    const sub = submitPage(s.ctx, s.editor, page.id)
-    const { jobId } = approveReview(s.ctx, s.admin, sub.reviewId, { versionId: sub.versionId })
+    const sub = publishPageNow(s.ctx, s.admin, page.id)
+    const { jobId } = sub
     const sealed = s.ctx.db.select().from(versions).where(eq(versions.id, sub.versionId)).get()
     const hostile = structuredClone(sealed!.doc) as { blocks: { id?: string; css?: string }[] }
     const target = hostile.blocks.find((item) => item.id === 'b_css01')

@@ -4,15 +4,14 @@ import { describe, expect, it } from 'vitest'
 import { agentSoulProposals, auditEvents, notifications, sites } from '../server/db/schema'
 import { getSite } from '../server/services/agent/gateway'
 import { callOperation } from '../server/services/agent/operations'
-import { authenticateAgent, enableAlwaysAllow } from '../server/services/agent/tokens'
 import { createUser } from '../server/services/auth'
 import { AppError } from '../server/services/errors'
 import { approveSoulProposal, listSoulProposals, rejectSoulProposal } from '../server/services/soul-proposals'
 import { getSoul, saveSoul } from '../server/services/soul'
-import { AGENT_ACTIONS, normaliseRules } from '../shared/agent/rules'
+import { AGENT_ACTIONS } from '../shared/agent/rules'
 import { readSettings } from '../shared/settings'
 import { DEFAULT_SOUL, SOUL_CHAR_LIMIT, stripSoulComments } from '../shared/soul'
-import { PASSWORD_FOR_TESTS, PUBLISH_ALL, addToken, code, world, type World } from './agent-helpers'
+import { PASSWORD_FOR_TESTS, addToken, code, world, type World } from './agent-helpers'
 
 const REASON = 'The owner asked for a warmer, shorter voice.'
 const MARKER = 'ZEBRA-PERSONALITY-MARKER'
@@ -83,7 +82,7 @@ describe('proposing a personality', () => {
 
   it('replaces this token\'s pending proposal and leaves another token\'s alone', async () => {
     const w = await world()
-    const other = addToken(w, { name: 'Other assistant', access: 'draft', rules: [] })
+    const other = addToken(w, { name: 'Other assistant', access: 'draft' })
     const first = call(w, 'update_soul', { text: 'First voice, warm and brief.', reason: REASON })
     const theirs = call(w, 'update_soul', { text: 'The other token\'s voice.', reason: REASON }, other.agent)
     const second = call(w, 'update_soul', { text: 'Second voice, warm and brief.', reason: REASON })
@@ -108,7 +107,7 @@ describe('proposing a personality', () => {
 
   it('refuses a read token, a short reason, and text over either budget', async () => {
     const w = await world()
-    const reader = addToken(w, { name: 'Reader', access: 'read', rules: [] })
+    const reader = addToken(w, { name: 'Reader', access: 'read' })
     expect(await code(() => call(w, 'update_soul', { text: 'Be warm and brief.', reason: REASON }, reader.agent))).toBe('forbidden')
     expect(w.ctx.db.select().from(agentSoulProposals).all()).toHaveLength(0)
 
@@ -250,46 +249,21 @@ describe('a person decides', () => {
   })
 })
 
-describe('rules and always-allow cannot apply it', () => {
-  it('has no approve tool and is not a rule action', async () => {
+// Soul proposals keep their own approve step (Spencer, 2 Dec 2026): the token cannot apply one, whoever owns it.
+describe('a token cannot apply a soul proposal', () => {
+  it('has no approve tool and is not a change action', async () => {
     const w = await world()
     expect(await code(() => call(w, 'approve_soul', {}))).toBe('not_found')
     expect((AGENT_ACTIONS as readonly string[]).includes('update_soul')).toBe(false)
-    expect(normaliseRules([{ label: 'Personality', actions: ['update_soul'], result: 'publish' }]).ok).toBe(false)
   })
 
-  it('stays pending under publish-all rules and permanent always-allow', async () => {
-    const w = await world(PUBLISH_ALL)
-    enableAlwaysAllow(w.ctx, w.admin, w.tokenId, { permanent: true, siteName: 'Test charity', password: PASSWORD_FOR_TESTS })
-    const agent = authenticateAgent(w.ctx, w.secret, null)
-    const r = call(w, 'update_soul', { text: 'Be warm and brief.', reason: REASON }, agent)
+  it('stays pending even though the token acts as an admin', async () => {
+    const w = await world()
+    const r = call(w, 'update_soul', { text: 'Be warm and brief.', reason: REASON })
+    expect(w.agent.actor.role).toBe('admin')
     expect(r.status).toBe('pending')
     expect(stored(w)).toBeNull()
     expect(w.ctx.db.select().from(agentSoulProposals).all()[0]!.status).toBe('pending')
-    expect(getSite(w.ctx, agent).you.always_allow).toEqual({ permanent: true, until: null })
-  })
-
-  it('refuses a deny rule with actions "*" and saves nothing', async () => {
-    const w = await world([{ label: 'Nothing', actions: '*', result: 'deny' }])
-    const error = await raised(() => call(w, 'update_soul', { text: 'Be warm and brief.', reason: REASON }))
-    expect(error.code).toBe('rule_denied')
-    expect(error.message).toContain('Nothing')
-    expect(error.extra).toMatchObject({ ruleId: expect.any(String) })
-    expect(w.ctx.db.select().from(agentSoulProposals).all()).toHaveLength(0)
     expect(getSoul(w.ctx).isDefault).toBe(true)
-  })
-
-  it('does not let a menu-scoped deny of every action block a proposal', async () => {
-    const w = await world([{ label: 'Hands off the menu', actions: '*', targets: { siteParts: ['menu'] }, result: 'deny' }])
-    call(w, 'update_soul', { text: 'Be warm and brief.', reason: REASON })
-    expect(w.ctx.db.select().from(agentSoulProposals).all()).toHaveLength(1)
-    expect(getSoul(w.ctx).isDefault).toBe(true)
-  })
-
-  it('does not treat a narrower deny rule as a block', async () => {
-    const w = await world([{ label: 'No wording', actions: ['edit_text'], result: 'deny' }])
-    const r = call(w, 'update_soul', { text: 'Be warm and brief.', reason: REASON })
-    expect(r.status).toBe('pending')
-    expect(w.ctx.db.select().from(agentSoulProposals).all()).toHaveLength(1)
   })
 })

@@ -1,0 +1,205 @@
+// "Can or can't, AI is just her" (Spencer, 2 Dec 2026 ~01:20-01:37 BKK). Spec: /workspace/skewstone-worklist/product-brief.md.
+// - Either a role can edit a thing or it can't. If it can, it edits AND publishes it. No second person, no review
+//   queue, no self-approval switch. If it can't, it can't even start a draft of it.
+// - Ladder: publisher < editor < approver < admin, each inherits the one below.
+// - A token is the person. Same can() rules for the builder API and the agent API. No sandbox below her, no extra powers.
+// - A page needs its address before it is published: one API rule. The builder sends the address box; an agent sends
+//   the address the person confirmed (confirm_url). Missing or different: confirmation_required.
+// Test-first: proposed names are publishPage/publishTemplate/publishSitePart/publishBrand (server/services/publish-now.ts)
+// and the agent tool save_page_type.
+import { describe, expect, it } from 'vitest'
+import { eq } from 'drizzle-orm'
+import { agentTokens, reviews } from '../server/db/schema'
+import { createUser } from '../server/services/auth'
+import { callOperation } from '../server/services/agent/operations'
+import { authenticateAgent, createAgentToken } from '../server/services/agent/tokens'
+import { editBrand, getBrand } from '../server/services/brand'
+import { applyPageOps, createPage } from '../server/services/pages'
+import { publishBrand, publishPage, publishSitePart, publishTemplate } from '../server/services/publish-now'
+import { editSitePart, getSitePart, requireSitePart, submitSitePart } from '../server/services/site-parts'
+import { createTemplateDraft, editTemplate, getTemplate, listTemplates, requireTemplate, submitTemplate } from '../server/services/templates'
+import { toolsFor, TASKS, type TaskType } from '../shared/ai-tasks'
+import { can, type Role } from '../shared/roles'
+import { richTextFromParagraphs } from '../shared/richtext'
+import { PASSWORD_FOR_TESTS, code, drain, world, type World } from './agent-helpers'
+
+const REASON = 'The person asked for this'
+const text = (s: string) => ({ type: 'RichText', props: { content: richTextFromParagraphs([s]) } })
+type Who = { id: string; role: Role; isOperator: boolean }
+
+async function site() {
+  const w = await world([])
+  const { user } = createUser(w.ctx, { email: 'kate@example.org', name: 'Kate', role: 'publisher', password: PASSWORD_FOR_TESTS })
+  const people: Record<Role, Who> = { publisher: { id: user.id, role: 'publisher', isOperator: false }, editor: w.editor, approver: w.approver, admin: w.admin }
+  return { ...w, people }
+}
+type Site = Awaited<ReturnType<typeof site>>
+
+function tokenFor(w: Site, role: Role) {
+  const made = createAgentToken(w.ctx, w.admin, { name: `${role} agent`, access: 'draft', rules: [], ownerUserId: w.people[role].id })
+  return authenticateAgent(w.ctx, made.secret, null)
+}
+const asAgent = (w: World, agent: ReturnType<typeof tokenFor>) => (name: string, input: Record<string, unknown>) => callOperation(w.ctx, agent, name, input) as any
+const isLive = (w: World, pageId: string) => (callOperation(w.ctx, w.agent, 'get_page', { page_id: pageId }) as any).page.is_live as boolean
+const pendingReviews = (w: World) => w.ctx.db.select().from(reviews).where(eq(reviews.state, 'pending')).all()
+const ROLES_UP: Role[] = ['publisher', 'editor', 'approver', 'admin']
+
+describe('the ladder: each role inherits the one below', () => {
+  it.each([
+    ['publisher', { page: true, template: false, part: false, brand: false }],
+    ['editor', { page: true, template: true, part: false, brand: false }],
+    ['approver', { page: true, template: true, part: true, brand: true }],
+    ['admin', { page: true, template: true, part: true, brand: true }],
+  ] as const)('%s', (role, want) => {
+    const a = { role, isOperator: false }
+    expect({ page: can(a, 'page.edit') && can(a, 'page.publish'), template: can(a, 'template.edit'), part: can(a, 'sitePart.edit'), brand: can(a, 'brand.edit') }).toEqual(want)
+  })
+
+  it('settings stay admin-only until "important site settings" is defined', () => {
+    expect(can({ role: 'approver', isOperator: false }, 'settings.manage')).toBe(false)
+    expect(can({ role: 'admin', isOperator: false }, 'settings.manage')).toBe(true)
+  })
+})
+
+describe('pages: every role edits and publishes in the builder, no second person', () => {
+  it.each(ROLES_UP)('%s publishes a page alone, with the address box filled', async (role) => {
+    const w = await site()
+    const me = w.people[role]
+    const { page } = createPage(w.ctx, me, { title: 'Spring appeal', template: 'standard' })
+    applyPageOps(w.ctx, me, page.id, 0, [{ op: 'add_block', block: text('Hello') }])
+    publishPage(w.ctx, me, page.id, { address: '/spring-appeal' })
+    await drain(w)
+    expect(isLive(w, page.id)).toBe(true)
+    expect(pendingReviews(w)).toEqual([])
+  })
+
+  it('the address is required and must be where the page goes live (one rule, same code as the agent)', async () => {
+    const w = await site()
+    const me = w.people.publisher
+    const { page } = createPage(w.ctx, me, { title: 'Spring appeal', template: 'standard' })
+    applyPageOps(w.ctx, me, page.id, 0, [{ op: 'add_block', block: text('Hello') }])
+    expect(await code(() => publishPage(w.ctx, me, page.id, { address: '' }))).toBe('confirmation_required')
+    expect(await code(() => publishPage(w.ctx, me, page.id, { address: '/somewhere-else' }))).toBe('confirmation_required')
+    await drain(w)
+    expect(isLive(w, page.id)).toBe(false)
+  })
+})
+
+describe("templates: editor and up publish them; a publisher can't even draft one", () => {
+  it('editor creates, edits and publishes a page type alone', async () => {
+    const w = await site()
+    const t = listTemplates(w.ctx)[0] as any
+    const cur = getTemplate(w.ctx, t.id)
+    editTemplate(w.ctx, w.editor, t.id, cur.revision, { ...cur.doc, label: 'Standard page (edited)' })
+    publishTemplate(w.ctx, w.editor, t.id)
+    await drain(w)
+    const row = requireTemplate(w.ctx, t.id)
+    expect(row.publishedVersionId).toBe(row.draftVersionId)
+    expect(pendingReviews(w)).toEqual([])
+    const made = createTemplateDraft(w.ctx, w.editor, { key: 'landing', rules: { ...cur.doc, label: 'Landing' } })
+    publishTemplate(w.ctx, w.editor, made.id)
+    await drain(w)
+    expect(requireTemplate(w.ctx, made.id).publishedVersionId).not.toBeNull()
+  })
+
+  it('publisher cannot create, edit, submit or publish a page type', async () => {
+    const w = await site()
+    const kate = w.people.publisher
+    const t = listTemplates(w.ctx)[0] as any
+    const cur = getTemplate(w.ctx, t.id)
+    expect(await code(() => createTemplateDraft(w.ctx, kate, { key: 'landing', rules: { ...cur.doc, label: 'Landing' } }))).toBe('forbidden')
+    expect(await code(() => editTemplate(w.ctx, kate, t.id, cur.revision, cur.doc))).toBe('forbidden')
+    expect(await code(() => submitTemplate(w.ctx, kate, t.id))).toBe('forbidden')
+    expect(await code(() => publishTemplate(w.ctx, kate, t.id))).toBe('forbidden')
+  })
+})
+
+describe('menu, header, footer and branding: approver and up', () => {
+  it('approver edits and publishes the menu alone; editor cannot draft or submit it', async () => {
+    const w = await site()
+    const part = getSitePart(w.ctx, w.menuId)
+    const doc = { ...(part.doc as any), items: [...(part.doc as any).items, { id: 'b_menu0003', label: 'Spring', target: { type: 'url', url: '/events' }, children: [] }] }
+    expect(await code(() => editSitePart(w.ctx, w.editor, w.menuId, part.revision, doc))).toBe('forbidden')
+    expect(await code(() => submitSitePart(w.ctx, w.editor, w.menuId))).toBe('forbidden')
+    editSitePart(w.ctx, w.approver, w.menuId, part.revision, doc)
+    publishSitePart(w.ctx, w.approver, w.menuId)
+    await drain(w)
+    const row = requireSitePart(w.ctx, w.menuId)
+    expect(row.publishedVersionId).toBe(row.draftVersionId)
+    expect(pendingReviews(w)).toEqual([])
+  })
+
+  it('approver edits and publishes branding alone; editor cannot', async () => {
+    const w = await site()
+    const b = getBrand(w.ctx)
+    expect(await code(() => editBrand(w.ctx, w.editor, b.revision, b.doc))).toBe('forbidden')
+    expect(await code(() => publishBrand(w.ctx, w.editor))).toBe('forbidden')
+    editBrand(w.ctx, w.approver, b.revision, { ...(b.doc as any) })
+    // An unchanged doc has nothing to publish; what matters is that the approver is allowed at all.
+    expect(await code(() => publishBrand(w.ctx, w.approver))).not.toBe('forbidden')
+  })
+})
+
+describe('a token is the person: same rules through the agent API', () => {
+  it('publisher token: page goes live after the person confirms the address; no review queue', async () => {
+    const w = await site()
+    const call = asAgent(w, tokenFor(w, 'publisher'))
+    const r = call('create_page', { title: 'Spring appeal', page_type: 'standard', slug: 'spring-appeal', sections: [text('Hi')], reason: REASON })
+    expect(await code(() => call('publish_change', { change_id: r.change.id }))).toBe('confirmation_required')
+    call('publish_change', { change_id: r.change.id, confirm_url: '/spring-appeal' })
+    await drain(w)
+    expect(isLive(w, r.change.targets[0].id)).toBe(true)
+    expect(pendingReviews(w)).toEqual([])
+  })
+
+  it('admin token is the same: no "sent to a person" fallback, it needs the confirmed address', async () => {
+    const w = await site()
+    const call = asAgent(w, tokenFor(w, 'admin'))
+    const r = call('create_page', { title: 'Spring appeal', page_type: 'standard', slug: 'spring-appeal', sections: [text('Hi')], reason: REASON })
+    expect(await code(() => call('publish_change', { change_id: r.change.id }))).toBe('confirmation_required')
+    expect(pendingReviews(w)).toEqual([])
+  })
+
+  it('there is no request_publish tool any more: nobody else approves', async () => {
+    const w = await site()
+    const call = asAgent(w, tokenFor(w, 'admin'))
+    expect(await code(() => call('request_publish', { change_id: 'chg_x' }))).toBe('not_found')
+  })
+
+  it('approver token publishes a menu change alone (no address to confirm for a menu)', async () => {
+    const w = await site()
+    const call = asAgent(w, tokenFor(w, 'approver'))
+    const r = call('add_menu_item', { label: 'Spring', url: '/events', reason: REASON })
+    const p = call('publish_change', { change_id: r.change.id })
+    expect(p.result.published).toBe(true)
+    await drain(w)
+    expect(JSON.stringify(call('get_site_part', { kind: 'menu' }))).toContain('Spring')
+    expect(pendingReviews(w)).toEqual([])
+  })
+
+  it('editor token saves and publishes a page type (save_page_type); publisher token is refused', async () => {
+    const w = await site()
+    const cur = getTemplate(w.ctx, (listTemplates(w.ctx)[0] as any).id)
+    const rules = { ...cur.doc, label: 'Landing' }
+    expect(await code(() => asAgent(w, tokenFor(w, 'publisher'))('save_page_type', { key: 'landing', rules, reason: REASON }))).toBe('forbidden')
+    const r = asAgent(w, tokenFor(w, 'editor'))('save_page_type', { key: 'landing', rules, reason: REASON })
+    await drain(w)
+    expect(requireTemplate(w.ctx, r.page_type.id).publishedVersionId).not.toBeNull()
+  })
+
+  it('get_site says templates are updatable for an editor token and not for a publisher token', async () => {
+    const w = await site()
+    expect(asAgent(w, tokenFor(w, 'editor'))('get_site', {}).you.can_update).toContain('templates')
+    expect(asAgent(w, tokenFor(w, 'publisher'))('get_site', {}).you.cannot_update).toContain('templates')
+  })
+})
+
+describe('the in-app assistant is the person too', () => {
+  it('a publisher can use the assistant on pages; an editor on page types; nobody gets a submit-for-someone-else tool', () => {
+    expect(toolsFor('publisher', 'page_edit')).toContain('update_props')
+    expect(toolsFor('publisher', 'new_page')).toContain('create_draft')
+    expect(toolsFor('publisher', 'template')).toEqual([])
+    expect(toolsFor('editor', 'template')).toContain('set_template_rules')
+    for (const t of Object.keys(TASKS) as TaskType[]) expect(TASKS[t].tools).not.toContain('submit_for_review')
+  })
+})

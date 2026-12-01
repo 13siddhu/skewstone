@@ -7,6 +7,7 @@
 //   the address the person confirmed (confirm_url). Missing or different: confirmation_required.
 // Test-first: proposed names are publishPage/publishTemplate/publishSitePart/publishBrand (server/services/publish-now.ts)
 // and the agent tool save_page_type.
+import { existsSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { eq } from 'drizzle-orm'
 import { agentTokens, reviews } from '../server/db/schema'
@@ -14,14 +15,18 @@ import { createUser } from '../server/services/auth'
 import { callOperation } from '../server/services/agent/operations'
 import { authenticateAgent, createAgentToken } from '../server/services/agent/tokens'
 import { editBrand, getBrand } from '../server/services/brand'
-import { applyPageOps, createPage } from '../server/services/pages'
+import { applyPageOps, binPage, createPage, getPage, readDoc, requirePage, restoreFromBin } from '../server/services/pages'
+import { unpublishPage } from '../server/services/publish'
+import { enableAlwaysAllow } from '../server/services/agent/tokens'
+import { OPERATIONS } from '../server/services/agent/operations'
+import { readSettings, siteSettingsSchema } from '../shared/settings'
 import { publishBrand, publishPage, publishSitePart, publishTemplate } from '../server/services/publish-now'
-import { editSitePart, getSitePart, requireSitePart, submitSitePart } from '../server/services/site-parts'
-import { createTemplateDraft, editTemplate, getTemplate, listTemplates, requireTemplate, submitTemplate } from '../server/services/templates'
+import { editSitePart, getSitePart, requireSitePart } from '../server/services/site-parts'
+import { createTemplateDraft, editTemplate, getTemplate, listTemplates, requireTemplate } from '../server/services/templates'
 import { toolsFor, TASKS, type TaskType } from '../shared/ai-tasks'
 import { can, type Role } from '../shared/roles'
 import { richTextFromParagraphs } from '../shared/richtext'
-import { PASSWORD_FOR_TESTS, code, drain, world, type World } from './agent-helpers'
+import { PASSWORD_FOR_TESTS, PUBLISH_ALL, code, drain, world, type World } from './agent-helpers'
 
 const REASON = 'The person asked for this'
 const text = (s: string) => ({ type: 'RichText', props: { content: richTextFromParagraphs([s]) } })
@@ -109,7 +114,6 @@ describe("templates: editor and up publish them; a publisher can't even draft on
     const cur = getTemplate(w.ctx, t.id)
     expect(await code(() => createTemplateDraft(w.ctx, kate, { key: 'landing', rules: { ...cur.doc, label: 'Landing' } }))).toBe('forbidden')
     expect(await code(() => editTemplate(w.ctx, kate, t.id, cur.revision, cur.doc))).toBe('forbidden')
-    expect(await code(() => submitTemplate(w.ctx, kate, t.id))).toBe('forbidden')
     expect(await code(() => publishTemplate(w.ctx, kate, t.id))).toBe('forbidden')
   })
 })
@@ -120,7 +124,7 @@ describe('menu, header, footer and branding: approver and up', () => {
     const part = getSitePart(w.ctx, w.menuId)
     const doc = { ...(part.doc as any), items: [...(part.doc as any).items, { id: 'b_menu0003', label: 'Spring', target: { type: 'url', url: '/events' }, children: [] }] }
     expect(await code(() => editSitePart(w.ctx, w.editor, w.menuId, part.revision, doc))).toBe('forbidden')
-    expect(await code(() => submitSitePart(w.ctx, w.editor, w.menuId))).toBe('forbidden')
+    expect(await code(() => publishSitePart(w.ctx, w.editor, w.menuId))).toBe('forbidden')
     editSitePart(w.ctx, w.approver, w.menuId, part.revision, doc)
     publishSitePart(w.ctx, w.approver, w.menuId)
     await drain(w)
@@ -201,5 +205,189 @@ describe('the in-app assistant is the person too', () => {
     expect(toolsFor('publisher', 'template')).toEqual([])
     expect(toolsFor('editor', 'template')).toContain('set_template_rules')
     for (const t of Object.keys(TASKS) as TaskType[]) expect(TASKS[t].tools).not.toContain('submit_for_review')
+  })
+})
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Spencer, 2 Dec 2026 02:51 BKK: "a page is not live until it has a url"; pull the rest of the approver workflow; CSS
+// follows the edit right; a publisher can create, edit, delete; the agent has full control for its role.
+
+const UUID = '0b6f1c3e-8a4d-4b7e-9c1f-2d3e4f5a6b7c'
+const withSlug = (call: (n: string, i: Record<string, unknown>) => any, slug: string) =>
+  call('create_page', { title: 'Spring appeal', page_type: 'standard', slug, sections: [text('Hi')], reason: REASON })
+
+describe('a page is not live until it has a public URL (one rule, every publish path)', () => {
+  it('always-allow cannot put a page live when its only address is a GUID; it can once the page has a public URL', async () => {
+    const w = await site()
+    enableAlwaysAllow(w.ctx, w.admin, w.tokenId, { permanent: true, siteName: 'Test charity', password: PASSWORD_FOR_TESTS })
+    const call = asAgent(w, authenticateAgent(w.ctx, w.secret, null))
+    const r = withSlug(call, UUID)
+    expect(await code(() => call('publish_change', { change_id: r.change.id }))).toBe('validation_failed')
+    expect(await code(() => call('publish_change', { change_id: r.change.id, confirm_url: `/${UUID}` }))).toBe('validation_failed')
+    await drain(w)
+    expect(isLive(w, r.change.targets[0].id)).toBe(false)
+    call('set_page_details', { page_id: r.change.targets[0].id, slug: 'spring-appeal', change_id: r.change.id, reason: REASON })
+    // A public URL is set on the page: always-allow publishes it without a separate confirm_url.
+    expect(call('publish_change', { change_id: r.change.id }).result.published).toBe(true)
+    await drain(w)
+    expect(isLive(w, r.change.targets[0].id)).toBe(true)
+  })
+
+  it('a publish rule cannot either, until the page has a public URL', async () => {
+    const w = await world(PUBLISH_ALL)
+    const call = (n: string, i: Record<string, unknown>) => callOperation(w.ctx, w.agent, n, i) as any
+    const r = withSlug(call, UUID)
+    expect(await code(() => call('publish_change', { change_id: r.change.id }))).toBe('validation_failed')
+    expect(isLive(w, r.change.targets[0].id)).toBe(false)
+    const ok = withSlug(call, 'spring-appeal')
+    expect(call('publish_change', { change_id: ok.change.id }).result.published).toBe(true)
+    await drain(w)
+    expect(isLive(w, ok.change.targets[0].id)).toBe(true)
+  })
+
+  it('the builder refuses a GUID-only or /_test/ address even when the box matches it', async () => {
+    const w = await site()
+    const me = w.people.publisher
+    const { page } = createPage(w.ctx, me, { title: 'Spring appeal', template: 'standard', slug: UUID })
+    applyPageOps(w.ctx, me, page.id, 0, [{ op: 'add_block', block: text('Hello') }])
+    expect(await code(() => publishPage(w.ctx, me, page.id, { address: `/${UUID}` }))).toBe('validation_failed')
+    await drain(w)
+    expect(isLive(w, page.id)).toBe(false)
+  })
+
+  it("confirming the change's test_url (the GUID address) is not confirming a public URL", async () => {
+    const w = await site()
+    w.ctx.db.update((await import('../server/db/schema')).sites).set({ primaryDomain: 'flyingsquirrels.skewstone.com' }).run()
+    const call = asAgent(w, tokenFor(w, 'publisher'))
+    const r = withSlug(call, 'new-page-url')
+    expect(r.change.test_url).toMatch(/\/_test\/[0-9a-f-]{36}\/$/)
+    expect(await code(() => call('publish_change', { change_id: r.change.id, confirm_url: r.change.test_url }))).toBe('confirmation_required')
+    expect(isLive(w, r.change.targets[0].id)).toBe(false)
+  })
+})
+
+describe('no approval workflow is left', () => {
+  it('no Approvals screen, no review routes, no self-approval setting, no approve/review tools', () => {
+    for (const f of ['app/pages/approvals', 'app/components/approvals', 'app/pages/settings/workflow.vue', 'server/api/v1/reviews/[id]/approve.post.ts', 'server/api/v1/reviews/[id]/send-back.post.ts', 'server/api/v1/agent/changes/[id]/approve.post.ts']) expect(existsSync(f), f).toBe(false)
+    expect('workflow' in siteSettingsSchema.shape).toBe(false)
+    expect('workflow' in readSettings({ workflow: { selfApproval: true } })).toBe(false)
+    expect(OPERATIONS.map((o) => o.name).filter((n) => /approve|review/.test(n))).toEqual([])
+  })
+
+  it('publishing never leaves anything pending on another person', async () => {
+    const w = await site()
+    const me = w.people.publisher
+    const { page } = createPage(w.ctx, me, { title: 'Spring appeal', template: 'standard' })
+    applyPageOps(w.ctx, me, page.id, 0, [{ op: 'add_block', block: text('Hello') }])
+    publishPage(w.ctx, me, page.id, { address: '/spring-appeal' })
+    expect(w.ctx.db.select().from(reviews).all().filter((r) => r.state === 'pending')).toEqual([])
+  })
+})
+
+describe('CSS follows the edit right of the thing it sits on', () => {
+  const SHEET = 'a { text-underline-offset: 0.15em; }'
+  it('a publisher sets section CSS on a page and publishes it with the page (builder and token)', async () => {
+    const w = await site()
+    const kate = w.people.publisher
+    const { page } = createPage(w.ctx, kate, { title: 'Spring appeal', template: 'standard' })
+    const added = applyPageOps(w.ctx, kate, page.id, 0, [{ op: 'add_block', block: text('Hello') }])
+    const blockId = added.doc.blocks.at(-1)!.id
+    applyPageOps(w.ctx, kate, page.id, added.revision, [{ op: 'set_block_css', blockId, css: SHEET }])
+    publishPage(w.ctx, kate, page.id, { address: '/spring-appeal' })
+    await drain(w)
+    expect(readDoc(w.ctx, requirePage(w.ctx, page.id).publishedVersionId!).blocks.find((b) => b.id === blockId)!.css).toBe(SHEET)
+
+    const call = asAgent(w, tokenFor(w, 'publisher'))
+    const r = call('set_block_css', { path: '/events', block_id: getPage(w.ctx, w.pageId).doc.blocks[0]!.id, css: SHEET, reason: REASON })
+    expect(r.if_you_publish.outcome).toBe('goes_live_after_confirm')
+    expect(call('publish_change', { change_id: r.change.id, confirm_url: '/events' }).result.published).toBe(true)
+    await drain(w)
+    expect(pendingReviews(w)).toEqual([])
+  })
+
+  it('an approver sets brand CSS and publishes it; a publisher or editor cannot touch brand CSS', async () => {
+    const w = await site()
+    const b = getBrand(w.ctx)
+    expect(await code(() => editBrand(w.ctx, w.people.publisher, b.revision, { ...(b.doc as any), customCss: SHEET }))).toBe('forbidden')
+    expect(await code(() => editBrand(w.ctx, w.editor, b.revision, { ...(b.doc as any), customCss: SHEET }))).toBe('forbidden')
+    editBrand(w.ctx, w.approver, b.revision, { ...(b.doc as any), customCss: SHEET })
+    publishBrand(w.ctx, w.approver)
+    await drain(w)
+    const after = getBrand(w.ctx)
+    expect(after.pack.publishedVersionId).toBe(after.pack.draftVersionId)
+  })
+
+})
+
+describe('a publisher has full domain over pages: create, edit, unpublish, delete, restore', () => {
+  async function livePage(w: Site, who: Who, title = 'Spring appeal') {
+    const { page } = createPage(w.ctx, who, { title, template: 'standard' })
+    applyPageOps(w.ctx, who, page.id, 0, [{ op: 'add_block', block: text('Hello') }])
+    publishPage(w.ctx, who, page.id, { address: requirePage(w.ctx, page.id).path })
+    await drain(w)
+    return page.id
+  }
+
+  it('in the builder: unpublishes, bins anyone’s page, and restores from the bin', async () => {
+    const w = await site()
+    const kate = w.people.publisher
+    const id = await livePage(w, kate)
+    expect(await code(() => binPage(w.ctx, kate, id))).toBe('invalid_state') // live: take it offline first
+    unpublishPage(w.ctx, kate, id)
+    await drain(w)
+    expect(isLive(w, id)).toBe(false)
+    binPage(w.ctx, kate, id)
+    restoreFromBin(w.ctx, kate, id)
+    const theirs = createPage(w.ctx, w.editor, { title: 'Someone else', template: 'standard' }).page.id
+    binPage(w.ctx, kate, theirs)
+    expect(await code(() => getPage(w.ctx, theirs))).toBe('not_found')
+  })
+
+  it('through her token: unpublish_page and delete_page, same can() as the builder', async () => {
+    const w = await site()
+    const kate = w.people.publisher
+    const id = await livePage(w, kate)
+    const call = asAgent(w, tokenFor(w, 'publisher'))
+    expect(call('get_site', {}).you.can_update).toEqual(expect.arrayContaining(['pages', 'page_css', 'delete_pages']))
+    expect(await code(() => call('delete_page', { page_id: id, reason: REASON }))).toBe('invalid_state')
+    call('unpublish_page', { page_id: id, reason: REASON })
+    await drain(w)
+    expect(isLive(w, id)).toBe(false)
+    call('delete_page', { page_id: id, reason: REASON })
+    expect(await code(() => getPage(w.ctx, id))).toBe('not_found')
+    const ro = createAgentToken(w.ctx, w.admin, { name: 'reader', access: 'read', rules: [], ownerUserId: kate.id })
+    const reader = asAgent(w, authenticateAgent(w.ctx, ro.secret, null))
+    expect(await code(() => reader('unpublish_page', { page_id: w.pageId, reason: REASON }))).toBe('forbidden')
+  })
+})
+
+describe('the agent has full control for its role: branding and settings', () => {
+  it('approver and admin tokens edit and publish branding; publisher and editor tokens are refused', async () => {
+    const w = await site()
+    for (const role of ['publisher', 'editor'] as const) {
+      const call = asAgent(w, tokenFor(w, role))
+      expect(await code(() => call('set_brand', { changes: { menuStyle: 'hamburger' }, reason: REASON })), role).toBe('forbidden')
+      expect(call('get_site', {}).you.cannot_update).toContain('branding')
+    }
+    for (const role of ['approver', 'admin'] as const) {
+      const call = asAgent(w, tokenFor(w, role))
+      expect(call('get_site', {}).you.can_update).toContain('branding')
+      const style = role === 'approver' ? 'hamburger' : 'centred'
+      const r = call('set_brand', { changes: { menuStyle: style, customCss: 'a { color: inherit; }' }, reason: REASON })
+      expect(r.result.published).toBe(true)
+      await drain(w)
+      expect(call('get_brand', {}).brand.menuStyle).toBe(style)
+    }
+  })
+
+  it('an admin token reads and changes the same non-secret settings the builder does; others cannot', async () => {
+    const w = await site()
+    expect(await code(() => asAgent(w, tokenFor(w, 'approver'))('update_settings', { changes: { titlePattern: '{page} - {site}' }, reason: REASON }))).toBe('forbidden')
+    const call = asAgent(w, tokenFor(w, 'admin'))
+    expect(call('get_site', {}).you.can_update).toContain('settings')
+    call('update_settings', { changes: { titlePattern: '{page} - {site}' }, reason: REASON })
+    expect(call('get_settings', {}).settings.titlePattern).toBe('{page} - {site}')
+    expect(await code(() => call('update_settings', { changes: { agents: { paused: true } }, reason: REASON }))).toBe('validation_failed')
+    expect(await code(() => call('update_settings', { changes: { workflow: { selfApproval: true } }, reason: REASON }))).toBe('validation_failed')
   })
 })

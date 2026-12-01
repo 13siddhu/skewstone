@@ -35,8 +35,8 @@ const ACTIONS = {
   'redirect.manage': 'approver',
   'release.read': 'approver',
   'template.read': 'publisher',
-  'template.edit': 'admin',
-  'brand.edit': 'admin',
+  'template.edit': 'editor',
+  'brand.edit': 'approver',
   /** Custom CSS on a section or the brand. Admin only: roles are a ladder, not per-person grants. */
   'design.css': 'admin',
   'users.manage': 'admin',

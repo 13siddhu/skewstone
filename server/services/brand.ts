@@ -15,7 +15,7 @@ import { getVersionRow, insertVersion, saveDraftSnapshot } from './versions'
 export type BrandRow = typeof brandPacks.$inferSelect
 
 function requireActorCanEdit(actor: ActingAs) {
-  if (actor.aiSessionId || !can(actor, 'brand.edit')) throw forbidden('Only admins can change the brand and design.')
+  if (actor.aiSessionId || !can(actor, 'brand.edit')) throw forbidden('Only approvers and admins can change the brand and design.')
 }
 
 export function readBrandDoc(ctx: ServiceCtx, pack: BrandRow, versionId: string | null = pack.draftVersionId): BrandDoc {
@@ -106,7 +106,7 @@ export function editBrand(ctx: ServiceCtx, actor: ActingAs, baseRevision: number
   })
 }
 
-export function submitBrand(ctx: ServiceCtx, actor: ActingAs, input: { note?: string } = {}) {
+export function submitBrand(ctx: ServiceCtx, actor: ActingAs, input: { note?: string; quiet?: boolean } = {}) {
   requireActorCanEdit(actor)
   return inTx(ctx, () => {
     const pack = getOrCreateBrand(ctx)
@@ -129,7 +129,7 @@ export function submitBrand(ctx: ServiceCtx, actor: ActingAs, input: { note?: st
       .run()
     ctx.db.update(brandPacks).set({ workflowState: 'in_review', updatedAt: iso(ctx) }).where(eq(brandPacks.id, pack.id)).run()
     audit(ctx, actor, 'review.submitted', { type: 'brand', id: pack.id }, { reviewId, versionId })
-    notify(ctx, usersWithRoles(ctx, ['admin']).filter((u) => u !== actor.id), 'review_requested', 'The brand and design is waiting for approval.', { type: 'review', id: reviewId })
+    if (!input.quiet) notify(ctx, usersWithRoles(ctx, ['admin']).filter((u) => u !== actor.id), 'review_requested', 'The brand and design is waiting for approval.', { type: 'review', id: reviewId })
     return { reviewId, versionId, summary, warnings: checks.warnings }
   })
 }

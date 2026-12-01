@@ -157,7 +157,7 @@ export function listSitePartVersions(ctx: ServiceCtx, id: string) {
 }
 
 /** Submit for approval. Another approver approves, unless self-approval is on (ADR 0005). */
-export function submitSitePart(ctx: ServiceCtx, actor: ActingAs, id: string, input: { note?: string } = {}) {
+export function submitSitePart(ctx: ServiceCtx, actor: ActingAs, id: string, input: { note?: string; quiet?: boolean } = {}) {
   if (actor.aiSessionId || !can(actor, 'sitePart.edit')) throw forbidden()
   return inTx(ctx, () => {
     const part = requireSitePart(ctx, id)
@@ -181,7 +181,7 @@ export function submitSitePart(ctx: ServiceCtx, actor: ActingAs, id: string, inp
       .run()
     ctx.db.update(siteParts).set({ workflowState: 'in_review', updatedAt: iso(ctx) }).where(eq(siteParts.id, id)).run()
     audit(ctx, actor, 'review.submitted', { type: 'site_part', id }, { reviewId, versionId })
-    notify(ctx, usersWithRoles(ctx, ['approver', 'admin']).filter((u) => u !== actor.id), 'review_requested', `The ${part.label.toLowerCase()} is waiting for approval.`, { type: 'review', id: reviewId })
+    if (!input.quiet) notify(ctx, usersWithRoles(ctx, ['approver', 'admin']).filter((u) => u !== actor.id), 'review_requested', `The ${part.label.toLowerCase()} is waiting for approval.`, { type: 'review', id: reviewId })
     return { reviewId, versionId, summary, warnings: checks.warnings }
   })
 }

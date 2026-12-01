@@ -113,7 +113,7 @@ export function checksFor(ctx: ServiceCtx, template: string, doc: PageDoc) {
   return checks
 }
 
-export function submitPage(ctx: ServiceCtx, actor: ActingAs, pageId: string, input: { note?: string; overrideReason?: string } = {}) {
+export function submitPage(ctx: ServiceCtx, actor: ActingAs, pageId: string, input: { note?: string; overrideReason?: string; quiet?: boolean } = {}) {
   if (!can(actor, 'page.submit')) throw forbidden()
   return inTx(ctx, () => {
     const page = requirePage(ctx, pageId)
@@ -138,53 +138,61 @@ export function submitPage(ctx: ServiceCtx, actor: ActingAs, pageId: string, inp
       .run()
     ctx.db.update(pages).set({ workflowState: 'in_review', updatedAt: iso(ctx) }).where(eq(pages.id, pageId)).run()
     audit(ctx, actor, 'review.submitted', { type: 'page', id: pageId }, { reviewId: id, versionId, overrideReason: input.overrideReason ?? null })
-    notify(ctx, usersWithRoles(ctx, ['approver', 'admin']).filter((u) => u !== actor.id), 'review_requested', `"${page.title}" is waiting for approval.`, { type: 'review', id })
+    if (!input.quiet) notify(ctx, usersWithRoles(ctx, ['approver', 'admin']).filter((u) => u !== actor.id), 'review_requested', `"${page.title}" is waiting for approval.`, { type: 'review', id })
     return { reviewId: id, versionId, summary, warnings: checks.warnings }
   })
 }
 
-/**
- * Who publishes their own pages without a second person, in the builder. Only the Publisher role for now: the ladder
- * gives editors the same, but editors still go through review until that is decided (tests/workflow.test.ts).
- */
-export function publishesOwnPages(actor: Pick<ActingAs, 'role' | 'isOperator'>): boolean {
-  return actor.role === 'publisher' && can(actor, 'page.publish')
+function pendingReview(ctx: ServiceCtx, reviewId: string, versionId: string): ReviewRow {
+  const review = requireReview(ctx, reviewId)
+  if (review.state !== 'pending') throw new AppError('invalid_state', review.state === 'withdrawn' ? 'This changed after it was submitted. It needs submitting again.' : 'This review has already been decided.')
+  if (versionId !== review.versionId) throw new AppError('invalid_state', "This isn't the version that was submitted. Reload the review.")
+  return review
 }
 
-export function approveReview(ctx: ServiceCtx, actor: ActingAs, reviewId: string, input: { versionId: string; overrideReason?: string }) {
-  if (actor.aiSessionId) throw forbidden('The assistant cannot approve.')
-  const decides = can(actor, 'review.decide')
-  if (!decides && !publishesOwnPages(actor)) throw forbidden()
-  return inTx(ctx, () => {
-    const review = requireReview(ctx, reviewId)
-    // A publisher publishes their own page with no second person (1 Dec 2026, 21:12). Nothing else.
-    const ownPagePublish = !decides && review.targetType === 'page' && review.submittedBy === actor.id
-    if (!decides && !ownPagePublish) throw forbidden()
-    if (review.state !== 'pending') throw new AppError('invalid_state', review.state === 'withdrawn' ? 'This changed after it was submitted. It needs submitting again.' : 'This review has already been decided.')
-    if (input.versionId !== review.versionId) throw new AppError('invalid_state', "This isn't the version that was submitted. Reload the review.")
-    const target = loadReviewTarget(ctx, review.targetType, review.targetId)
+function approveIt(ctx: ServiceCtx, actor: ActingAs, review: ReviewRow, input: { overrideReason?: string }, selfApproved: boolean) {
+  const target = loadReviewTarget(ctx, review.targetType, review.targetId)
+  const checks = targetChecks(ctx, target, review.versionId)
+  if (checks.blocking.length && !input.overrideReason) {
+    throw new AppError('validation_failed', 'There are problems to fix, or publish with a reason.', checks.blocking)
+  }
+  assertCanApproveCustomCss(ctx, actor, review)
+  const jobId = enqueueJob(ctx, 'publish', { reviewId: review.id }, { createdBy: actor.id })
+  ctx.db
+    .update(reviews)
+    .set({ state: 'approved', decidedBy: actor.id, decidedAt: iso(ctx), selfApproved, overrideReason: input.overrideReason ?? review.overrideReason, jobId })
+    .where(eq(reviews.id, review.id))
+    .run()
+  setTargetState(ctx, target, 'approved')
+  audit(ctx, actor, 'review.approved', { type: target.type, id: target.id }, { reviewId: review.id, versionId: review.versionId, selfApproved, overrideReason: input.overrideReason ?? null })
+  return { jobId, selfApproved }
+}
 
+/**
+ * Publish what this person just sealed. Used by publish-now.ts: whoever can edit a thing publishes it, with no second
+ * person and no self-approval switch (Spencer, 2 Dec 2026). The caller has already checked the edit permission.
+ */
+export function publishOwnSubmission(ctx: ServiceCtx, actor: ActingAs, reviewId: string, input: { versionId: string; overrideReason?: string }) {
+  return inTx(ctx, () => {
+    const review = pendingReview(ctx, reviewId, input.versionId)
+    if (review.submittedBy !== actor.id) throw forbidden()
+    return approveIt(ctx, actor, review, input, true)
+  })
+}
+
+/**
+ * Decide a review that is still waiting. Since 2 Dec 2026 people never wait for each other: the only reviews left are
+ * agent changes that need a person by the safety floor (custom CSS), which are decided here or in Settings > Agents.
+ */
+export function approveReview(ctx: ServiceCtx, actor: ActingAs, reviewId: string, input: { versionId: string; overrideReason?: string }) {
+  if (!can(actor, 'review.decide')) throw forbidden()
+  return inTx(ctx, () => {
+    const review = pendingReview(ctx, reviewId, input.versionId)
     const selfApproved = review.submittedBy === actor.id
-    // The self-approval switch in Settings > Workflow still governs editors, approvers and admins.
-    if (selfApproved && !ownPagePublish && !siteSettings(ctx).workflow.selfApproval) {
+    if (selfApproved && !siteSettings(ctx).workflow.selfApproval) {
       throw forbidden("You can't approve your own changes. Ask another approver, or an admin can turn on self-approval in Settings > Workflow.")
     }
-
-    const checks = targetChecks(ctx, target, review.versionId)
-    if (checks.blocking.length && !input.overrideReason) {
-      throw new AppError('validation_failed', 'There are problems to fix, or approve with a reason.', checks.blocking)
-    }
-    assertCanApproveCustomCss(ctx, actor, review)
-
-    const jobId = enqueueJob(ctx, 'publish', { reviewId }, { createdBy: actor.id })
-    ctx.db
-      .update(reviews)
-      .set({ state: 'approved', decidedBy: actor.id, decidedAt: iso(ctx), selfApproved, overrideReason: input.overrideReason ?? review.overrideReason, jobId })
-      .where(eq(reviews.id, reviewId))
-      .run()
-    setTargetState(ctx, target, 'approved')
-    audit(ctx, actor, 'review.approved', { type: target.type, id: target.id }, { reviewId, versionId: review.versionId, selfApproved, overrideReason: input.overrideReason ?? null })
-    return { jobId, selfApproved }
+    return approveIt(ctx, actor, review, input, selfApproved)
   })
 }
 

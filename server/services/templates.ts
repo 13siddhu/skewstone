@@ -112,7 +112,7 @@ function assertKnownBlocks(ctx: ServiceCtx, doc: TemplateRules) {
 }
 
 export function createTemplateDraft(ctx: ServiceCtx, actor: ActingAs, input: { key: string; rules: TemplateRules }) {
-  if (actor.aiSessionId || !can(actor, 'template.edit')) throw forbidden('Only admins can change page types.')
+  if (actor.aiSessionId || !can(actor, 'template.edit')) throw forbidden('Only editors and above can change page types.')
   const key = input.key.trim().toLowerCase()
   if (!/^[a-z][a-z0-9-]{0,39}$/.test(key)) throw new AppError('validation_failed', 'Use a short key like "campaign", starting with a letter.', [{ path: 'key', message: 'Use letters, numbers and hyphens.' }])
   const parsed = templateRulesSchema.parse(input.rules)
@@ -132,7 +132,7 @@ export function createTemplateDraft(ctx: ServiceCtx, actor: ActingAs, input: { k
 }
 
 export function editTemplate(ctx: ServiceCtx, actor: ActingAs, id: string, baseRevision: number, doc: unknown) {
-  if (actor.aiSessionId || !can(actor, 'template.edit')) throw forbidden('Only admins can change page types.')
+  if (actor.aiSessionId || !can(actor, 'template.edit')) throw forbidden('Only editors and above can change page types.')
   return inTx(ctx, () => {
     const pack = requireTemplate(ctx, id)
     if (pack.workflowState === 'approved') throw new AppError('invalid_state', 'This is being published. Try again in a moment.')
@@ -163,7 +163,7 @@ export function editTemplate(ctx: ServiceCtx, actor: ActingAs, id: string, baseR
   })
 }
 
-export function submitTemplate(ctx: ServiceCtx, actor: ActingAs, id: string, input: { note?: string } = {}) {
+export function submitTemplate(ctx: ServiceCtx, actor: ActingAs, id: string, input: { note?: string; quiet?: boolean } = {}) {
   if (actor.aiSessionId || !can(actor, 'template.edit')) throw forbidden()
   return inTx(ctx, () => {
     const pack = requireTemplate(ctx, id)
@@ -185,7 +185,7 @@ export function submitTemplate(ctx: ServiceCtx, actor: ActingAs, id: string, inp
       .run()
     ctx.db.update(templates).set({ workflowState: 'in_review', updatedAt: iso(ctx) }).where(eq(templates.id, id)).run()
     audit(ctx, actor, 'review.submitted', { type: 'template', id }, { reviewId, versionId })
-    notify(ctx, usersWithRoles(ctx, ['admin']).filter((u) => u !== actor.id), 'review_requested', `The ${doc.label} page type is waiting for approval.`, { type: 'review', id: reviewId })
+    if (!input.quiet) notify(ctx, usersWithRoles(ctx, ['admin']).filter((u) => u !== actor.id), 'review_requested', `The ${doc.label} page type is waiting for approval.`, { type: 'review', id: reviewId })
     return { reviewId, versionId, summary }
   })
 }

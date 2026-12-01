@@ -4,7 +4,7 @@ title: API
 
 # Agent API
 
-Generated from `docs/agent-gateway-openapi.json`. This reference lists **40** operations. The count is produced by the generator.
+Generated from `docs/agent-gateway-openapi.json`. This reference lists **46** operations. The count is produced by the generator.
 
 | Method | Path | Summary |
 | --- | --- | --- |
@@ -42,8 +42,14 @@ Generated from `docs/agent-gateway-openapi.json`. This reference lists **40** op
 | `POST` | `/media/imports` | Import a photo into the media library from a public address (runs in the background). |
 | `GET` | `/media/imports/{import_id}` | See whether a photo import has finished, and get its media_id. |
 | `POST` | `/media/{media_id}/alt` | Set the alt text of a photo in the library (or mark it decorative). |
-| `POST` | `/changes/{change_id}/request-publish` | Send a change to a person for approval. It does NOT go live until they approve. |
-| `POST` | `/changes/{change_id}/publish` | Make a change live NOW if a rule allows it; otherwise send it for approval. |
+| `POST` | `/edits/save-page-type` | Create or change a page type and publish it, as the person you act for. |
+| `POST` | `/changes/{change_id}/publish` | Publish a change, as the person you act for, once they have said yes. |
+| `POST` | `/pages/unpublish` | Take a live page offline, as the person you act for (the builder's Unpublish). |
+| `POST` | `/pages/delete` | Move an offline page to the bin, as the person you act for (the builder's Delete). |
+| `GET` | `/brand` | Read the brand: colours, fonts, logo, theme, menu style and site-wide CSS. |
+| `POST` | `/brand/set` | Change the brand and publish it, as the person you act for (approver and up). |
+| `GET` | `/settings` | Read the site settings an admin sees in the builder (no secrets). Admins only. |
+| `POST` | `/settings/update` | Change site settings, as the admin you act for (the builder's Settings screens). |
 | `POST` | `/changes/{change_id}/discard` | Throw away an open change you do not want. Live pages are untouched. |
 | `POST` | `/changes/{change_id}/undo` | Undo a change that went live: restore the earlier content as a new change. |
 | `POST` | `/soul` | Propose a new AI personality. A person must approve it. |

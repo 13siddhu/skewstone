@@ -8,7 +8,7 @@
 - **Auth:** a session cookie (`sb_session`, `HttpOnly`, `Secure`, `SameSite=Strict`). No tokens in local storage.
 - **CSRF:** cookies are `SameSite=Strict`, and every request that changes something must have an `Origin` header matching the builder's own origin.
 - **Validation:** every body and query is checked with Zod before any work is done.
-- **Permissions:** checked on the server on every route, by role, and for AI calls also by task and target. The GUI hiding a button is never the protection. Custom CSS (`design.css`), on a section or the brand, is admin only. Roles are a minimum-role ladder, not a per-person grant, so an approver cannot be given it.
+- **Permissions:** checked on the server on every route, by role, and for AI calls also by task and target. The GUI hiding a button is never the protection. Custom CSS follows the edit right of what it sits on: section CSS needs `page.edit`, brand CSS `brand.edit` (2 Dec 2026). Roles are a minimum-role ladder, not a per-person grant. An agent token signs in as its owner and passes the same checks ([agent-gateway.md](agent-gateway.md)).
 - **Lists** take `page` and `pageSize` (default 25, maximum 100) and return `{ items, page, pageSize, total }`.
 - **Times** are ISO 8601 UTC.
 - **Ids** are prefixed strings ([13-data-model.md](13-data-model.md#conventions)).
@@ -35,7 +35,7 @@ One shape for every error, written so the GUI can show `message` to a person as 
 | 403 | `csrf` | Missing or wrong `Origin` |
 | 404 | `not_found` | No such thing on this site |
 | 409 | `conflict` | Someone else changed the same thing since `baseRevision` (body includes `current` and `conflicts`) |
-| 409 | `invalid_state` | For example approving a review that was withdrawn |
+| 409 | `invalid_state` | For example undoing an agent change that was already undone |
 | 429 | `rate_limited` | Too many attempts (sign-in, AI messages) |
 | 500 | `internal` | Something broke. A reference id is included and logged |
 
@@ -70,20 +70,14 @@ One shape for every error, written so the GUI can show `message` to a person as 
 | `GET /pages/:id/versions/:versionId` | Editor+ | One version's document (migrated forward) |
 | `POST /pages/:id/versions/:versionId/restore` | Editor+ | Copy an old version into a new draft snapshot |
 | `POST /pages/:id/publish` | Publisher+ | Publish now, no second person: `{ address, note?, overrideReason? }`. `address` must be the page's address (path, or full URL on the site's domain), else 428 `confirmation_required`. Runs blocking checks first, seals a version and queues a publish |
-| `POST /pages/:id/unpublish` | Approver+ | Take offline: `{ redirectTo? }`. Queues a publish |
-| `DELETE /pages/:id` | Editor+ (own drafts), Approver+ | Move to the bin. Live pages must be unpublished first |
-| `GET /pages/bin` | Approver+ | Pages in the bin |
-| `POST /pages/:id/restore` | Approver+ | Bring back from the bin as a draft. If its address is taken (or its parent is gone) it comes back at the top level with `-restored` on the slug, and `moved: true` |
+| `POST /pages/:id/unpublish` | Publisher+ | Take offline: `{ redirectTo? }`. Queues a publish |
+| `DELETE /pages/:id` | Publisher+ | Move any non-system page to the bin. Live pages must be unpublished first |
+| `GET /pages/bin` | Publisher+ | Pages in the bin |
+| `POST /pages/:id/restore` | Publisher+ | Bring back from the bin as a draft. If its address is taken (or its parent is gone) it comes back at the top level with `-restored` on the slug, and `moved: true` |
 
 ### Reviews
 
-| Method and path | Who | Does |
-| --- | --- | --- |
-| `GET /reviews` | Approver+ (editors see only their own) | Pending reviews (and recent decided ones with `state`) |
-| `GET /reviews/:id` | Approver+, submitter | Review, pinned version, diff against live, check results, comments |
-| `POST /reviews/:id/approve` | Approver+ | `{ versionId }` must match the pinned version. Self-approval rules apply ([ADR 0005](decisions/0005-rollback-and-approval.md)). Queues a publish job and returns its id |
-| `POST /reviews/:id/send-back` | Approver+ | `{ comment }` (required) |
-| `POST /reviews/:id/comments` | Approver+, submitter | `{ body, blockId? }` |
+Removed on 2 Dec 2026. There is no submit, approve or send-back: whoever can edit something publishes it with its `/publish` route. A publish still writes an internal publish record (the `reviews` table, already decided), which the audit log and notifications use.
 
 ### Site parts, templates, brand
 
@@ -167,6 +161,6 @@ Tools run inside the server. They call the same services as the routes above, so
 ```
 
 - New sections get their id from the server.
-- `set_block_css` sets or clears the author's CSS on one section. A blank `css` removes it. The text is checked on save. Writing it needs `design.css`, which is admin only (see Permissions above). Agents draft the same field with the gateway tool `set_block_css`. That draft always needs a person. See [ADR 0019](decisions/0019-custom-css.md).
+- `set_block_css` sets or clears the author's CSS on one section. A blank `css` removes it. The text is checked on save. Writing it needs `page.edit`, like any other page change. Agents draft the same field with the gateway tool `set_block_css` and publish it like any page change. See [ADR 0019](decisions/0019-custom-css.md).
 - The whole batch is applied or none of it is.
-- After the batch, the page is validated against the section schemas and the template's allowed sections. **Required** sections are only enforced at submit, so a half-built draft can still be saved.
+- After the batch, the page is validated against the section schemas and the template's allowed sections. **Required** sections are only enforced at publish, so a half-built draft can still be saved.

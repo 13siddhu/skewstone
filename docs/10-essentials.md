@@ -1,5 +1,7 @@
 # CMS feature inventory (draft, to discuss)
 
+> **2 Dec 2026:** the approval workflow was removed. There is no Approvals screen, review, send back or self-approval setting: whoever can edit something publishes it, and a page is live only at a public address. Parts of this page that describe approvals are history. See [ADR 0005](decisions/0005-rollback-and-approval.md) and [agent-gateway.md](agent-gateway.md).
+
 **Priorities are proposals, but several items are now decided by the ADRs and are marked as such.** This is a thorough list of what a site builder CMS needs, even a simple one, so nothing important is missed when designing the GUI. Each item has a one-line description, a suggested priority and where it would live in the builder. Priorities and placements are proposals for discussion.
 
 In the spirit of doing one thing well, the list is deliberately lean. Anything that turns the builder into a general platform is a [non-goal](#non-goals).
@@ -76,10 +78,9 @@ In the spirit of doing one thing well, the list is deliberately lean. Anything t
 | Feature | Description | Priority | Where in the GUI |
 | --- | --- | --- | --- |
 | Drafts | Every change lands in a draft, the live page is untouched | must | Page editor |
-| Review | Submit for review with a note, approver sends back or approves | must | Page editor, Approvals |
-| Publish | Approve and publish: build, atomic deploy, Cloudflare purge, with progress | must | Approvals > Review |
+| Review | Removed 2 Dec 2026: no submit or approve; whoever can edit publishes | n/a | n/a |
+| Publish | Publish at the confirmed public address: build, atomic deploy, Cloudflare purge, with progress | must | Page editor |
 | Unpublish | Take a page offline (with optional redirect) | must | Pages list, page editor menu |
-| Self-approval | Off by default, on if the wizard is told one person approves. Checks still apply, release marked self-approved (ADR 0005) | must | Settings > Workflow |
 | Scheduled publish | Publish or unpublish at a set date and time | nice | Review screen, page editor |
 | Concurrent editing | Show who else is editing; conflicts only on the same field, resolved by the person (no locks) | must | Page editor |
 | Autosave | Every change saved within a second, with offline buffering | must | Page editor |

@@ -1,5 +1,7 @@
 # Builder GUI
 
+> **2 Dec 2026:** the approval workflow was removed. There is no Approvals screen, review, send back or self-approval setting: whoever can edit something publishes it, and a page is live only at a public address. Parts of this page that describe approvals are history. See [ADR 0005](decisions/0005-rollback-and-approval.md) and [agent-gateway.md](agent-gateway.md).
+
 **Draft, with the v1 shape decided.** The editor layout, mobile scope and where the AI appears are locked in by [ADR 0008](decisions/0008-editor-shape.md) and [ADR 0012](decisions/0012-ai-panel-screens-v1.md). The journeys this GUI must serve are in [18-user-journeys.md](18-user-journeys.md).
 
 Built with Vue 3, Tailwind and Flowbite / flowbite-vue. The current look, shell and site-part screens are described in [19-admin-redesign.md](19-admin-redesign.md).
@@ -76,7 +78,6 @@ flowchart TD
 | **Site parts** | Header, footer, menus. Later: reusable sections, site banner | Approvers and up |
 | **Media** | Library, upload, processing status, alt text, crops, bin | Editors and up |
 | **Forms and embeds** | Registered donation forms (for example Virtuous) and other embeds by name. Only from domains on the admin allow-list | Approvers and up |
-| **Approvals** | Items waiting for approval, with a count badge; the review screen | Approvers and up |
 | **Brand and Design** 🤖 | Brand pack, contrast checks, favicon from logo, optional logo for dark backgrounds, re-run wizard steps, Design tab for themes, and custom CSS for the whole site ([11-theming.md](11-theming.md)) | Admins |
 | **Page types** 🤖 | Allowed page types, allowed and required sections per type | Admins |
 | **Settings** | See below | Admins (System: operators) |
@@ -86,7 +87,6 @@ flowchart TD
 | Section | Contents | Who |
 | --- | --- | --- |
 | General | Site name, primary domain, title pattern, favicon override | Admin |
-| Workflow | Self-approval on or off ([ADR 0005](decisions/0005-rollback-and-approval.md)) | Admin |
 | SEO and redirects | Editable robots.txt (safe default; if indexing is off, `Disallow: /` always wins), default social image, redirects table | Admin |
 | Tracking and consent | Named integrations by id: GA4, Tag Manager, Plausible, Cookiebot ([ADR 0011](decisions/0011-named-tracking-integrations.md)) | Admin |
 | Users and roles | Invite, deactivate, roles (Editor, Approver, Admin), operator flag | Admin |

@@ -8,7 +8,7 @@ Whoever can edit something publishes it. Nobody waits for a second person.
 
 | Role | Edits and publishes |
 | --- | --- |
-| Publisher | Pages |
+| Publisher | Pages (publish, take offline, delete, restore) |
 | Editor | Pages and page types |
 | Approver | Pages, page types, menus, the header, the footer and branding |
 | Admin | Everything, including settings |
@@ -21,6 +21,12 @@ Publishing writes static HTML into a new release and points the live site at tha
 
 nginx serves the live release. Cloudflare sits in front and is purged by cache tag when a page is published. There is no second cache between Cloudflare and nginx.
 
-An agent token belongs to a person and can do what that person can do. A rule on the token, or always-allow, can still publish a change without the address confirmation. Custom CSS is the one thing that still waits for a person: it shows up under Approvals, and the self-approval switch in Settings > Workflow only applies there.
+An agent token belongs to a person and can do exactly what that person can do, through the same checks and the same Publish. It has no rules or switches of its own that widen that. A token can only be narrowed: read-only, rate limits, an IP list, an expiry date, pause and revoke.
+
+Custom CSS follows the edit right of what it sits on: page CSS with the page, brand CSS with the brand. It does not wait for anyone.
+
+A page with no public address (empty, a `/_test/...` address, or only a GUID) is not live and cannot be published.
+
+Two things still wait for an admin: a new AI personality and a new plugin proposed by an agent.
 
 Next: [Hosting and install](/guide/hosting).

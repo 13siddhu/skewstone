@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-11-22
+- **Superseded in part (2 Dec 2026):** CSS no longer has its own permission (`design.css`) or approval. It follows the edit right of what it sits on: section CSS needs `page.edit`, page-type CSS would need `template.edit` (page types have no CSS field today), brand CSS needs `brand.edit`. An agent publishes section CSS like any page change. The sanitiser, prefixer and size limits below are unchanged. A future per-component advanced styling screen is recorded as an idea only, not built.
 
 ## Context
 

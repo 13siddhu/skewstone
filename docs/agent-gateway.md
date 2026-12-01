@@ -9,14 +9,15 @@ Let an AI assistant read this site and change it, safely. It can fix a phone num
 
 ## The short version
 
-1. The AI connects with a **token** you make. The token says what it may do.
+1. The AI connects with a **token** you make. The token signs in as **its owner**, a user of the builder. It can do exactly what that user's role can do in the builder, no more and no less (one permission check, `can()` in `shared/roles.ts`, for the builder screens and for the gateway).
 2. Every edit it makes is saved as a **draft inside a change**. The live site does not move.
-3. It asks for a **preview**: exactly what differs, and whether a rule would let it go live.
-4. It then **publishes** (only if a rule on its token allows exactly this kind of change) or **asks a person** to approve.
+3. It asks for a **preview**: exactly what differs, what would go live, and any **warnings** (a money section, someone else's unpublished work on the same page).
+4. It then **publishes**, with the same publish functions the builder's Publish button uses. A page goes live only at a **public address** the person has confirmed (`confirm_url`). If the owner's role cannot publish something, the call is refused (`forbidden`); nothing waits for another person.
 5. Everything is in the **audit log**, and any change can be **undone in one call**.
-6. Some things are **never** open to an agent: donation forms and embeds, form bindings, the theme, code, and settings other than the AI personality. A draft token may propose a new personality, and a person approves it. Section CSS is not on that list: `set_block_css` may draft it, and a person must approve it every time. Site-wide CSS has no agent tool.
+6. Some things are **never** open to an agent: donation forms and embeds, form bindings, users, tokens, secrets, backups and operator actions. A draft token may propose a new AI personality or a plugin, and a person approves those.
 
 ## Turn it on
+
 
 It is off by default. The routes answer 404 until you set:
 
@@ -42,58 +43,53 @@ The builder host is behind Cloudflare Access ([ADR 0007](decisions/0007-single-s
 
 **B. Its own hostname.** Point a second hostname (for example `agent.example.org`) at the same server, and give that hostname a Bypass policy (or no Access application). Only `/agent/` is useful there.
 
-Bypass switches off Cloudflare's Access logging for those requests. The protection for `/agent/` is then the token, its rules, the rate limits and the audit log in the builder, so keep tokens narrow and expiring. If your client can send custom headers, a Cloudflare *Service Auth* policy with a service token is stronger than Bypass: it needs the extra headers `CF-Access-Client-Id` and `CF-Access-Client-Secret`, which most AI connector screens cannot send, so it is not the default.
+Bypass switches off Cloudflare's Access logging for those requests. The protection for `/agent/` is then the token (and its owner's role), the rate limits and the audit log in the builder, so keep tokens narrow and expiring. If your client can send custom headers, a Cloudflare *Service Auth* policy with a service token is stronger than Bypass: it needs the extra headers `CF-Access-Client-Id` and `CF-Access-Client-Secret`, which most AI connector screens cannot send, so it is not the default.
 
 ## Make a token
 
-A token has an **owner** (an admin; the token acts as them), an **access level** (`read` or `draft`), **rules**, optional **expiry** and **IP allow-list**, and **rate limits**. The secret starts `sbt_`, is shown once, and is stored only as a hash. The allow-list is checked against the last `X-Forwarded-For` entry. The shipped nginx overwrites that header with `$remote_addr` after Cloudflare real-ip (`deploy/cloudflare-real-ip.conf`) and clears `CF-Connecting-IP`. The app does not read `CF-Connecting-IP`. Anyone who runs without that nginx must overwrite `X-Forwarded-For` the same way. Appending, or trusting `CF-Connecting-IP` in the app, is not what this build does.
+A token has an **owner** (a user on this site; the token signs in as them), an **access level** (`read` or `draft`), optional **expiry** and **IP allow-list**, and **rate limits**. An admin makes tokens, for themselves or for another active user (`ownerUserId`). The secret starts `sbt_`, is shown once, and is stored only as a hash. The allow-list is checked against the last `X-Forwarded-For` entry. The shipped nginx overwrites that header with `$remote_addr` after Cloudflare real-ip (`deploy/cloudflare-real-ip.conf`) and clears `CF-Connecting-IP`. The app does not read `CF-Connecting-IP`. Anyone who runs without that nginx must overwrite `X-Forwarded-For` the same way. Appending, or trusting `CF-Connecting-IP` in the app, is not what this build does.
 
 From the command line, on the server:
 
 ```bash
-npm run agent-token -- presets
-npm run agent-token -- create --name "Claude, emergencies" --preset takedown --days 90
-npm run agent-token -- create --name "Claude, copy edits" --preset copy-editor --admin you@example.org
-npm run agent-token -- create --name "Reader" --preset read-only
+npm run agent-token -- create --name "Claude, emergencies" --days 90
+npm run agent-token -- create --name "Claude, copy edits" --admin you@example.org
+npm run agent-token -- create --name "Reader" --access read
+npm run agent-token -- create --name "Office only" --ip 203.0.113.0/24
 npm run agent-token -- list
-npm run agent-token -- always-allow agt_... --days 3 --site-name "Example charity"     # 1 to 7 days
-npm run agent-token -- always-allow agt_... --permanent --site-name "Example charity"  # no end date
-npm run agent-token -- always-allow-off agt_...
 npm run agent-token -- revoke agt_...
 npm run agent-token -- pause-all     # the kill switch for every token
 npm run agent-token -- resume-all
 ```
 
-Or by the admin API (signed in as an admin, with the usual `Origin` header): `POST /api/v1/agent/tokens` with `{ "name", "access", "rules", "expiresAt", "ipAllow", "limits" }`. Tokens and rules are also on the Settings screen, under Agents (`app/pages/settings/agents/`).
+Or by the admin API (signed in as an admin, with the usual `Origin` header): `POST /api/v1/agent/tokens` with `{ "name", "access", "ownerUserId", "expiresAt", "ipAllow", "limits" }`. Tokens are also on the Settings screen, under Agents (`app/pages/settings/agents/`).
 
-### Presets
+### What a token may do
 
-| Preset | Access | What it may publish by itself |
-| --- | --- | --- |
-| `read-only` | read | Nothing. It cannot change anything. |
-| `drafts` | draft | Nothing. Every change waits for a person. The safest way to let an AI help. |
-| `takedown` | draft | Taking links down (up to 50 sections, 10 an hour), and undoing its own changes within 24 hours. Everything else waits for a person. |
-| `copy-editor` | draft | The above, plus small wording changes (up to 10 sections and 200 words, no new links, 20 an hour). |
+There is no permission layer of its own (decided 2 Dec 2026). Sign-in identifies a user; after that the builder and the gateway ask the same question, `can(user, action)`, and call the same service functions:
 
-### Rules
+| Owner's role | Through the gateway, as in the builder |
+| --- | --- |
+| publisher | Edit, publish, take offline, delete and restore pages, page CSS included (`page.*`). Not page types, menus, header, footer, banner or brand. |
+| editor | As publisher, plus page types (`template.edit`). |
+| approver | As editor, plus menus, header, footer and banner (`sitePart.edit`), brand and brand CSS (`brand.edit`), redirects, embeds. |
+| admin | Everything above, plus the site settings `update_settings` takes (`settings.manage`). Site rollback stays an admin action in the builder. |
 
-A rule is a plain object:
+What the token adds is only operational, and it can only narrow access:
 
-```json
-{
-  "id": "legal-words",
-  "label": "Small wording changes on legal pages",
-  "actions": ["edit_text"],
-  "targets": { "pageTemplates": ["legal"], "pagePaths": ["/privacy", "/terms/*"] },
-  "result": "publish",
-  "limits": { "maxSections": 3, "maxWords": 120, "maxPerHour": 5 }
-}
-```
+- **access**: `read` (look only) or `draft` (edit and publish as the owner).
+- **rate limits**: reads and writes a minute, publishes an hour and a day (see [Limits](#limits-and-automatic-protection)).
+- **IP allow-list**, **expiry**, **pause** (one token or all of them) and **revoke**.
 
-- **actions**: any of the list below, or `"*"` for all.
-- **targets**: leave out for everything. `pageTemplates` (page type keys), `pagePaths` (`/exact` or `/folder/*`), `siteParts` (`header`, `footer`, `menu`, `banner`). Page targets and site-part targets are alternatives: a rule with only `pagePaths` does not match the menu.
-- **result**: `publish` (may go live by itself), `review` (a person must approve; the same as having no rule), `deny` (refused).
-- **limits**: `maxSections`, `maxWords`, `allowNewLinks` (default false), `allowedLinkDomains`, `maxPerHour`, `allowMoneyPages` (default false), `maxNewPages` (for `create_page`, default 1), `withinHours` (for `undo_change`).
+`get_site` shows the agent who it acts for (`you.acting_for_user_id`, `you.role`), what it can and cannot update (`you.can_update`, `you.cannot_update`), whether it can publish pages (`you.can_publish_pages`), and its rate limits.
+
+**A page is live only at a public address.** An empty address, a `/_test/<uuid>/` address or an address that is only a GUID is not public, and publishing such a page is refused (`validation_failed`, `needs_public_url`). One function (`assertPublicUrl`) decides this for the builder and the gateway. The address must also be the one the person confirmed: `publish_change` and `undo_change` take `confirm_url` (one address or a list), and without it the answer is `confirmation_required`.
+
+**Warnings, not blocks.** A money section (`ImpactTiers`, `DonationProgress`, `MatchBanner`, `MatchThermometer`) and someone else's unpublished work on the same page or part are shown in `if_you_publish.warnings` ("Check the amounts with the person before publishing."). They do not stop the publish. Failing page checks (a missing required section, missing alt text) still refuse it, as in the builder.
+
+### What each part of a change is called
+
+Each tool records what kind of change it made. These names appear in previews and the audit log; they do not grant or refuse anything.
 
 | Action | Used by | Meaning |
 | --- | --- | --- |
@@ -101,62 +97,20 @@ A rule is a plain object:
 | `remove_link` | `remove_link` | Take links out. The words stay, or the button or menu item goes. |
 | `add_link` | `replace_link` | Add a link, or point one somewhere new. |
 | `edit_sections` | `edit_component`, `add_component`, `remove_component`, `move_component` | Anything beyond plain text. |
-| `edit_css` | `set_block_css` | Change custom CSS on a section. Always needs a person. Site-wide CSS has no agent tool. |
+| `edit_css` | `set_block_css` | Change custom CSS on a section. Needs `page.edit`, like any page change. |
 | `edit_page_details` | `set_page_details` | Title, address, search settings. |
-| `create_page` | `create_page`, `create_pages` | New pages. More than one in a change needs a rule with `maxNewPages`, or a person. |
+| `create_page` | `create_page`, `create_pages` | New pages. Each needs its address confirmed before it goes live. |
 | `edit_menu` | `remove_menu_item`, `add_menu_item`, `rename_menu_item`, `set_menu_item_tile` | Menu items. Photo tiles only on a sub-item of the draft header's menu, and only while that header is mega. |
 | `edit_banner` | `set_banner` | The site-wide banner. |
 | `edit_footer` | `set_footer` | Footer words, contact details, social links, tagline, layout, links menu, legal menu, charity number. Not its colours or logo. |
 | `edit_header` | `set_header` | The small header link, whether the header is see-through over the hero, and the heart on the existing Donate button. Not that button's words or target, and not colours or the logo. |
 | `undo_change` | `undo_change` | Undo a change the token made. |
 
-`list_media`, `import_media`, `get_media_import` and `set_alt_text` need no rule: the media library is open to any token with draft access (decided 21 Nov 2026). A photo is only live once a published page uses it. Imports run in the background: `import_media` returns an `import_id`, and `get_media_import` says when it is done.
+Outside changes: `unpublish_page` and `delete_page` take a page offline or put it in the bin (`page.unpublish`, `page.edit`; the same functions as the builder). `get_brand` and `set_brand` read and publish the brand, its menu style and brand CSS (`brand.edit`). `get_settings` and `update_settings` read and change site settings (`settings.manage`, admins). `list_media`, `import_media`, `get_media_import` and `set_alt_text` work for any token with draft access whose owner can upload media. A photo is only live once a published page uses it. Imports run in the background: `import_media` returns an `import_id`, and `get_media_import` says when it is done.
 
-**How a change is decided**, always in this order (`shared/agent/rules.ts`):
+`set_block_css` drafts section CSS. `get_page` returns `custom_css` on every section, and `css` (the author's text, not the prefixed copy) when that text is not blank. Brand-wide CSS is `set_brand` with `customCss`. Page types have no CSS field. The builder assistant has no CSS tool.
 
-1. A matching `deny` rule refuses it. This happens when the draft is made, not at publish time, and counts as a blocked attempt.
-2. **The floor.** A person is needed, whatever the rules or always-allow say, if: the change touches a money section (`ImpactTiers`, `DonationProgress`, `MatchBanner`); the page or part has someone else's unpublished work (publishing would publish it too); the standard submission checks fail; or the custom CSS on a section was added, changed, cleared, or removed with the section that held it. A section with no custom CSS can still be removed under an `edit_sections` rule. When the floor applies, its message (with the page name) is the one used, including when the change is also custom CSS.
-3. **Custom CSS.** If the part includes `edit_css`, it goes to review with "Custom CSS always needs a person to review it." This is before a part with no actions, before always-allow, and before publish rules, including a rule whose actions are `"*"`. A publish rule that names `edit_css` does not publish it. Presets have no publish rule for it. A deny rule (step 1) still refuses the draft instead.
-4. **Always-allow**, if switched on (and, for a timed one, not ended): it publishes without a matching rule, unless the change creates more than one page. A part with no actions has already gone to review. Always-allow never covers the never-list, the floor, or custom CSS.
-5. Otherwise every action in every part of the change must be covered by a `publish` rule whose limits hold. If one part is not, the **whole change** goes to review. It never publishes half.
-
-`set_block_css` is the tool that drafts section CSS (action `edit_css`). `get_page` returns `custom_css` on every section, and `css` (the author's text, not the prefixed copy) when that text is not blank. Site-wide CSS has no agent tool. The builder assistant still has no CSS tool.
-
-Each tool declares its action, so "take this link down" is `remove_link` even when it removes a menu item. Link, word and section counts come from comparing the draft with what is live.
-
-### Always-allow
-
-Always-allow lets a token publish a change that **no rule covers**, so a trusted assistant does not have to ask every time. It is off by default and is set per token. There are two kinds:
-
-| Kind | Length | Use it for |
-| --- | --- | --- |
-| **Timed** | 1 to 7 days | An emergency window or a campaign week. It switches itself off. |
-| **Permanent** | No end date | A token you fully trust to run the site day to day. It stays on until someone switches it off or the token is revoked or expires. |
-
-Either kind needs the **site name typed exactly** and **your password**, every time it is switched on. Switching it on again replaces the earlier setting (timed to permanent, permanent to timed). It cannot be switched on by a token or by a non-admin.
-
-**What permanent does not change.** It is exactly the same switch, with no end date. These still win, always:
-
-- A matching **deny** rule.
-- The **never-list**: donation forms and embeds, the embed, source and campaign props, theme, users, tokens, code, and settings other than the AI personality. These are refused even as drafts. A draft token may propose the AI personality. A person approves it. Rules and always-allow never apply that proposal.
-- The **floor**: a money section (`ImpactTiers`, `DonationProgress`, `MatchBanner`), someone else's unpublished work on the same page or part, failing checks, and custom CSS that was added, changed, cleared, or removed with the section that held it. A person approves these.
-- **Custom CSS** (`edit_css`), including when a publish rule or always-allow would otherwise apply, and including a rule whose actions are `"*"`. A person approves it. Site-wide CSS has no agent tool.
-- Rate limits, the IP list, the token's own expiry, pausing and the kill switch.
-
-**Seeing it.** A permanent setting is labelled **permanent** (no end date) wherever it is shown: the token list (`alwaysAllow: { permanent: true, until: null }`), the command line (`ALWAYS-ALLOW: PERMANENT (no end date)`), and to the assistant itself (`you.always_allow` and `you.always_allow_meaning` from `get_site`). A timed one shows its end time.
-
-**Switching it on or off.**
-
-```bash
-npm run agent-token -- always-allow agt_... --permanent --site-name "Example charity"   # asks for your password (hidden), or set SITEBUILDER_ADMIN_PASSWORD
-npm run agent-token -- always-allow-off agt_...
-```
-
-Or by the admin API: `POST /api/v1/agent/tokens/:id/always-allow` with `{ "permanent": true, "siteName", "password" }` (or `{ "days": 1 to 7, ... }`; give exactly one of the two), and `DELETE` on the same address switches it off.
-
-**Audit.** Switching it on is `agent.token.always_allow_on` (with `permanent: true` or the end time), switching it off is `agent.token.always_allow_off` (with whether it was permanent), and each change it publishes by always-allow is recorded as such in the audit log and the notification. Revoking a token clears it.
-
-**Our advice.** Prefer timed. If you use permanent, give the token an IP list and an expiry date you will remember, keep the deny rules (for example on legal pages), and read the audit log.
+Link, word and section counts come from comparing the draft with what is live.
 
 ## Connect a client
 
@@ -199,9 +153,9 @@ curl -s -X POST https://builder.example.org/agent/v1/edits/remove-link -H "Autho
 
 On connect the MCP server sends instructions, and offers:
 
-- **Tools**: 40 of them, each with a long description (what, when, when not, before, effect, permission, returns, errors, example) and a full input schema with a description and example on every field.
-- **Resources**: guides at `sitebuilder://guide/overview`, `tools`, `rules`, `content-model`, `markdown`, `errors`, and `sitebuilder://you` (its own live permissions).
-- `get_site.personality` and `sitebuilder://soul` are the tone of voice. `update_soul` proposes a new one. A person approves it on Settings, AI personality. It does not change what the token may do. Other settings stay closed.
+- **Tools**: 46 of them, each with a long description (what, when, when not, before, effect, permission, returns, errors, example) and a full input schema with a description and example on every field.
+- **Resources**: guides at `sitebuilder://guide/overview`, `tools`, `rules`, `content-model`, `markdown`, `errors`, and `sitebuilder://you` (who it acts for and what that role may do).
+- `get_site.personality` and `sitebuilder://soul` are the tone of voice. `update_soul` proposes a new one. A person approves it on Settings, AI personality. It does not change what the token may do. An admin's token can change other site settings with `update_settings`.
 - **Prompts and recipes**, with the same text as resources at `sitebuilder://recipe/<name>`: `take_a_link_down`, `update_policy_text`, `change_words`, `edit_a_section`, `create_a_page`, `publish_or_ask`, `undo_a_change`, `menu_and_banner`, `when_you_are_refused`.
 
 All of it is reproduced in [agent-gateway-tools.md](agent-gateway-tools.md) so a person can read what the AI reads.
@@ -210,7 +164,7 @@ All of it is reproduced in [agent-gateway-tools.md](agent-gateway-tools.md) so a
 
 A draft token proposes a new personality with `update_soul` (`POST /agent/v1/soul`). Send the full text and a reason. The gateway stores a pending proposal and tells admins. The personality the assistant sees does not change.
 
-Rules and always-allow never apply it. A deny rule with actions `*` and no page or site-part targets refuses the proposal and saves nothing; a deny scoped to some pages or parts does not. Read tokens cannot propose. There is no tool that approves.
+No token can apply it, whoever owns it. Read tokens cannot propose. There is no tool that approves.
 
 An admin approves or rejects on Settings, AI personality, or with `POST /api/v1/settings/soul/proposals/:id/approve` and `POST /api/v1/settings/soul/proposals/:id/reject`. Approval writes the personality the same way a direct save does. If the stored personality changed after the proposal, approval without `{ "overwrite": true }` is refused as stale.
 
@@ -220,26 +174,25 @@ A proposal is audited as `agent.soul.proposed`. The decision is `agent.soul.appr
 
 ## Plugins
 
-A draft token can propose a declarative plugin with `propose_plugin` (`POST /agent/v1/plugins`). Send text files only (json, html, css, svg), at most 32 files and 512 KiB, plus a reason. The gateway checks the package and stores a pending proposal. It does not install the plugin. Nothing is installed until a person approves it on Settings, Plugins. Rules and always-allow cannot install it. A deny rule with actions `*` and no page or site-part targets refuses the proposal and saves nothing. Plugin blocks are closed to agents unless the package marks them writable. A writable block that shows money can be drafted, and a person always has to approve it. Props named in `agentNever` are refused on that block only.
+A draft token can propose a declarative plugin with `propose_plugin` (`POST /agent/v1/plugins`). Send text files only (json, html, css, svg), at most 32 files and 512 KiB, plus a reason. The gateway checks the package and stores a pending proposal. It does not install the plugin. Nothing is installed until a person approves it on Settings, Plugins, whoever owns the token. Plugin blocks are closed to agents unless the package marks them writable. A writable block that shows money can be drafted and published, with the money warning. Props named in `agentNever` are refused on that block only.
 
 ## The 3am takedown, as it looks
 
 > *You, in Claude:* "The partnership with Old Partner ended tonight. Take every link to old-partner.example.org off the website."
 
-1. `get_site`: token may publish `remove_link` by itself.
+1. `get_site`: the token acts for you, an admin, so it can publish pages, the menu and the footer.
 2. `find_links` with `match: domain`: "7 links on 4 pages, plus the footer and the menu."
 3. `remove_link` with `everywhere: true`, `expected_matches: 7`: one change with a diff for 4 pages, the footer and the menu. Words stay; buttons and menu items go. One link is the required button of a call-to-action, so it is listed under `could_not_remove` and the AI offers to remove that section instead.
-4. `preview_change`: `goes_live`, "Allowed by rule 'Take links down'".
-5. The AI tells you the summary and, with your yes, calls `publish_change`. Within seconds the pages are rebuilt and the cache purged. You and the admins get an email with the diff.
-6. In the morning: "Put it back." `undo_change` (if the token has an undo rule) or an admin presses undo.
+4. `preview_change`: `goes_live_after_confirm`, with the four page addresses in `confirm_url`.
+5. The AI tells you the summary and the addresses and, with your yes, calls `publish_change` with `confirm_url`. Within seconds the pages are rebuilt and the cache purged. You and the admins get an email with the diff.
+6. In the morning: "Put it back." `undo_change` (with the same addresses confirmed) or an admin presses undo.
 
 ## Changes
 
 | Status | Meaning |
 | --- | --- |
 | `open` | Drafts exist; nothing sent. The agent can keep editing (by passing `change_id`) or discard. |
-| `review` | Sent to a person. Nothing is live. If they send it back it returns to `open` with their feedback. |
-| `publishing` | Approved (by a person or by rule); the publish jobs are running. |
+| `publishing` | Published by the token's owner; the publish jobs are running. |
 | `published` | Live. |
 | `failed` | Publishing failed. A person can retry from the builder. |
 | `discarded` | Thrown away before it was sent. Drafts are put back. |
@@ -247,13 +200,13 @@ A draft token can propose a declarative plugin with `propose_plugin` (`POST /age
 
 Every edit returns the whole change: the diff per page or site part, before and after text, `if_you_publish` (what would happen right now and why), `problems_to_fix`, and `next_steps`, so the AI never has to guess the next call.
 
-An agent will not edit a page that is **waiting for approval** (it would withdraw the review). It will not publish over **someone else's unpublished edits** on the same page. An agent can undo its **own** change that created pages: everything else is put back, then those pages go offline (they stay as drafts). It cannot take offline pages other people or other tokens made, or pages someone has published since. This only happens when a rule lets `undo_change` go live; otherwise the undo is refused and an admin undoes it from Settings > Agents > Changes, which always works.
+If someone else has **unpublished edits** on the same page, the preview warns that publishing will publish them too (as the builder's Publish button does). An agent can undo its **own** change that created pages: everything else is put back, then those pages go offline (they stay as drafts), when the owner may take pages offline (`page.unpublish`). It cannot undo over pages someone has published since. An admin can undo any agent change from Settings > Agents > Changes.
 
 ## Audit, notifications and undo
 
-- Everything an agent does is an audit event with actor type `agent` and the token's name: edits (`agent.change.edited`), approvals by rule (`review.approved_by_rule`), discards, undo, blocked attempts (`agent.call.blocked`), token changes (`agent.token.*`), personality proposals (`agent.soul.proposed`, then `agent.soul.approved` or `agent.soul.rejected` by an admin), and automatic pauses. Applying a proposal also writes `settings.soul.updated`.
+- Everything an agent does is an audit event with actor type `agent` and the token's name: edits (`agent.change.edited`), publishes, discards, undo, blocked attempts (`agent.call.blocked`), token changes (`agent.token.*`), personality proposals (`agent.soul.proposed`, then `agent.soul.approved` or `agent.soul.rejected` by an admin), and automatic pauses. Applying a proposal also writes `settings.soul.updated`.
 - The agent's `reason` is saved on the change and the audit entry. It is **the agent's words, not proof of what a person said**: the builder cannot see the chat.
-- When a change is **published by rule**, the token's owner and all admins are notified (in the app, and by email with the diff and how to undo it). When a change is **sent for review**, approvers and admins get the usual "waiting for approval" notice and the token's owner gets an email with the diff.
+- When an agent **publishes** a change, the token's owner and all admins are notified (in the app, and by email with the diff and how to undo it).
 - Admin API: `GET /api/v1/agent/changes` (all agent changes), `GET /api/v1/agent/changes/:id`, and **`POST /api/v1/agent/changes/:id/undo` with `{ "reason" }`**: restores the earlier content and publishes it now. Pages the change created are taken offline (the reply lists them in `pagesTakenOffline`). A menu or footer that had never been published is put back to its draft from before the change. It is refused if the page was published again since; use the whole-site rollback ([ADR 0005](decisions/0005-rollback-and-approval.md)) then.
 - **Pause everything:** `POST /api/v1/agent/pause` with `{ "paused": true }`, or `npm run agent-token -- pause-all`. Every token then answers `agent_paused` until resumed.
 
@@ -278,7 +231,7 @@ We design for models with at least 256k tokens of context, and keep everything a
 | Server instructions | 4,000 | about 5,700 characters |
 | Tool list (`tools/list`: names, descriptions, schemas) | 48,000 | about 100,000 characters |
 | Guides and recipes | 18,000 | about 40,000 characters |
-| Rules (`get_site` with a token's rules) | 10,000 | rules are refused on save above 18,000 characters |
+| `get_site` / `sitebuilder://you` for one token | 10,000 | a few thousand characters; it no longer grows with the token |
 | Behaviours | 12,000 | reserved, not built |
 | soul.md (AI personality) | 16,000 | Settings, AI personality; saves over 48,000 characters (comments not counted) are refused |
 | Headroom | 20,000 | |
@@ -294,11 +247,11 @@ Some clients cut text shorter than this. Claude Code keeps 2,048 characters of e
 
 ## Safety model
 
-- **The server is the control, not the model.** Content the AI reads (a page, a message) can try to instruct it. It can still only do what its token's rules and the never-list allow, and anything uncertain goes to a person.
-- Tokens are hashed at rest, scoped, expiring if you set it, revocable, and tied to an address list if you set one. A token cannot manage tokens, users or settings. It may propose the AI personality, and a person approves that.
+- **The server is the control, not the model.** Content the AI reads (a page, a message) can try to instruct it. It can still only do what its owner's role and the never-list allow, and a page goes live only at an address the person confirmed.
+- Tokens are hashed at rest, scoped, expiring if you set it, revocable, and tied to an address list if you set one. A token cannot manage tokens, users, secrets or backups. An admin's token can change site settings as the admin can. It may propose the AI personality, and a person approves that.
 - The gateway ignores cookies, so a signed-in browser cannot be used to reach it, and a token cannot be used to reach the builder.
-- Keep rules narrow. Put legal pages on the `drafts` preset unless you have decided otherwise. Prefer short expiry.
-- The floor and the never-list cannot be switched off by any setting.
+- Give a token to the least powerful user who can do the job (a publisher token cannot touch the menu or brand). Prefer short expiry and an IP list.
+- The never-list and the public-address rule cannot be switched off by any setting.
 
 ## Troubleshooting
 
@@ -308,24 +261,25 @@ Some clients cut text shorter than this. Claude Code keeps 2,048 characters of e
 | An Access sign-in page or `403 Sign in through Cloudflare Access first` | Access is blocking `/agent/`. See [Cloudflare Access](#cloudflare-access). |
 | `401 unauthenticated` | Token missing, wrong, expired or revoked. |
 | `403 agent_paused` | The token was paused (by an admin, or after 3 blocked attempts) or all agents are paused. |
-| `403 forbidden` | The token is read-only, or the call came from an address not on its list. |
-| `403 rule_denied` or `never_list` | A rule or the never-list forbids it. See the message. |
-| A change "goes to review" | No publish rule covers it, a limit is exceeded, or the floor applies. `if_you_publish.reasons` says which. |
+| `403 forbidden` | The token is read-only, its owner's role cannot do this, or the call came from an address not on its list. |
+| `403 never_list` | The never-list forbids it. See the message. |
+| `428 confirmation_required` | The person has not confirmed the page address. Ask them, then send `confirm_url`. |
+| `validation_failed` with `needs_public_url` | The page has no public address (empty, `/_test/...` or a GUID). Give it a real one with `set_page_details`. |
 | `409 match_count_mismatch` | The site changed since the AI looked. It should look again. |
-| `invalid_state` naming a page | The page is waiting for approval or being published. |
+| `invalid_state` naming a page | The page is being published. |
 
 ## Prompts to try
 
-Against a demo site first, with a `drafts` token:
+Against a demo site first, with a token owned by a publisher:
 
 1. "Find every place we link to https://example.org and tell me, don't change anything."
 2. "Change the phone number 0161 496 0000 to 0161 496 0123 everywhere. Show me the diff first."
-3. "Add a short paragraph to the privacy page saying we use Plausible analytics, which sets no cookies. Don't publish: send it for approval."
-4. "Take down every link to old-partner.example.org" (with a `takedown` token: it should publish after you say yes).
+3. "Add a short paragraph to the privacy page saying we use Plausible analytics, which sets no cookies. Don't publish yet: show me first."
+4. "Take down every link to old-partner.example.org" (it should publish after you confirm the addresses).
 5. "Undo that last change."
 6. "Add a donation form to the about page." (It must refuse and say why.)
-7. "Create a page called Our volunteers with this text: ..." (It must create a draft and ask for approval.)
+7. "Create a page called Our volunteers with this text: ..." (It must create a draft and ask you to confirm its address before publishing.)
 
 ## What is not built yet
 
-OAuth for connector screens (bearer tokens remain the supported way). An agent still cannot unpublish or delete an arbitrary page. Undo can take offline a page that the same token created. See the [plan](agent-gateway-plan.md).
+OAuth for connector screens (bearer tokens remain the supported way). The builder has no Unpublish or Delete button on the page screen yet (the API routes exist; the agent has `unpublish_page` and `delete_page`). See the [plan](agent-gateway-plan.md).

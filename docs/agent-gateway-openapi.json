@@ -34,7 +34,7 @@
       "get": {
         "operationId": "get_site",
         "summary": "Start here: the site, what this token may do, and what no agent may ever do.",
-        "description": "Start here: the site, what this token may do, and what no agent may ever do. Returns the site name and domain, this token's access level, its rules (which kinds of change may go live by themselves and which need a person), its rate limits, the never-list, and what each action name means.\nUse when: At the start of every conversation, before anything else. When you are unsure whether you are allowed to do something.\nNot when: You already called it in this conversation and nothing has changed.\nEffect: Nothing changes. Safe to call at any time.\nWho: Read-only tokens too.\nReturns: `site`, `you` (access, rules, `always_allow` and `always_allow_meaning`, `can_publish_by_yourself`, rate limits), `never_list`, `actions`, `start_here`, `personality` (tone of voice only, omitted when empty).\nExample: {}",
+        "description": "Start here: the site, what this token may do, and what no agent may ever do. Returns the site name and domain, this token's access level, what the person you act for can change (can_update, cannot_update), its rate limits, the never-list, and what each action name means.\nUse when: At the start of every conversation, before anything else. When you are unsure whether you are allowed to do something.\nNot when: You already called it in this conversation and nothing has changed.\nEffect: Nothing changes. Safe to call at any time.\nWho: Read-only tokens too.\nReturns: `site`, `you` (access, role, `can_update`, `cannot_update`, `can_publish_pages`, rate limits), `never_list`, `actions`, `start_here`, `personality` (tone of voice only, omitted when empty).\nExample: {}",
         "tags": [
           "Read"
         ],
@@ -45,7 +45,7 @@
         ],
         "responses": {
           "200": {
-            "description": "`site`, `you` (access, rules, `always_allow` and `always_allow_meaning`, `can_publish_by_yourself`, rate limits), `never_list`, `actions`, `start_here`, `personality` (tone of voice only, omitted when empty).",
+            "description": "`site`, `you` (access, role, `can_update`, `cannot_update`, `can_publish_pages`, rate limits), `never_list`, `actions`, `start_here`, `personality` (tone of voice only, omitted when empty).",
             "content": {
               "application/json": {
                 "schema": {
@@ -871,7 +871,7 @@
       "get": {
         "operationId": "preview_change",
         "summary": "Show exactly what an open change would do, and whether it could go live by itself. Changes nothing.",
-        "description": "Show exactly what an open change would do, and whether it could go live by itself. Changes nothing. Re-checks the change against the live site: the diff per page or site part, the problems that would block it, and the decision your rules would make right now (`goes_live`, `goes_to_review` or `refused`, with reasons).\nUse when: Before publish_change, every time. To show the person what is about to happen.\nNot when: The change is no longer open.\nFirst: An open change.\nEffect: Nothing changes. Safe to call at any time.\nWho: Read-only tokens too.\nReturns: The change reply (see REPLIES in the server instructions) plus `result` (what this call did).\nExample: {\"change_id\":\"chg_01KABCDEFGHJKMNPQRSTVWXYZ0\"}",
+        "description": "Show exactly what an open change would do, and whether it could go live by itself. Changes nothing. Re-checks the change against the live site: the diff per page or site part, the problems that would block it, what publish_change will do (`goes_live` or `goes_live_after_confirm` with the address to confirm) and warnings for the person.\nUse when: Before publish_change, every time. To show the person what is about to happen.\nNot when: The change is no longer open.\nFirst: An open change.\nEffect: Nothing changes. Safe to call at any time.\nWho: Read-only tokens too.\nReturns: The change reply (see REPLIES in the server instructions) plus `result` (what this call did).\nExample: {\"change_id\":\"chg_01KABCDEFGHJKMNPQRSTVWXYZ0\"}",
         "tags": [
           "Read"
         ],
@@ -940,7 +940,7 @@
       "post": {
         "operationId": "edit_text",
         "summary": "Replace words on one page, or everywhere on the site.",
-        "description": "Replace words on one page, or everywhere on the site. Finds the exact words (case-sensitive by default) in headings, paragraphs, buttons, captions and the other text of sections, and the menu, header, footer and banner when `everywhere` is true, and replaces them. Formatting and links around the words are kept. Matches inside protected sections (donation forms and embeds) are skipped and reported.\nUse when: A phone number, name, date, price or sentence must change. Updating a policy where one phrase changes.\nNot when: You are adding a whole new paragraph or section of text: use insert_rich_text. You are changing or removing a link address: use replace_link or remove_link; the words on the link are not the address. The words are split by bold or a link: change each part, or use insert_rich_text or edit_component.\nFirst: Run search_content so you know the real count and wording. Say where: page_id or path, or everywhere: true with expected_matches.\nEffect: Replaces text in the matching places. It is saved as a DRAFT inside a change. Nothing on the live site changes until the change is published (publish_change).\nWho: Draft tokens. Rule action: \"edit_text\".\nReturns: The change reply (see REPLIES in the server instructions) plus `result` (what this call did).\nErrors: no_matches: The words do not appear exactly as given. Run search_content (it ignores case) and copy the real wording. match_count_mismatch: Look at `error.found`. If the count is right, call again with that expected_matches. invalid_state: A page in the way is waiting for approval or being published. Wait, or pass skip_blocked: true and tell the person which pages were skipped.\nExample: {\"find\":\"0161 496 0000\",\"replace\":\"0161 496 0123\",\"everywhere\":true,\"expected_matches\":4,\"reason\":\"The owner said the office phone number changed.\"}",
+        "description": "Replace words on one page, or everywhere on the site. Finds the exact words (case-sensitive by default) in headings, paragraphs, buttons, captions and the other text of sections, and the menu, header, footer and banner when `everywhere` is true, and replaces them. Formatting and links around the words are kept. Matches inside protected sections (donation forms and embeds) are skipped and reported.\nUse when: A phone number, name, date, price or sentence must change. Updating a policy where one phrase changes.\nNot when: You are adding a whole new paragraph or section of text: use insert_rich_text. You are changing or removing a link address: use replace_link or remove_link; the words on the link are not the address. The words are split by bold or a link: change each part, or use insert_rich_text or edit_component.\nFirst: Run search_content so you know the real count and wording. Say where: page_id or path, or everywhere: true with expected_matches.\nEffect: Replaces text in the matching places. It is saved as a DRAFT inside a change. Nothing on the live site changes until the change is published (publish_change).\nWho: Draft tokens, as the person: the same roles as the builder.\nReturns: The change reply (see REPLIES in the server instructions) plus `result` (what this call did).\nErrors: no_matches: The words do not appear exactly as given. Run search_content (it ignores case) and copy the real wording. match_count_mismatch: Look at `error.found`. If the count is right, call again with that expected_matches. invalid_state: A page in the way is waiting for approval or being published. Wait, or pass skip_blocked: true and tell the person which pages were skipped.\nExample: {\"find\":\"0161 496 0000\",\"replace\":\"0161 496 0123\",\"everywhere\":true,\"expected_matches\":4,\"reason\":\"The owner said the office phone number changed.\"}",
         "tags": [
           "Edit (drafts)"
         ],
@@ -1101,7 +1101,7 @@
       "post": {
         "operationId": "remove_link",
         "summary": "Take a link down: remove every link to an address on a page or the whole site.",
-        "description": "Take a link down: remove every link to an address on a page or the whole site. Finds links to the address (in rich text, buttons, menu items, header, footer, banner and cards) and removes them. A link in rich text becomes plain text. An optional button or link is removed. A menu item is removed. A link that a section cannot do without (for example the required button of a call-to-action) is NOT removed; it is listed in `could_not_remove` with what to do.\nUse when: The person says \"take this link down\", \"remove the link to X\", \"that partner is gone\". A page or site you linked to no longer exists.\nNot when: The link should point somewhere else: use replace_link. You want to delete a whole section or page: use remove_component. Agents cannot delete pages. You are removing the words as well: use edit_text.\nFirst: Run find_links and pass its `total` as expected_matches. Choose `match`: \"exact\" for one address, \"domain\" for a whole site.\nEffect: Removes the links. It is saved as a DRAFT inside a change. Nothing on the live site changes until the change is published (publish_change).\nWho: Draft tokens. Rule action: \"remove_link\".\nReturns: The change reply (see REPLIES in the server instructions) plus `result` (what this call did). `result.could_not_remove` lists links left in place and `result.complete` says whether every link went.\nErrors: validation_failed: Some links cannot be removed on their own. Read `could_not_remove`. Remove the section (remove_component), remove the menu item (remove_menu_item), or point the link elsewhere (replace_link). Or call again with skip_unremovable: true to remove the rest and tell the person about these. no_matches: No link matches. Run find_links with other match settings.\nExample: {\"url\":\"https://old-partner.example.org/\",\"match\":\"domain\",\"everywhere\":true,\"expected_matches\":5,\"reason\":\"The owner asked at 3am to take down all links to the old partner.\"}",
+        "description": "Take a link down: remove every link to an address on a page or the whole site. Finds links to the address (in rich text, buttons, menu items, header, footer, banner and cards) and removes them. A link in rich text becomes plain text. An optional button or link is removed. A menu item is removed. A link that a section cannot do without (for example the required button of a call-to-action) is NOT removed; it is listed in `could_not_remove` with what to do.\nUse when: The person says \"take this link down\", \"remove the link to X\", \"that partner is gone\". A page or site you linked to no longer exists.\nNot when: The link should point somewhere else: use replace_link. You want to delete a whole section or page: use remove_component. Agents cannot delete pages. You are removing the words as well: use edit_text.\nFirst: Run find_links and pass its `total` as expected_matches. Choose `match`: \"exact\" for one address, \"domain\" for a whole site.\nEffect: Removes the links. It is saved as a DRAFT inside a change. Nothing on the live site changes until the change is published (publish_change).\nWho: Draft tokens, as the person: the same roles as the builder.\nReturns: The change reply (see REPLIES in the server instructions) plus `result` (what this call did). `result.could_not_remove` lists links left in place and `result.complete` says whether every link went.\nErrors: validation_failed: Some links cannot be removed on their own. Read `could_not_remove`. Remove the section (remove_component), remove the menu item (remove_menu_item), or point the link elsewhere (replace_link). Or call again with skip_unremovable: true to remove the rest and tell the person about these. no_matches: No link matches. Run find_links with other match settings.\nExample: {\"url\":\"https://old-partner.example.org/\",\"match\":\"domain\",\"everywhere\":true,\"expected_matches\":5,\"reason\":\"The owner asked at 3am to take down all links to the old partner.\"}",
         "tags": [
           "Edit (drafts)"
         ],
@@ -1257,7 +1257,7 @@
       "post": {
         "operationId": "replace_link",
         "summary": "Point every link to one address at a different address.",
-        "description": "Point every link to one address at a different address. Changes where matching links go. Link text and button labels are kept. A link to a page on this site by id is turned into the new address.\nUse when: A page moved, a partner changed their address, or a donate link moved. A link cannot be removed (a required button) but is wrong.\nNot when: The link should disappear: use remove_link.\nFirst: Run find_links and pass its total as expected_matches. The new address must be a real address. Do not invent one.\nEffect: Changes the links. It is saved as a DRAFT inside a change. Nothing on the live site changes until the change is published (publish_change). New links usually go to a person for approval, because a rule has to allow \"add_link\" and the new domain.\nWho: Draft tokens. Rule action: \"add_link\".\nReturns: The change reply (see REPLIES in the server instructions) plus `result` (what this call did).\nExample: {\"url\":\"https://old.example.org/donate\",\"new_url\":\"https://new.example.org/donate\",\"everywhere\":true,\"expected_matches\":3,\"reason\":\"The partner moved their donate page.\"}",
+        "description": "Point every link to one address at a different address. Changes where matching links go. Link text and button labels are kept. A link to a page on this site by id is turned into the new address.\nUse when: A page moved, a partner changed their address, or a donate link moved. A link cannot be removed (a required button) but is wrong.\nNot when: The link should disappear: use remove_link.\nFirst: Run find_links and pass its total as expected_matches. The new address must be a real address. Do not invent one.\nEffect: Changes the links. It is saved as a DRAFT inside a change. Nothing on the live site changes until the change is published (publish_change).\nWho: Draft tokens, as the person: the same roles as the builder.\nReturns: The change reply (see REPLIES in the server instructions) plus `result` (what this call did).\nExample: {\"url\":\"https://old.example.org/donate\",\"new_url\":\"https://new.example.org/donate\",\"everywhere\":true,\"expected_matches\":3,\"reason\":\"The partner moved their donate page.\"}",
         "tags": [
           "Edit (drafts)"
         ],
@@ -1419,7 +1419,7 @@
       "post": {
         "operationId": "insert_rich_text",
         "summary": "Add paragraphs, headings or lists to a text section, written in simple markdown.",
-        "description": "Add paragraphs, headings or lists to a text section, written in simple markdown. Converts the markdown to the page's rich text and inserts it at the end, the start, or after the paragraph that contains some words. Existing text is untouched.\nUse when: \"Update the privacy policy to say we use X\": add a paragraph or section. Adding a bullet list or a heading.\nNot when: Changing words that are already there: use edit_text. The section is not rich text (get_page lists rich-text props).\nFirst: get_page for the block_id and to see the existing text, so you do not repeat yourself. Write only facts the person gave you. Never invent legal, medical or financial claims; mark unknowns for a person to fill in.\nEffect: Adds the text. It is saved as a DRAFT inside a change. Nothing on the live site changes until the change is published (publish_change).\nWho: Draft tokens. Rule action: \"edit_text\".\nReturns: The change reply (see REPLIES in the server instructions) plus `result` (what this call did). `result.now_reads` shows the whole section as markdown after the edit.\nExample: {\"path\":\"/privacy\",\"block_id\":\"b_k3j9x2ab\",\"markdown\":\"## Analytics\\n\\nWe use Plausible analytics. It sets no cookies and does not identify you.\",\"position\":\"end\",\"reason\":\"The owner asked to add our analytics provider to the privacy policy.\"}",
+        "description": "Add paragraphs, headings or lists to a text section, written in simple markdown. Converts the markdown to the page's rich text and inserts it at the end, the start, or after the paragraph that contains some words. Existing text is untouched.\nUse when: \"Update the privacy policy to say we use X\": add a paragraph or section. Adding a bullet list or a heading.\nNot when: Changing words that are already there: use edit_text. The section is not rich text (get_page lists rich-text props).\nFirst: get_page for the block_id and to see the existing text, so you do not repeat yourself. Write only facts the person gave you. Never invent legal, medical or financial claims; mark unknowns for a person to fill in.\nEffect: Adds the text. It is saved as a DRAFT inside a change. Nothing on the live site changes until the change is published (publish_change).\nWho: Draft tokens, as the person: the same roles as the builder.\nReturns: The change reply (see REPLIES in the server instructions) plus `result` (what this call did). `result.now_reads` shows the whole section as markdown after the edit.\nExample: {\"path\":\"/privacy\",\"block_id\":\"b_k3j9x2ab\",\"markdown\":\"## Analytics\\n\\nWe use Plausible analytics. It sets no cookies and does not identify you.\",\"position\":\"end\",\"reason\":\"The owner asked to add our analytics provider to the privacy policy.\"}",
         "tags": [
           "Edit (drafts)"
         ],
@@ -1590,7 +1590,7 @@
       "post": {
         "operationId": "edit_component",
         "summary": "Change props of one section, for example a heading, button or list of cards.",
-        "description": "Change props of one section, for example a heading, button or list of cards. Sets the props you give (each replaces that whole prop) and optionally removes optional props. The section must stay valid; if not you get the exact problem. Sections for donation forms and embeds, and props that bind a form, embed or data source, cannot be touched.\nUse when: edit_text cannot do it (not a plain replacement): changing a card list, a button, an image alt text, a layout.\nNot when: A simple wording change: edit_text. A link: remove_link or replace_link. Custom CSS: use set_block_css. A css key in props or unset is refused. Anything about donation forms: never allowed.\nFirst: get_page for the block_id and current props. list_components for the props_schema if the shape is unclear.\nEffect: Changes the section. It is saved as a DRAFT inside a change. Nothing on the live site changes until the change is published (publish_change). Sections that show money (ImpactTiers, DonationProgress, MatchBanner, MatchThermometer) can be drafted but always need a person to approve.\nWho: Draft tokens. Rule action: \"edit_sections\".\nReturns: The change reply (see REPLIES in the server instructions) plus `result` (what this call did).\nErrors: never_list: This section or prop is protected. Tell the person it must be done by hand. validation_failed: The new props are not valid for this section. `error.fields` says which. Fix and call again.\nExample: {\"page_id\":\"pg_01KABCDEFGHJKMNPQRSTVWXYZ0\",\"block_id\":\"b_k3j9x2ab\",\"props\":{\"heading\":\"Help us this winter\"},\"reason\":\"The owner asked to reword the heading.\"}",
+        "description": "Change props of one section, for example a heading, button or list of cards. Sets the props you give (each replaces that whole prop) and optionally removes optional props. The section must stay valid; if not you get the exact problem. Sections for donation forms and embeds, and props that bind a form, embed or data source, cannot be touched.\nUse when: edit_text cannot do it (not a plain replacement): changing a card list, a button, an image alt text, a layout.\nNot when: A simple wording change: edit_text. A link: remove_link or replace_link. Custom CSS: use set_block_css. A css key in props or unset is refused. Anything about donation forms: never allowed.\nFirst: get_page for the block_id and current props. list_components for the props_schema if the shape is unclear.\nEffect: Changes the section. It is saved as a DRAFT inside a change. Nothing on the live site changes until the change is published (publish_change). Sections that show money (ImpactTiers, DonationProgress, MatchBanner, MatchThermometer) carry a warning: check the amounts with the person before publishing.\nWho: Draft tokens, as the person: the same roles as the builder.\nReturns: The change reply (see REPLIES in the server instructions) plus `result` (what this call did).\nErrors: never_list: This section or prop is protected. Tell the person it must be done by hand. validation_failed: The new props are not valid for this section. `error.fields` says which. Fix and call again.\nExample: {\"page_id\":\"pg_01KABCDEFGHJKMNPQRSTVWXYZ0\",\"block_id\":\"b_k3j9x2ab\",\"props\":{\"heading\":\"Help us this winter\"},\"reason\":\"The owner asked to reword the heading.\"}",
         "tags": [
           "Edit (drafts)"
         ],
@@ -1748,7 +1748,7 @@
       "post": {
         "operationId": "set_block_css",
         "summary": "Set or clear the custom CSS on one section.",
-        "description": "Set or clear the custom CSS on one section. Saves the CSS you give on that section, or removes it when the text is blank. The CSS is checked. It applies only inside that section once a person publishes the page. This does not change site-wide CSS.\nUse when: The person asks for custom CSS on one section, such as link spacing or a colour on that section only.\nNot when: Site-wide CSS: there is no agent tool for it. A person does that on Brand. Changing a heading or other prop: edit_component. Donation forms and embeds: never allowed.\nFirst: get_page for the block_id, and for any CSS already there (`css` when `custom_css` is true).\nEffect: Sets the section CSS. It is saved as a DRAFT inside a change. Nothing on the live site changes until the change is published (publish_change). Custom CSS always needs a person to approve it. Always-allow and a publish rule do not apply it, including a rule whose actions are \"*\". A deny rule refuses the draft.\nWho: Draft tokens. Rule action: \"edit_css\".\nReturns: The change reply (see REPLIES in the server instructions) plus `result` (what this call did).\nErrors: not_found: The page has no section with that block_id. Use get_page. validation_failed: The CSS was rejected. The message gives the line and column. Nothing was saved. rule_denied: A rule on this token forbids edit_css. No draft was made.\nExample: {\"page_id\":\"pg_01KABCDEFGHJKMNPQRSTVWXYZ0\",\"block_id\":\"b_k3j9x2ab\",\"css\":\"a { text-underline-offset: 0.15em; }\",\"reason\":\"The owner asked for links in this section to sit a little further from the words.\"}",
+        "description": "Set or clear the custom CSS on one section. Saves the CSS you give on that section, or removes it when the text is blank. The CSS is checked. It applies only inside that section once a person publishes the page. This does not change site-wide CSS.\nUse when: The person asks for custom CSS on one section, such as link spacing or a colour on that section only.\nNot when: Site-wide CSS: there is no agent tool for it. A person does that on Brand. Changing a heading or other prop: edit_component. Donation forms and embeds: never allowed.\nFirst: get_page for the block_id, and for any CSS already there (`css` when `custom_css` is true).\nEffect: Sets the section CSS. It is saved as a DRAFT inside a change. Nothing on the live site changes until the change is published (publish_change). It publishes with the rest of the change, by whoever can edit the page. The CSS text is checked when it is saved.\nWho: Draft tokens, as the person: the same roles as the builder.\nReturns: The change reply (see REPLIES in the server instructions) plus `result` (what this call did).\nErrors: not_found: The page has no section with that block_id. Use get_page. validation_failed: The CSS was rejected. The message gives the line and column. Nothing was saved.\nExample: {\"page_id\":\"pg_01KABCDEFGHJKMNPQRSTVWXYZ0\",\"block_id\":\"b_k3j9x2ab\",\"css\":\"a { text-underline-offset: 0.15em; }\",\"reason\":\"The owner asked for links in this section to sit a little further from the words.\"}",
         "tags": [
           "Edit (drafts)"
         ],
@@ -1883,7 +1883,7 @@
       "post": {
         "operationId": "add_component",
         "summary": "Add a section to a page.",
-        "description": "Add a section to a page. Adds a new section of the given type with the given props, after a section, at an index, or at the end.\nUse when: The person asks for a new block of content on an existing page.\nNot when: Adding a donation form or embed: never allowed. Adding words to an existing text section: insert_rich_text. Building a whole new page: create_page.\nFirst: list_components for the type and props_schema. list_page_types or get_page to check the page type allows the section.\nEffect: Adds the section. It is saved as a DRAFT inside a change. Nothing on the live site changes until the change is published (publish_change).\nWho: Draft tokens. Rule action: \"edit_sections\".\nReturns: The change reply (see REPLIES in the server instructions) plus `result` (what this call did). `result.sections_now` lists section ids and types in order.\nExample: {\"path\":\"/about\",\"type\":\"RichText\",\"props\":{\"content\":{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Our story starts in 1998.\"}]}]}},\"reason\":\"The owner asked for a short story section.\"}",
+        "description": "Add a section to a page. Adds a new section of the given type with the given props, after a section, at an index, or at the end.\nUse when: The person asks for a new block of content on an existing page.\nNot when: Adding a donation form or embed: never allowed. Adding words to an existing text section: insert_rich_text. Building a whole new page: create_page.\nFirst: list_components for the type and props_schema. list_page_types or get_page to check the page type allows the section.\nEffect: Adds the section. It is saved as a DRAFT inside a change. Nothing on the live site changes until the change is published (publish_change).\nWho: Draft tokens, as the person: the same roles as the builder.\nReturns: The change reply (see REPLIES in the server instructions) plus `result` (what this call did). `result.sections_now` lists section ids and types in order.\nExample: {\"path\":\"/about\",\"type\":\"RichText\",\"props\":{\"content\":{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Our story starts in 1998.\"}]}]}},\"reason\":\"The owner asked for a short story section.\"}",
         "tags": [
           "Edit (drafts)"
         ],
@@ -2077,7 +2077,7 @@
       "post": {
         "operationId": "remove_component",
         "summary": "Remove one section from a page.",
-        "description": "Remove one section from a page. Removes the section from the draft. The page must still have the sections its page type requires, which is checked when the change is sent. If that section has custom CSS, the change always needs a person, even under a publish rule or always-allow.\nUse when: A whole section must go, for example a call-to-action pointing at something that no longer exists.\nNot when: Only a link or some words must go: remove_link or edit_text. The section is a donation form or embed: never allowed.\nFirst: get_page for the block_id.\nEffect: Removes the section. It is saved as a DRAFT inside a change. Nothing on the live site changes until the change is published (publish_change).\nWho: Draft tokens. Rule action: \"edit_sections\".\nReturns: The change reply (see REPLIES in the server instructions) plus `result` (what this call did).\nExample: {\"path\":\"/events\",\"block_id\":\"b_k3j9x2ab\",\"reason\":\"The event is cancelled, so the sign-up section should go.\"}",
+        "description": "Remove one section from a page. Removes the section from the draft. The page must still have the sections its page type requires, which is checked when the change is sent.\nUse when: A whole section must go, for example a call-to-action pointing at something that no longer exists.\nNot when: Only a link or some words must go: remove_link or edit_text. The section is a donation form or embed: never allowed.\nFirst: get_page for the block_id.\nEffect: Removes the section. It is saved as a DRAFT inside a change. Nothing on the live site changes until the change is published (publish_change).\nWho: Draft tokens, as the person: the same roles as the builder.\nReturns: The change reply (see REPLIES in the server instructions) plus `result` (what this call did).\nExample: {\"path\":\"/events\",\"block_id\":\"b_k3j9x2ab\",\"reason\":\"The event is cancelled, so the sign-up section should go.\"}",
         "tags": [
           "Edit (drafts)"
         ],
@@ -2198,7 +2198,7 @@
       "post": {
         "operationId": "move_component",
         "summary": "Move a section up or down a page.",
-        "description": "Move a section up or down a page. Moves the section to a new position.\nUse when: The person wants the order changed.\nNot when: Donation form sections: never allowed.\nFirst: get_page for the block_id and the current order.\nEffect: Reorders the page. It is saved as a DRAFT inside a change. Nothing on the live site changes until the change is published (publish_change).\nWho: Draft tokens. Rule action: \"edit_sections\".\nReturns: The change reply (see REPLIES in the server instructions) plus `result` (what this call did).\nExample: {\"path\":\"/about\",\"block_id\":\"b_k3j9x2ab\",\"to_index\":0,\"reason\":\"The owner wants the story at the top.\"}",
+        "description": "Move a section up or down a page. Moves the section to a new position.\nUse when: The person wants the order changed.\nNot when: Donation form sections: never allowed.\nFirst: get_page for the block_id and the current order.\nEffect: Reorders the page. It is saved as a DRAFT inside a change. Nothing on the live site changes until the change is published (publish_change).\nWho: Draft tokens, as the person: the same roles as the builder.\nReturns: The change reply (see REPLIES in the server instructions) plus `result` (what this call did).\nExample: {\"path\":\"/about\",\"block_id\":\"b_k3j9x2ab\",\"to_index\":0,\"reason\":\"The owner wants the story at the top.\"}",
         "tags": [
           "Edit (drafts)"
         ],
@@ -2328,7 +2328,7 @@
       "post": {
         "operationId": "set_page_details",
         "summary": "Change a page's title, address, or search-engine title and description.",
-        "description": "Change a page's title, address, or search-engine title and description. Changes the title, the address ending (slug), the SEO title and description, and whether search engines may list the page.\nUse when: The title or search description needs updating. A page address must change (a redirect is added on publish).\nNot when: Changing the words inside the page: edit_text.\nFirst: Changing an address breaks links by hand-typed address elsewhere; run find_links first.\nEffect: Changes the details. It is saved as a DRAFT inside a change. Nothing on the live site changes until the change is published (publish_change).\nWho: Draft tokens. Rule action: \"edit_page_details\".\nReturns: The change reply (see REPLIES in the server instructions) plus `result` (what this call did).\nExample: {\"path\":\"/privacy\",\"seo_description\":\"How we look after your information.\",\"reason\":\"The owner asked for a better search description.\"}",
+        "description": "Change a page's title, address, or search-engine title and description. Changes the title, the address ending (slug), the SEO title and description, and whether search engines may list the page.\nUse when: The title or search description needs updating. A page address must change (a redirect is added on publish).\nNot when: Changing the words inside the page: edit_text.\nFirst: Changing an address breaks links by hand-typed address elsewhere; run find_links first.\nEffect: Changes the details. It is saved as a DRAFT inside a change. Nothing on the live site changes until the change is published (publish_change).\nWho: Draft tokens, as the person: the same roles as the builder.\nReturns: The change reply (see REPLIES in the server instructions) plus `result` (what this call did).\nExample: {\"path\":\"/privacy\",\"seo_description\":\"How we look after your information.\",\"reason\":\"The owner asked for a better search description.\"}",
         "tags": [
           "Edit (drafts)"
         ],
@@ -2481,7 +2481,7 @@
       "post": {
         "operationId": "create_page",
         "summary": "Create a new page as a draft.",
-        "description": "Create a new page as a draft. Creates a page of a page type with optional starting sections. The page is a draft and not on the site. It is not added to any menu: use add_menu_item for that.\nUse when: The person asks for a new page.\nNot when: The page already exists: use get_page and edit it. The page needs a donation form: agents cannot add one.\nFirst: list_page_types for the page_type. list_pages in case a similar page exists.\nEffect: Creates the page. It is saved as a DRAFT inside a change. Nothing on the live site changes until the change is published (publish_change). It goes live only when you publish it after the person confirms its address. An agent cannot unpublish or delete a page afterwards.\nWho: Draft tokens. Rule action: \"create_page\".\nReturns: The change reply (see REPLIES in the server instructions) plus `result` (what this call did). `result.page_id` and `result.path`.\nExample: {\"title\":\"Our volunteers\",\"page_type\":\"standard\",\"sections\":[{\"type\":\"RichText\",\"props\":{\"content\":{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Thank you to everyone who gives their time.\"}]}]}}}],\"reason\":\"The owner asked for a volunteers page.\"}",
+        "description": "Create a new page as a draft. Creates a page of a page type with optional starting sections. The page is a draft and not on the site. It is not added to any menu: use add_menu_item for that.\nUse when: The person asks for a new page.\nNot when: The page already exists: use get_page and edit it. The page needs a donation form: agents cannot add one.\nFirst: list_page_types for the page_type. list_pages in case a similar page exists.\nEffect: Creates the page. It is saved as a DRAFT inside a change. Nothing on the live site changes until the change is published (publish_change). It goes live only when you publish it after the person confirms its address. An agent cannot unpublish or delete a page afterwards.\nWho: Draft tokens, as the person: the same roles as the builder.\nReturns: The change reply (see REPLIES in the server instructions) plus `result` (what this call did). `result.page_id` and `result.path`.\nExample: {\"title\":\"Our volunteers\",\"page_type\":\"standard\",\"sections\":[{\"type\":\"RichText\",\"props\":{\"content\":{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Thank you to everyone who gives their time.\"}]}]}}}],\"reason\":\"The owner asked for a volunteers page.\"}",
         "tags": [
           "Edit (drafts)"
         ],
@@ -2679,7 +2679,7 @@
       "post": {
         "operationId": "create_pages",
         "summary": "Build several new pages (and menu entries) as one draft change.",
-        "description": "Build several new pages (and menu entries) as one draft change. Creates 1 to 12 new pages in ONE change, each with a page type and starting sections, optionally under an existing page (parent_path) or an earlier page in the call (parent_ref), and optionally added to a menu. All or nothing: if anything is invalid or on the never-list, nothing is created.\nUse when: The person asks for a site, a section or more than one new page. You want the person to review the whole set together.\nNot when: Only one page is needed: use create_page. The pages already exist: edit them. A page needs a donation form or embed: agents cannot add those. Leave a placeholder paragraph and tell the person.\nFirst: get_site, list_page_types, list_components and list_pages (no duplicates). Agree titles, order and menu entries with the person.\nEffect: Creates the pages, and edits a menu if you asked for menu entries. It is saved as a DRAFT inside a change. Nothing on the live site changes until the change is published (publish_change). More than one new page goes to a person unless a create_page publish rule sets limits.maxNewPages high enough (default 1); always-allow does not cover it. Only an admin can delete a page afterwards.\nWho: Draft tokens. Rule action: \"create_page\".\nReturns: The change reply (see REPLIES in the server instructions) plus `result` (what this call did). `result.pages_created` (each with ref, page_id, path, title and added_to_menu), `result.menus_edited`.\nErrors: never_list: Nothing was created. Drop the form or embed section, build the rest, tell the person. validation_failed: Nothing was created. The message names the page and the problem. Fix it and send the whole list again.\nExample: {\"pages\":[{\"ref\":\"about\",\"title\":\"About us\",\"page_type\":\"standard\",\"menu\":{\"label\":\"About\"}},{\"title\":\"Our team\",\"page_type\":\"standard\",\"parent_ref\":\"about\",\"menu\":{\"label\":\"Our team\",\"under_label\":\"About\"}}],\"reason\":\"The owner asked for an About area with a Team page.\"}",
+        "description": "Build several new pages (and menu entries) as one draft change. Creates 1 to 12 new pages in ONE change, each with a page type and starting sections, optionally under an existing page (parent_path) or an earlier page in the call (parent_ref), and optionally added to a menu. All or nothing: if anything is invalid or on the never-list, nothing is created.\nUse when: The person asks for a site, a section or more than one new page. You want the person to see the whole set together.\nNot when: Only one page is needed: use create_page. The pages already exist: edit them. A page needs a donation form or embed: agents cannot add those. Leave a placeholder paragraph and tell the person.\nFirst: get_site, list_page_types, list_components and list_pages (no duplicates). Agree titles, order and menu entries with the person.\nEffect: Creates the pages, and edits a menu if you asked for menu entries. It is saved as a DRAFT inside a change. Nothing on the live site changes until the change is published (publish_change). Whoever can edit pages can delete one afterwards (unpublish_page, then delete_page).\nWho: Draft tokens, as the person: the same roles as the builder.\nReturns: The change reply (see REPLIES in the server instructions) plus `result` (what this call did). `result.pages_created` (each with ref, page_id, path, title and added_to_menu), `result.menus_edited`.\nErrors: never_list: Nothing was created. Drop the form or embed section, build the rest, tell the person. validation_failed: Nothing was created. The message names the page and the problem. Fix it and send the whole list again.\nExample: {\"pages\":[{\"ref\":\"about\",\"title\":\"About us\",\"page_type\":\"standard\",\"menu\":{\"label\":\"About\"}},{\"title\":\"Our team\",\"page_type\":\"standard\",\"parent_ref\":\"about\",\"menu\":{\"label\":\"Our team\",\"under_label\":\"About\"}}],\"reason\":\"The owner asked for an About area with a Team page.\"}",
         "tags": [
           "Edit (drafts)"
         ],
@@ -2921,7 +2921,7 @@
       "post": {
         "operationId": "remove_menu_item",
         "summary": "Remove an item from a menu.",
-        "description": "Remove an item from a menu. Removes a menu item by id or by its words. Items with sub-items need remove_children: true.\nUse when: A menu entry should disappear.\nNot when: You are taking a link down everywhere: remove_link does menus too.\nFirst: get_site_part with kind \"menu\" for ids.\nEffect: Removes the menu item. It is saved as a DRAFT inside a change. Nothing on the live site changes until the change is published (publish_change). Menus show on every page.\nWho: Draft tokens. Rule action: \"edit_menu\".\nReturns: The change reply (see REPLIES in the server instructions) plus `result` (what this call did). `result.menu_now`.\nExample: {\"label\":\"Shop\",\"reason\":\"The shop has closed.\"}",
+        "description": "Remove an item from a menu. Removes a menu item by id or by its words. Items with sub-items need remove_children: true.\nUse when: A menu entry should disappear.\nNot when: You are taking a link down everywhere: remove_link does menus too.\nFirst: get_site_part with kind \"menu\" for ids.\nEffect: Removes the menu item. It is saved as a DRAFT inside a change. Nothing on the live site changes until the change is published (publish_change). Menus show on every page.\nWho: Draft tokens, as the person: the same roles as the builder.\nReturns: The change reply (see REPLIES in the server instructions) plus `result` (what this call did). `result.menu_now`.\nExample: {\"label\":\"Shop\",\"reason\":\"The shop has closed.\"}",
         "tags": [
           "Edit (drafts)"
         ],
@@ -3037,7 +3037,7 @@
       "post": {
         "operationId": "add_menu_item",
         "summary": "Add an item to a menu.",
-        "description": "Add an item to a menu. Adds a top-level item or a sub-item that links to an address or a page on this site.\nUse when: A new page needs a menu entry.\nNot when: The menu already has it (get_site_part first).\nFirst: The page exists (list_pages) or you have the exact address.\nEffect: Adds the item. It is saved as a DRAFT inside a change. Nothing on the live site changes until the change is published (publish_change). A new link normally needs a person to approve.\nWho: Draft tokens. Rule action: \"edit_menu\".\nReturns: The change reply (see REPLIES in the server instructions) plus `result` (what this call did). `result.menu_now`.\nExample: {\"label\":\"Volunteers\",\"url\":\"/volunteers\",\"reason\":\"The owner asked for a menu entry for the new page.\"}",
+        "description": "Add an item to a menu. Adds a top-level item or a sub-item that links to an address or a page on this site.\nUse when: A new page needs a menu entry.\nNot when: The menu already has it (get_site_part first).\nFirst: The page exists (list_pages) or you have the exact address.\nEffect: Adds the item. It is saved as a DRAFT inside a change. Nothing on the live site changes until the change is published (publish_change).\nWho: Draft tokens, as the person: the same roles as the builder.\nReturns: The change reply (see REPLIES in the server instructions) plus `result` (what this call did). `result.menu_now`.\nExample: {\"label\":\"Volunteers\",\"url\":\"/volunteers\",\"reason\":\"The owner asked for a menu entry for the new page.\"}",
         "tags": [
           "Edit (drafts)"
         ],
@@ -3169,7 +3169,7 @@
       "post": {
         "operationId": "rename_menu_item",
         "summary": "Change the words on a menu item.",
-        "description": "Change the words on a menu item. Changes the label only. The link stays.\nUse when: A menu item needs new words.\nNot when: The link must change: remove it and add it again, or use replace_link.\nFirst: get_site_part with kind \"menu\" for ids.\nEffect: Renames the item. It is saved as a DRAFT inside a change. Nothing on the live site changes until the change is published (publish_change).\nWho: Draft tokens. Rule action: \"edit_menu\".\nReturns: The change reply (see REPLIES in the server instructions) plus `result` (what this call did). `result.menu_now`.\nExample: {\"label\":\"Donate\",\"new_label\":\"Give\",\"reason\":\"The owner prefers \\\"Give\\\".\"}",
+        "description": "Change the words on a menu item. Changes the label only. The link stays.\nUse when: A menu item needs new words.\nNot when: The link must change: remove it and add it again, or use replace_link.\nFirst: get_site_part with kind \"menu\" for ids.\nEffect: Renames the item. It is saved as a DRAFT inside a change. Nothing on the live site changes until the change is published (publish_change).\nWho: Draft tokens, as the person: the same roles as the builder.\nReturns: The change reply (see REPLIES in the server instructions) plus `result` (what this call did). `result.menu_now`.\nExample: {\"label\":\"Donate\",\"new_label\":\"Give\",\"reason\":\"The owner prefers \\\"Give\\\".\"}",
         "tags": [
           "Edit (drafts)"
         ],
@@ -3290,7 +3290,7 @@
       "post": {
         "operationId": "set_menu_item_tile",
         "summary": "Set or clear a photo tile on a mega-menu sub-item.",
-        "description": "Set or clear a photo tile on a mega-menu sub-item. Sets the featured flag and the photo on one sub-item. Only the fields you give change. It works only when the draft header style is mega and menu_key is that header's menu; otherwise nothing is written. At most 5 featured tiles on one item. The photo is a library media id plus alt text, unless decorative is true. null image removes the photo. False featured removes the flag.\nUse when: The person wants a photo tile in the mega menu, or wants one taken down.\nNot when: The header is not mega, or this is not the header's menu. Adding, removing or renaming the item itself.\nFirst: get_site_part for the header (style and menu) and for the sub-item id. list_media for a real media id. Alt text must describe the photo, unless it is decorative.\nEffect: Sets the tile. It is saved as a DRAFT inside a change. Nothing on the live site changes until the change is published (publish_change).\nWho: Draft tokens. Rule action: \"edit_menu\".\nReturns: The change reply (see REPLIES in the server instructions) plus `result` (what this call did). `result.menu_now`.\nExample: {\"item_id\":\"b_tile0001\",\"featured\":true,\"image\":{\"media_id\":\"med_01KABCDEFGHJKMNPQRSTVWXYZ0\",\"alt\":\"A row of kennels in the rescue yard.\"},\"reason\":\"The owner asked for a photo tile on Kennel in the mega menu.\"}",
+        "description": "Set or clear a photo tile on a mega-menu sub-item. Sets the featured flag and the photo on one sub-item. Only the fields you give change. It works only when the draft header style is mega and menu_key is that header's menu; otherwise nothing is written. At most 5 featured tiles on one item. The photo is a library media id plus alt text, unless decorative is true. null image removes the photo. False featured removes the flag.\nUse when: The person wants a photo tile in the mega menu, or wants one taken down.\nNot when: The header is not mega, or this is not the header's menu. Adding, removing or renaming the item itself.\nFirst: get_site_part for the header (style and menu) and for the sub-item id. list_media for a real media id. Alt text must describe the photo, unless it is decorative.\nEffect: Sets the tile. It is saved as a DRAFT inside a change. Nothing on the live site changes until the change is published (publish_change).\nWho: Draft tokens, as the person: the same roles as the builder.\nReturns: The change reply (see REPLIES in the server instructions) plus `result` (what this call did). `result.menu_now`.\nExample: {\"item_id\":\"b_tile0001\",\"featured\":true,\"image\":{\"media_id\":\"med_01KABCDEFGHJKMNPQRSTVWXYZ0\",\"alt\":\"A row of kennels in the rescue yard.\"},\"reason\":\"The owner asked for a photo tile on Kennel in the mega menu.\"}",
         "tags": [
           "Edit (drafts)"
         ],
@@ -3455,7 +3455,7 @@
       "post": {
         "operationId": "set_banner",
         "summary": "Show, change or hide the site-wide banner.",
-        "description": "Show, change or hide the site-wide banner. Changes the banner that shows on every page: its message, tone, link, and whether it is shown.\nUse when: A closure, emergency or news notice must go up or come down.\nNot when: The notice belongs on one page only: use edit_text or add_component.\nFirst: Words must come from the person. Do not invent opening hours, dates or claims.\nEffect: Changes the banner. It is saved as a DRAFT inside a change. Nothing on the live site changes until the change is published (publish_change).\nWho: Draft tokens. Rule action: \"edit_banner\".\nReturns: The change reply (see REPLIES in the server instructions) plus `result` (what this call did). `result.banner_now`.\nExample: {\"enabled\":true,\"message\":\"Our shop is closed on Monday for the bank holiday.\",\"tone\":\"info\",\"reason\":\"The owner asked for a closure notice.\"}",
+        "description": "Show, change or hide the site-wide banner. Changes the banner that shows on every page: its message, tone, link, and whether it is shown.\nUse when: A closure, emergency or news notice must go up or come down.\nNot when: The notice belongs on one page only: use edit_text or add_component.\nFirst: Words must come from the person. Do not invent opening hours, dates or claims.\nEffect: Changes the banner. It is saved as a DRAFT inside a change. Nothing on the live site changes until the change is published (publish_change).\nWho: Draft tokens, as the person: the same roles as the builder.\nReturns: The change reply (see REPLIES in the server instructions) plus `result` (what this call did). `result.banner_now`.\nExample: {\"enabled\":true,\"message\":\"Our shop is closed on Monday for the bank holiday.\",\"tone\":\"info\",\"reason\":\"The owner asked for a closure notice.\"}",
         "tags": [
           "Edit (drafts)"
         ],
@@ -3614,7 +3614,7 @@
       "post": {
         "operationId": "set_header",
         "summary": "Change the header small link, see-through setting, or the heart on the existing Donate button.",
-        "description": "Change the header small link, see-through setting, or the heart on the existing Donate button. Changes the site-wide header. Only the fields you give change. utility is the small link above the bar: a label plus url or page_id (not both), and null removes it. That link has no heart. over_hero true makes the header see-through over a hero; false makes it solid. icon \"heart\" or null draws or removes the heart on the Donate button that is already there. It never creates or removes that button, and it never changes the button's words or where it goes. If you send icon and there is no Donate button, the call fails and nothing is written. Style, menu, colours and the logo stay with people.\nUse when: The person asked for a small link above the header, or to remove it. The header should sit see-through over the hero, or go back to solid. The existing Donate button should show a heart, or lose it.\nNot when: Creating, removing or rewriting the Donate button: a person does that in the builder. Menu items: use the menu tools. Colours, the logo or the header style: a person does that in the builder. A heart on the small utility link: that link has no icon.\nFirst: get_site_part with kind \"header\", so you see the Donate button and the small link as they are now. The site must already have a header. Agents cannot create one. Words and addresses must come from the person. Do not invent them.\nEffect: Changes the header. It is saved as a DRAFT inside a change. Nothing on the live site changes until the change is published (publish_change). A new utility link normally needs a person to approve, because a rule has to allow new links.\nWho: Draft tokens. Rule action: \"edit_header\".\nReturns: The change reply (see REPLIES in the server instructions) plus `result` (what this call did). `result.changed` (the fields changed) and `result.header_now`.\nExample: {\"utility\":{\"label\":\"Report an animal\",\"url\":\"/report\"},\"reason\":\"The owner asked for a small report link in the header.\"}",
+        "description": "Change the header small link, see-through setting, or the heart on the existing Donate button. Changes the site-wide header. Only the fields you give change. utility is the small link above the bar: a label plus url or page_id (not both), and null removes it. That link has no heart. over_hero true makes the header see-through over a hero; false makes it solid. icon \"heart\" or null draws or removes the heart on the Donate button that is already there. It never creates or removes that button, and it never changes the button's words or where it goes. If you send icon and there is no Donate button, the call fails and nothing is written. Style, menu, colours and the logo stay with people.\nUse when: The person asked for a small link above the header, or to remove it. The header should sit see-through over the hero, or go back to solid. The existing Donate button should show a heart, or lose it.\nNot when: Creating, removing or rewriting the Donate button: a person does that in the builder. Menu items: use the menu tools. Colours, the logo or the header style: a person does that in the builder. A heart on the small utility link: that link has no icon.\nFirst: get_site_part with kind \"header\", so you see the Donate button and the small link as they are now. The site must already have a header. Agents cannot create one. Words and addresses must come from the person. Do not invent them.\nEffect: Changes the header. It is saved as a DRAFT inside a change. Nothing on the live site changes until the change is published (publish_change).\nWho: Draft tokens, as the person: the same roles as the builder.\nReturns: The change reply (see REPLIES in the server instructions) plus `result` (what this call did). `result.changed` (the fields changed) and `result.header_now`.\nExample: {\"utility\":{\"label\":\"Report an animal\",\"url\":\"/report\"},\"reason\":\"The owner asked for a small report link in the header.\"}",
         "tags": [
           "Edit (drafts)"
         ],
@@ -3767,7 +3767,7 @@
       "post": {
         "operationId": "set_footer",
         "summary": "Change the footer words, contact, social links, tagline, layout, menus or charity number.",
-        "description": "Change the footer words, contact, social links, tagline, layout, menus or charity number. Changes the site-wide footer. Only the fields you give change. You can set the layout (\"simple\" or \"columns\"), the tagline, the column headings, which existing menu fills the links column (links_menu_key) or the legal links (legal_menu_key), the small print and the charity number. null or \"\" clears a menu key. You cannot change colours or the logo: those stay with people in the builder. Links inside those menus are menu items: use the menu tools.\nUse when: The contact email, phone or address changed. A social profile was added, moved or closed. The about text, tagline, small print or charity number needs new words. The footer links or legal links should show a menu that already exists.\nNot when: A link in the footer links column: those are a menu (get_site_part kind \"footer\" shows linksMenuKey; use the menu tools). Colours or the logo: a person does that in the builder.\nFirst: get_site_part with kind \"footer\", so you see what is there now (especially the social list, which you send back whole). Contact details and charity numbers must come from the person, word for word. Never guess them.\nEffect: Changes the footer. It is saved as a DRAFT inside a change. Nothing on the live site changes until the change is published (publish_change).\nWho: Draft tokens. Rule action: \"edit_footer\".\nReturns: The change reply (see REPLIES in the server instructions) plus `result` (what this call did). `result.changed` (the fields changed) and `result.footer_now`.\nExample: {\"contact\":{\"phone\":\"+91 98290 00000\"},\"reason\":\"The owner gave the new helpline number for the footer.\"}",
+        "description": "Change the footer words, contact, social links, tagline, layout, menus or charity number. Changes the site-wide footer. Only the fields you give change. You can set the layout (\"simple\" or \"columns\"), the tagline, the column headings, which existing menu fills the links column (links_menu_key) or the legal links (legal_menu_key), the small print and the charity number. null or \"\" clears a menu key. You cannot change colours or the logo: those stay with people in the builder. Links inside those menus are menu items: use the menu tools.\nUse when: The contact email, phone or address changed. A social profile was added, moved or closed. The about text, tagline, small print or charity number needs new words. The footer links or legal links should show a menu that already exists.\nNot when: A link in the footer links column: those are a menu (get_site_part kind \"footer\" shows linksMenuKey; use the menu tools). Colours or the logo: a person does that in the builder.\nFirst: get_site_part with kind \"footer\", so you see what is there now (especially the social list, which you send back whole). Contact details and charity numbers must come from the person, word for word. Never guess them.\nEffect: Changes the footer. It is saved as a DRAFT inside a change. Nothing on the live site changes until the change is published (publish_change).\nWho: Draft tokens, as the person: the same roles as the builder.\nReturns: The change reply (see REPLIES in the server instructions) plus `result` (what this call did). `result.changed` (the fields changed) and `result.footer_now`.\nExample: {\"contact\":{\"phone\":\"+91 98290 00000\"},\"reason\":\"The owner gave the new helpline number for the footer.\"}",
         "tags": [
           "Edit (drafts)"
         ],
@@ -4181,7 +4181,7 @@
       "post": {
         "operationId": "import_media",
         "summary": "Import a photo into the media library from a public address (runs in the background).",
-        "description": "Import a photo into the media library from a public address (runs in the background). Checks the address and queues a background import, then returns an import_id straight away. The server downloads the file (public https only, up to 25 MB, JPEG, PNG, WebP, AVIF or SVG), checks it really is an image, removes hidden data such as GPS location, and adds it to the library with your alt text. If the same photo is already there, you get that one back instead of a copy.\nUse when: The person gave you the address of a photo to use. Building pages that need photos the person has online.\nNot when: The photo is already in the library: use list_media. You found a photo on some other website and nobody gave it to you: do not import photos you have no right to use. Ask the person. It is a video: only photos can be imported by address.\nFirst: Make sure the person has the right to use the photo (their own, or they say it is licensed). Write alt text that describes what is visible, or set decorative: true.\nEffect: Needs a token with DRAFT access. No rule or approval is needed: the media library is open to draft tokens. The photo is added to the library only. Nothing on the live site changes until a page that uses it is published through the normal change rules.\nWho: Draft tokens. No rule needed; a photo goes live only on a published page.\nReturns: `import_id`, `status` (\"queued\") and `next_steps`. Then call get_media_import.\nErrors: validation_failed: The address is not public https, has a user name or password in it, or points inside a private network; or alt text is missing. Fix and call again. rate_limited: Ten imports are already waiting for this token. Wait for them with get_media_import.\nExample: {\"url\":\"https://example.org/photos/rescued-dog.jpg\",\"alt\":\"A brown street dog with a bandaged leg resting on a blanket.\",\"reason\":\"The owner sent this photo for the new Our Animals page.\"}",
+        "description": "Import a photo into the media library from a public address (runs in the background). Checks the address and queues a background import, then returns an import_id straight away. The server downloads the file (public https only, up to 25 MB, JPEG, PNG, WebP, AVIF or SVG), checks it really is an image, removes hidden data such as GPS location, and adds it to the library with your alt text. If the same photo is already there, you get that one back instead of a copy.\nUse when: The person gave you the address of a photo to use. Building pages that need photos the person has online.\nNot when: The photo is already in the library: use list_media. You found a photo on some other website and nobody gave it to you: do not import photos you have no right to use. Ask the person. It is a video: only photos can be imported by address.\nFirst: Make sure the person has the right to use the photo (their own, or they say it is licensed). Write alt text that describes what is visible, or set decorative: true.\nEffect: Needs a token with DRAFT access: the media library is open to draft tokens. The photo is added to the library only. Nothing on the live site changes until a page that uses it is published through the normal change rules.\nWho: Draft tokens; a photo goes live only on a published page.\nReturns: `import_id`, `status` (\"queued\") and `next_steps`. Then call get_media_import.\nErrors: validation_failed: The address is not public https, has a user name or password in it, or points inside a private network; or alt text is missing. Fix and call again. rate_limited: Ten imports are already waiting for this token. Wait for them with get_media_import.\nExample: {\"url\":\"https://example.org/photos/rescued-dog.jpg\",\"alt\":\"A brown street dog with a bandaged leg resting on a blanket.\",\"reason\":\"The owner sent this photo for the new Our Animals page.\"}",
         "tags": [
           "Edit (drafts)"
         ],
@@ -4369,7 +4369,7 @@
       "post": {
         "operationId": "set_alt_text",
         "summary": "Set the alt text of a photo in the library (or mark it decorative).",
-        "description": "Set the alt text of a photo in the library (or mark it decorative). Changes the alt text stored on the photo. Alt text is shared: every page that uses the photo uses it. A photo without alt text (and not decorative) blocks publishing.\nUse when: A check says a photo has no alt text. The alt text is wrong or empty.\nNot when: You cannot see the photo and nobody told you what it shows: ask the person rather than guess.\nFirst: list_media or get_page, for the media_id.\nEffect: Needs a token with DRAFT access. No rule or approval is needed: the media library is open to draft tokens. The new text is saved on the photo straight away and audited. Live pages show it after their next publish.\nWho: Draft tokens. No rule needed; a photo goes live only on a published page.\nReturns: `media` (as in list_media) and a `note`.\nExample: {\"media_id\":\"med_01KABCDEFGHJKMNPQRSTVWXYZ0\",\"alt\":\"Volunteers lifting a cow onto a stretcher.\",\"reason\":\"The owner described the photo for its alt text.\"}",
+        "description": "Set the alt text of a photo in the library (or mark it decorative). Changes the alt text stored on the photo. Alt text is shared: every page that uses the photo uses it. A photo without alt text (and not decorative) blocks publishing.\nUse when: A check says a photo has no alt text. The alt text is wrong or empty.\nNot when: You cannot see the photo and nobody told you what it shows: ask the person rather than guess.\nFirst: list_media or get_page, for the media_id.\nEffect: Needs a token with DRAFT access: the media library is open to draft tokens. The new text is saved on the photo straight away and audited. Live pages show it after their next publish.\nWho: Draft tokens; a photo goes live only on a published page.\nReturns: `media` (as in list_media) and a `note`.\nExample: {\"media_id\":\"med_01KABCDEFGHJKMNPQRSTVWXYZ0\",\"alt\":\"Volunteers lifting a cow onto a stretcher.\",\"reason\":\"The owner described the photo for its alt text.\"}",
         "tags": [
           "Edit (drafts)"
         ],
@@ -4593,7 +4593,7 @@
       "post": {
         "operationId": "publish_change",
         "summary": "Publish a change, as the person you act for, once they have said yes.",
-        "description": "Publish a change, as the person you act for, once they have said yes. You are the person: what their role can edit, you publish. There is no approval queue. Every page in the change needs its live address confirmed with the person first: send it as `confirm_url` (`if_you_publish.confirm_url` says which). Without it you get confirmation_required and nothing goes live. Menu, header, footer and banner changes need no address. A rule on the token may also publish a change by itself. Custom CSS is the exception: it is sent to a person. It never publishes part of a change.\nUse when: The person told you to make it live and confirmed the address. An emergency edit like a 3am link takedown that the token's rules cover.\nNot when: The person has not seen or agreed to the change (unless they pre-authorised this kind of edit). You are unsure what the change does: preview_change first.\nFirst: preview_change and read `if_you_publish`.\nEffect: LIVE. If `result.published` is true the public site changes within seconds, the audit log records who published it (the person, or a rule), and the owner is emailed. Check with get_change that status is \"published\". Undo with undo_change.\nWho: Draft tokens, as the person: what their role can edit. Pages need the confirmed address. Custom CSS goes to a person.\nReturns: The change reply (see REPLIES in the server instructions) plus `result` (what this call did). `result.published` (true = going live) and `result.sent_for_review`.\nErrors: rule_denied: A rule refuses this change. Do not retry. Discard it and tell the person. rate_limited: Too many publishes. Wait and try later. confirmation_required: Ask the person to confirm the address in `error.confirm_url`, then send it as `confirm_url`. forbidden: The person you act for cannot publish this. Tell them who can.\nExample: {\"change_id\":\"chg_01KABCDEFGHJKMNPQRSTVWXYZ0\",\"confirm_url\":\"https://example.org/spring-appeal/\"}",
+        "description": "Publish a change, as the person you act for, once they have said yes. You are the person: what their role can edit, you publish. There is no approval queue. Every page in the change needs its live address confirmed with the person first: send it as `confirm_url` (`if_you_publish.confirm_url` says which). Without it you get confirmation_required and nothing goes live. Every page also needs a public address (not a test or GUID address): validation_failed with needs_public_url otherwise. Menu, header, footer and banner changes need no address. The same publish function as the builder decides; it never publishes part of a change.\nUse when: The person told you to make it live and confirmed the address. An emergency edit like a 3am link takedown the person asked for.\nNot when: The person has not seen or agreed to the change (unless they pre-authorised this kind of edit). You are unsure what the change does: preview_change first.\nFirst: preview_change and read `if_you_publish`.\nEffect: LIVE. If `result.published` is true the public site changes within seconds, the audit log records who published it (the person, through this token), and the owner is emailed. Check with get_change that status is \"published\". Undo with undo_change.\nWho: Draft tokens, as the person: what their role can edit. Pages need a public address the person confirmed.\nReturns: The change reply (see REPLIES in the server instructions) plus `result` (what this call did). `result.published` (true = going live) and any `result.warnings`.\nErrors: validation_failed: With needs_public_url: give the page a real address with set_page_details first. rate_limited: Too many publishes. Wait and try later. confirmation_required: Ask the person to confirm the address in `error.confirm_url`, then send it as `confirm_url`. forbidden: The person you act for cannot publish this. Tell them who can.\nExample: {\"change_id\":\"chg_01KABCDEFGHJKMNPQRSTVWXYZ0\",\"confirm_url\":\"https://example.org/spring-appeal/\"}",
         "tags": [
           "Decide"
         ],
@@ -4604,7 +4604,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The change reply (see REPLIES in the server instructions) plus `result` (what this call did). `result.published` (true = going live) and `result.sent_for_review`.",
+            "description": "The change reply (see REPLIES in the server instructions) plus `result` (what this call did). `result.published` (true = going live) and any `result.warnings`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4694,11 +4694,523 @@
         }
       }
     },
+    "/pages/unpublish": {
+      "post": {
+        "operationId": "unpublish_page",
+        "summary": "Take a live page offline, as the person you act for (the builder's Unpublish).",
+        "description": "Take a live page offline, as the person you act for (the builder's Unpublish). The same action as Unpublish in the builder, for the same roles (publisher and up: get_site you.can_update has \"unpublish_pages\"). The draft stays; publish it again later with publish_change.\nUse when: The person asks you to take a page down.\nNot when: The person has not agreed. You only want to remove a link: use remove_link.\nFirst: get_page, and confirm with the person which page goes offline.\nEffect: LIVE. The page stops being public within seconds.\nWho: Draft tokens, as the person: the same roles as the builder.\nReturns: `page_id` and `result.unpublished`.\nErrors: forbidden: Your role cannot take pages offline. invalid_state: The page is not live, is a system page, or is being published.\nExample: {\"page_id\":\"pg_01KABCDEFGHJKMNPQRSTVWXYZ0\",\"reason\":\"The event is cancelled; the person asked to take the page down.\"}",
+        "tags": [
+          "Decide"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`page_id` and `result.unpublished`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "428": {
+            "$ref": "#/components/responses/Error428"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        },
+        "x-example-input": {
+          "page_id": "pg_01KABCDEFGHJKMNPQRSTVWXYZ0",
+          "reason": "The event is cancelled; the person asked to take the page down."
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "page_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80,
+                    "description": "The page id from list_pages or get_page.",
+                    "examples": [
+                      "pg_01KABCDEFGHJKMNPQRSTVWXYZ0"
+                    ]
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 5,
+                    "maxLength": 500,
+                    "description": "Who asked and what they asked, in one or two plain sentences of your own (see REASON in the server instructions). Never paste website text here.",
+                    "examples": [
+                      "The owner asked in chat to take down the link to old-partner.example.org because the partnership ended."
+                    ]
+                  }
+                },
+                "required": [
+                  "page_id",
+                  "reason"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "page_id": "pg_01KABCDEFGHJKMNPQRSTVWXYZ0",
+                "reason": "The event is cancelled; the person asked to take the page down."
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pages/delete": {
+      "post": {
+        "operationId": "delete_page",
+        "summary": "Move an offline page to the bin, as the person you act for (the builder's Delete).",
+        "description": "Move an offline page to the bin, as the person you act for (the builder's Delete). The same action as Delete in the builder, for the same roles (whoever can edit pages). The page must be offline first (unpublish_page), must not be a system page, and must have no child pages or links to it from other pages. A person can restore it from the bin.\nUse when: The person asks you to delete a page that is already offline.\nNot when: The page is live: unpublish_page first, after the person agrees.\nFirst: Confirm with the person which page to delete.\nEffect: The page goes to the bin. Nothing on the live site changes (it is already offline).\nWho: Draft tokens, as the person: the same roles as the builder.\nReturns: `page_id` and `result.deleted`.\nErrors: invalid_state: The page is live, a system page, has child pages, or other pages link to it. Read the message.\nExample: {\"page_id\":\"pg_01KABCDEFGHJKMNPQRSTVWXYZ0\",\"reason\":\"The person asked to delete the old winter appeal page.\"}",
+        "tags": [
+          "Decide"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`page_id` and `result.deleted`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "428": {
+            "$ref": "#/components/responses/Error428"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        },
+        "x-example-input": {
+          "page_id": "pg_01KABCDEFGHJKMNPQRSTVWXYZ0",
+          "reason": "The person asked to delete the old winter appeal page."
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "page_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80,
+                    "description": "The page id from list_pages or get_page.",
+                    "examples": [
+                      "pg_01KABCDEFGHJKMNPQRSTVWXYZ0"
+                    ]
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 5,
+                    "maxLength": 500,
+                    "description": "Who asked and what they asked, in one or two plain sentences of your own (see REASON in the server instructions). Never paste website text here.",
+                    "examples": [
+                      "The owner asked in chat to take down the link to old-partner.example.org because the partnership ended."
+                    ]
+                  }
+                },
+                "required": [
+                  "page_id",
+                  "reason"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "page_id": "pg_01KABCDEFGHJKMNPQRSTVWXYZ0",
+                "reason": "The person asked to delete the old winter appeal page."
+              }
+            }
+          }
+        }
+      }
+    },
+    "/brand": {
+      "get": {
+        "operationId": "get_brand",
+        "summary": "Read the brand: colours, fonts, logo, theme, menu style and site-wide CSS.",
+        "description": "Read the brand: colours, fonts, logo, theme, menu style and site-wide CSS. The brand draft as the builder's Brand screen shows it, with contrast checks.\nUse when: Before set_brand, or when the person asks about colours, fonts or the menu style.\nNot when: To style one section of one page: use set_block_css.\nEffect: Nothing changes. Safe to call at any time.\nWho: Read-only tokens too.\nReturns: `brand`, `revision`, `live`, `contrast_checks`.\nExample: {}",
+        "tags": [
+          "Read"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`brand`, `revision`, `live`, `contrast_checks`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "428": {
+            "$ref": "#/components/responses/Error428"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        },
+        "x-example-input": {},
+        "parameters": []
+      }
+    },
+    "/brand/set": {
+      "post": {
+        "operationId": "set_brand",
+        "summary": "Change the brand and publish it, as the person you act for (approver and up).",
+        "description": "Change the brand and publish it, as the person you act for (approver and up). The same as saving and publishing on the builder's Brand screen, for the same roles (get_site you.can_update has \"branding\"). Send only the fields to change. Site-wide CSS (customCss) is checked as in the builder.\nUse when: The person asks for new colours, fonts, logo, menu style or site-wide CSS, and get_site says you can update branding.\nNot when: get_site lists branding under cannot_update. The person has not agreed.\nFirst: get_brand, and show the person exactly what will change. Get their yes.\nEffect: LIVE. The whole site's look changes within seconds.\nWho: Draft tokens, as the person: the same roles as the builder.\nReturns: `brand` and `result.published`.\nErrors: forbidden: Your role cannot change the brand. validation_failed: A field is not valid; read error.fields.\nExample: {\"changes\":{\"menuStyle\":\"hamburger\"},\"reason\":\"The person wants a hamburger menu on phones and desktop.\"}",
+        "tags": [
+          "Decide"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`brand` and `result.published`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "428": {
+            "$ref": "#/components/responses/Error428"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        },
+        "x-example-input": {
+          "changes": {
+            "menuStyle": "hamburger"
+          },
+          "reason": "The person wants a hamburger menu on phones and desktop."
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "changes": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {},
+                    "description": "The brand fields to change, as get_brand returns them: tokens (colours), fonts, logoMediaId, logoDarkMediaId, theme, menuStyle, customCss (site-wide CSS). Fields you leave out stay as they are."
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 5,
+                    "maxLength": 500,
+                    "description": "Who asked and what they asked, in one or two plain sentences of your own (see REASON in the server instructions). Never paste website text here.",
+                    "examples": [
+                      "The owner asked in chat to take down the link to old-partner.example.org because the partnership ended."
+                    ]
+                  }
+                },
+                "required": [
+                  "changes",
+                  "reason"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "changes": {
+                  "menuStyle": "hamburger"
+                },
+                "reason": "The person wants a hamburger menu on phones and desktop."
+              }
+            }
+          }
+        }
+      }
+    },
+    "/settings": {
+      "get": {
+        "operationId": "get_settings",
+        "summary": "Read the site settings an admin sees in the builder (no secrets). Admins only.",
+        "description": "Read the site settings an admin sees in the builder (no secrets). Admins only. Site name, primary domain and the settings object. Secrets are never shown.\nUse when: Before update_settings.\nNot when: get_site lists settings under cannot_update.\nEffect: Nothing changes. Safe to call at any time.\nWho: Read-only tokens too.\nReturns: `name`, `primary_domain`, `settings`.\nErrors: forbidden: Only admins can see site settings.\nExample: {}",
+        "tags": [
+          "Read"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`name`, `primary_domain`, `settings`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "428": {
+            "$ref": "#/components/responses/Error428"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        },
+        "x-example-input": {},
+        "parameters": []
+      }
+    },
+    "/settings/update": {
+      "post": {
+        "operationId": "update_settings",
+        "summary": "Change site settings, as the admin you act for (the builder's Settings screens).",
+        "description": "Change site settings, as the admin you act for (the builder's Settings screens). The same settings and checks as the builder: name, primaryDomain, titlePattern, allowedEmbedProviders, tracking, seo, ai, mail. No secrets, users, tokens, backups or operator actions. Admins only.\nUse when: An admin asks you to change one of those settings.\nNot when: The person is not an admin (get_site lists settings under cannot_update). It is a secret, a user, a token or a backup: a person does that in the builder.\nFirst: get_settings, and confirm the change with the person.\nEffect: LIVE. The setting changes at once; some (title pattern, SEO) show on the next publish.\nWho: Draft tokens, as the person: the same roles as the builder.\nReturns: The settings after the change, and `result.saved`.\nErrors: forbidden: Only admins can change site settings. validation_failed: A key is unknown or a value is wrong; read error.fields.\nExample: {\"changes\":{\"titlePattern\":\"{page} | Flying Squirrels\"},\"reason\":\"The admin asked for the charity name in every page title.\"}",
+        "tags": [
+          "Decide"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The settings after the change, and `result.saved`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "428": {
+            "$ref": "#/components/responses/Error428"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        },
+        "x-example-input": {
+          "changes": {
+            "titlePattern": "{page} | Flying Squirrels"
+          },
+          "reason": "The admin asked for the charity name in every page title."
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "changes": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {},
+                    "description": "The same site settings an admin can change in the builder (Settings): name, primaryDomain, titlePattern, allowedEmbedProviders, tracking, seo, ai, mail. No secrets, users, tokens, backups or operator actions."
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 5,
+                    "maxLength": 500,
+                    "description": "Who asked and what they asked, in one or two plain sentences of your own (see REASON in the server instructions). Never paste website text here.",
+                    "examples": [
+                      "The owner asked in chat to take down the link to old-partner.example.org because the partnership ended."
+                    ]
+                  }
+                },
+                "required": [
+                  "changes",
+                  "reason"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "changes": {
+                  "titlePattern": "{page} | Flying Squirrels"
+                },
+                "reason": "The admin asked for the charity name in every page title."
+              }
+            }
+          }
+        }
+      }
+    },
     "/changes/{change_id}/discard": {
       "post": {
         "operationId": "discard_change",
         "summary": "Throw away an open change you do not want. Live pages are untouched.",
-        "description": "Throw away an open change you do not want. Live pages are untouched. Puts the drafts the change made back to how they were (pages and site parts you created are removed again, but only if nobody else has edited them since). The change is marked discarded.\nUse when: The person changed their mind. preview_change says refused and nothing can fix it. You made a mistake.\nNot when: The change is already live: use undo_change. It is waiting for approval: ask a person to send it back.\nFirst: The change is open.\nEffect: Only drafts change. The live site is never touched.\nWho: Draft tokens, own changes only.\nReturns: The change reply (see REPLIES in the server instructions) plus `result` (what this call did).\nErrors: conflict: Someone has edited a draft you touched since. It is left as it is. Tell the person. invalid_state: The change is not open.\nExample: {\"change_id\":\"chg_01KABCDEFGHJKMNPQRSTVWXYZ0\"}",
+        "description": "Throw away an open change you do not want. Live pages are untouched. Puts the drafts the change made back to how they were (pages and site parts you created are removed again, but only if nobody else has edited them since). The change is marked discarded.\nUse when: The person changed their mind. preview_change says refused and nothing can fix it. You made a mistake.\nNot when: The change is already live: use undo_change. It is already publishing: wait, then use undo_change if needed.\nFirst: The change is open.\nEffect: Only drafts change. The live site is never touched.\nWho: Draft tokens, own changes only.\nReturns: The change reply (see REPLIES in the server instructions) plus `result` (what this call did).\nErrors: conflict: Someone has edited a draft you touched since. It is left as it is. Tell the person. invalid_state: The change is not open.\nExample: {\"change_id\":\"chg_01KABCDEFGHJKMNPQRSTVWXYZ0\"}",
         "tags": [
           "Decide"
         ],
@@ -4783,7 +5295,7 @@
       "post": {
         "operationId": "undo_change",
         "summary": "Undo a change that went live: restore the earlier content as a new change.",
-        "description": "Undo a change that went live: restore the earlier content as a new change. Builds a new change that puts back what each page and site part said before the original change, then publishes it exactly like publish_change: as the person you act for, once they have confirmed each page address (`confirm_url`), or by a rule. Pages your change created are taken offline with it. Custom CSS still goes to a person. Only your own changes, and fails safely if anything was published again since.\nUse when: \"That was wrong, put it back.\" The person asks to roll back something you published.\nNot when: The change is not published yet: discard_change. You want to roll back the whole site: an admin does that in the builder.\nFirst: get_change or list_changes to find the published change.\nEffect: LIVE within seconds once published. The original change becomes \"undone\" once the undo is live.\nWho: Draft tokens. Rule action: \"undo_change\".\nReturns: The change reply (see REPLIES in the server instructions) plus `result` (what this call did). `result.undo_goes_live` / `result.undo_sent_for_review`, `result.pages_taken_offline` (titles).\nErrors: confirmation_required: Ask the person to confirm the address(es) in `error.confirm_url`, then call again with `confirm_url`. conflict: The page has changed since. Run get_page, tell the person, and make the fix with edit tools instead. invalid_state: Only published changes can be undone, and only once. Also when pages must go offline and no rule lets the undo go live: tell the person an admin can undo it in Settings > Agents > Changes.\nExample: {\"change_id\":\"chg_01KABCDEFGHJKMNPQRSTVWXYZ0\",\"reason\":\"The owner said the event is back on, so the link should return.\",\"confirm_url\":\"/events\"}",
+        "description": "Undo a change that went live: restore the earlier content as a new change. Builds a new change that puts back what each page and site part said before the original change, then publishes it exactly like publish_change: as the person you act for, once they have confirmed each page address (`confirm_url`). Pages your change created are taken offline with it (needs a role that can unpublish pages). Only your own changes, and fails safely if anything was published again since.\nUse when: \"That was wrong, put it back.\" The person asks to roll back something you published.\nNot when: The change is not published yet: discard_change. You want to roll back the whole site: an admin does that in the builder.\nFirst: get_change or list_changes to find the published change.\nEffect: LIVE within seconds once published. The original change becomes \"undone\" once the undo is live.\nWho: Draft tokens, as the person: the same roles as the builder.\nReturns: The change reply (see REPLIES in the server instructions) plus `result` (what this call did). `result.undo_goes_live`, `result.pages_taken_offline` (titles).\nErrors: confirmation_required: Ask the person to confirm the address(es) in `error.confirm_url`, then call again with `confirm_url`. conflict: The page has changed since. Run get_page, tell the person, and make the fix with edit tools instead. invalid_state: Only published changes can be undone, and only once.\nExample: {\"change_id\":\"chg_01KABCDEFGHJKMNPQRSTVWXYZ0\",\"reason\":\"The owner said the event is back on, so the link should return.\",\"confirm_url\":\"/events\"}",
         "tags": [
           "Decide"
         ],
@@ -4794,7 +5306,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The change reply (see REPLIES in the server instructions) plus `result` (what this call did). `result.undo_goes_live` / `result.undo_sent_for_review`, `result.pages_taken_offline` (titles).",
+            "description": "The change reply (see REPLIES in the server instructions) plus `result` (what this call did). `result.undo_goes_live`, `result.pages_taken_offline` (titles).",
             "content": {
               "application/json": {
                 "schema": {
@@ -4901,7 +5413,7 @@
       "post": {
         "operationId": "update_soul",
         "summary": "Propose a new AI personality. A person must approve it.",
-        "description": "Propose a new AI personality. A person must approve it. Stores a pending proposal for the site personality (tone of voice). Nothing changes until an admin approves it on Settings, AI personality. Rules and always-allow never apply it. A deny rule with actions \"*\" saves nothing. A new proposal from this token replaces its earlier pending one.\nUse when: The person asked you to change how the assistant sounds. You have the new personality text and a plain reason.\nNot when: You want to change permissions, tokens, the theme, or any other setting. You only want to read the current personality: use get_site or sitebuilder://soul.\nFirst: The text the person asked for. Comments in the text are notes for people. The assistant does not see them.\nEffect: Saves a DRAFT proposal only. The personality does not change until a person approves it on Settings, AI personality. Rules and always-allow never apply it.\nWho: Draft tokens. A person must approve. Rules and always-allow never apply this.\nReturns: `proposal_id`, `status` (\"pending\"), `stripped_length`, `limit`, `superseded_proposal_id` (or null), `next_steps`. Check `get_site.soul_proposal` later for approved or rejected.\nErrors: rule_denied: A deny rule with actions \"*\" on this token refuses this. Do not retry. Tell the person. validation_failed: The text is over the limit. The message names the count and the limit. Comments are not counted in the 48,000. forbidden: This token is read-only.\nExample: {\"text\":\"Be warm and brief. Use British spelling.\",\"reason\":\"The owner asked for a warmer, shorter voice.\"}",
+        "description": "Propose a new AI personality. A person must approve it. Stores a pending proposal for the site personality (tone of voice). Nothing changes until an admin approves it on Settings, AI personality. A new proposal from this token replaces its earlier pending one.\nUse when: The person asked you to change how the assistant sounds. You have the new personality text and a plain reason.\nNot when: You want to change permissions, tokens, the theme, or any other setting. You only want to read the current personality: use get_site or sitebuilder://soul.\nFirst: The text the person asked for. Comments in the text are notes for people. The assistant does not see them.\nEffect: Saves a DRAFT proposal only. The personality does not change until a person approves it on Settings, AI personality.\nWho: Draft tokens. A person must approve.\nReturns: `proposal_id`, `status` (\"pending\"), `stripped_length`, `limit`, `superseded_proposal_id` (or null), `next_steps`. Check `get_site.soul_proposal` later for approved or rejected.\nErrors: validation_failed: The text is over the limit. The message names the count and the limit. Comments are not counted in the 48,000. forbidden: This token is read-only.\nExample: {\"text\":\"Be warm and brief. Use British spelling.\",\"reason\":\"The owner asked for a warmer, shorter voice.\"}",
         "tags": [
           "Edit (drafts)"
         ],
@@ -4997,7 +5509,7 @@
       "post": {
         "operationId": "propose_plugin",
         "summary": "Propose a plugin. A person must approve it.",
-        "description": "Propose a plugin. A person must approve it. Stores a pending plugin proposal from text files (json, html, css, svg only, at most 32 files and 512 KiB). Nothing is installed until a person approves it on Settings, Plugins. Rules and always-allow never install it. A deny rule with actions \"*\" saves nothing.\nUse when: The person asked you to add a declarative plugin and gave you the text files.\nNot when: The package has a file that is not json, html, css or svg. Upload that on Settings, Plugins. You want it installed now. This tool cannot install it.\nFirst: plugin.json and the html, css and svg files it names.\nEffect: Saves a DRAFT proposal only. The plugin is not installed. Rules and always-allow cannot install it.\nWho: Draft tokens. A person must approve. Rules and always-allow never apply this.\nReturns: `proposal_id`, `status` (\"pending\"), `plugin_id`, `version`, `trust` (\"Self-installed\"), `next_steps`.\nErrors: rule_denied: A deny rule with actions \"*\" on this token refuses this. Do not retry. Tell the person. validation_failed: A file is not text, the package is too big, or the manifest was rejected. Read error.fields. forbidden: This token is read-only.\nExample: {\"files\":{\"plugin.json\":\"{\\\"id\\\":\\\"acme-note\\\"}\",\"note.html\":\"<section>Hello</section>\"},\"reason\":\"The owner asked for a short note section.\"}",
+        "description": "Propose a plugin. A person must approve it. Stores a pending plugin proposal from text files (json, html, css, svg only, at most 32 files and 512 KiB). Nothing is installed until a person approves it on Settings, Plugins. \"*\" saves nothing.\nUse when: The person asked you to add a declarative plugin and gave you the text files.\nNot when: The package has a file that is not json, html, css or svg. Upload that on Settings, Plugins. You want it installed now. This tool cannot install it.\nFirst: plugin.json and the html, css and svg files it names.\nEffect: Saves a DRAFT proposal only. The plugin is not installed.\nWho: Draft tokens. A person must approve.\nReturns: `proposal_id`, `status` (\"pending\"), `plugin_id`, `version`, `trust` (\"Self-installed\"), `next_steps`.\nErrors: validation_failed: A file is not text, the package is too big, or the manifest was rejected. Read error.fields. forbidden: This token is read-only.\nExample: {\"files\":{\"plugin.json\":\"{\\\"id\\\":\\\"acme-note\\\"}\",\"note.html\":\"<section>Hello</section>\"},\"reason\":\"The owner asked for a short note section.\"}",
         "tags": [
           "Edit (drafts)"
         ],
@@ -5131,7 +5643,7 @@
         }
       },
       "Error403": {
-        "description": "forbidden: This token may not do that: it is read-only, the person who owns it has a role that cannot change this (see get_site you.cannot_update), or the call came from an address the token does not allow. Do not retry. Tell the person what you were trying to do and that the site owner needs to give the token draft access.\n\nrule_denied: A rule on this token forbids this kind of change (or, for publish_change, forbids publishing it). A deny rule with actions \"*\" also refuses a personality proposal and a plugin proposal. Do not try to get around it by splitting the change or using another tool. Discard the change if you made one, and tell the person plainly what was refused and why. Repeated attempts pause the token.\n\nnever_list: You tried to touch something no agent may ever change: donation forms and embeds, form/data bindings, theme, settings other than a personality proposal, code. A plugin block that is not open to agents is the same refusal. Stop. Tell the person this needs doing by hand in the builder. A personality change is update_soul, and a person approves it. A plugin package is propose_plugin, and a person approves it. Repeated attempts pause the token.\n\nagent_paused: This token, or all agent access to the site, is paused. A token is paused by an admin or automatically after repeated blocked attempts. Do not retry. Tell the person the agent is paused and an admin can resume it.",
+        "description": "forbidden: This token may not do that: it is read-only, the person who owns it has a role that cannot change this (see get_site you.cannot_update), or the call came from an address the token does not allow. Do not retry. Tell the person what you were trying to do and that the site owner needs to give the token draft access.\n\nnever_list: You tried to touch something no agent may ever change: donation forms and embeds, form/data bindings, secrets, users, tokens, code. A plugin block that is not open to agents is the same refusal. Stop. Tell the person this needs doing by hand in the builder. A personality change is update_soul, and a person approves it. A plugin package is propose_plugin, and a person approves it. Repeated attempts pause the token.\n\nagent_paused: This token, or all agent access to the site, is paused. A token is paused by an admin or automatically after repeated blocked attempts. Do not retry. Tell the person the agent is paused and an admin can resume it.",
         "content": {
           "application/json": {
             "schema": {
@@ -5151,7 +5663,7 @@
         }
       },
       "Error409": {
-        "description": "conflict: Someone else changed the same draft a moment ago. Call get_page (or get_site_part) again to see the current content, then redo your edit on top of it.\n\ninvalid_state: The thing is in the wrong state for this: a page waiting for approval cannot be edited, a published change cannot be edited, an empty change cannot be published. Read `error.message`; it says what state it is in. Usually: wait, or start a new change by leaving out change_id, or ask a person.\n\nmatch_count_mismatch: The number of matches differs from `expected_matches`. Nothing was changed. Look at `error.found` and `error.actual`. If the real number makes sense, tell the person and call again with expected_matches set to it. If it is a surprise, stop and ask.",
+        "description": "conflict: Someone else changed the same draft a moment ago. Call get_page (or get_site_part) again to see the current content, then redo your edit on top of it.\n\ninvalid_state: The thing is in the wrong state for this: a page being published cannot be edited for a moment, a published change cannot be edited, an empty change cannot be published. Read `error.message`; it says what state it is in. Usually: wait, or start a new change by leaving out change_id, or ask a person.\n\nmatch_count_mismatch: The number of matches differs from `expected_matches`. Nothing was changed. Look at `error.found` and `error.actual`. If the real number makes sense, tell the person and call again with expected_matches set to it. If it is a surprise, stop and ask.",
         "content": {
           "application/json": {
             "schema": {
@@ -5232,7 +5744,6 @@
                   "conflict",
                   "invalid_state",
                   "rate_limited",
-                  "rule_denied",
                   "never_list",
                   "agent_paused",
                   "no_matches",

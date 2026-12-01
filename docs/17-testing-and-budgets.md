@@ -7,7 +7,7 @@
 | Layer | Tool | What |
 | --- | --- | --- |
 | Unit | Vitest | Section schemas and migrations, rich text format, operations and their inverses, permission and task scope checks, conflict detection, state transitions |
-| Service and API | Vitest with an in-memory SQLite database | Pages, versions and autosave, reviews and pinning, self-approval rules, rollback, jobs |
+| Service and API | Vitest with an in-memory SQLite database | Pages, versions and autosave, publish and the public-address rule, rollback, jobs |
 | Render | Vitest | Each section type renders valid HTML for its sample props, for every theme |
 | Accessibility | axe-core on rendered sections and on sample pages | No violations at WCAG 2.2 AA for every section, every theme |
 | Visual | Playwright screenshots | Each section's samples at 390, 768 and 1280 pixels, per theme |

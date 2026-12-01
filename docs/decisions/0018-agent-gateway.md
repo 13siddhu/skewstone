@@ -2,6 +2,7 @@
 
 - **Status:** Accepted, updated 2026-11-20 (phases 0 to 3 built, see [agent-gateway-plan.md](../agent-gateway-plan.md))
 - **Date:** 2026-11-20
+- **Superseded in part (2 Dec 2026):** "rules decide what goes live" no longer holds. A token signs in as its owner and the gateway asks the same `can()` as the builder, calling the same service functions (one API, two clients). Token rules, presets, deny rules and always-allow were removed (migration `0009_token_is_its_owner.sql` drops the columns). The token keeps only operational controls: read or draft access, rate limits, IP allow-list, expiry, pause and revoke. Money sections and someone else's unpublished work are warnings, not blocks. The never-list stays. A page goes live only at a public address the person confirmed (`confirm_url`). The sections below on rules, the floor and always-allow are history.
 
 ## Context
 

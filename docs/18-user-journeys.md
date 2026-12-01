@@ -1,5 +1,7 @@
 # User journeys
 
+> **2 Dec 2026:** the approval workflow was removed. There is no Approvals screen, review, send back or self-approval setting: whoever can edit something publishes it, and a page is live only at a public address. Parts of this page that describe approvals are history. See [ADR 0005](decisions/0005-rollback-and-approval.md) and [agent-gateway.md](agent-gateway.md).
+
 **Draft.** The core journeys the builder must make easy, written from the user's side. They drive the GUI design in [04-gui.md](04-gui.md) and the end-to-end tests in [17-testing-and-budgets.md](17-testing-and-budgets.md).
 
 Two people to keep in mind:

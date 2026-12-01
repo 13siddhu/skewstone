@@ -1,5 +1,7 @@
 # Agent gateway: phased plan
 
+> **2 Dec 2026:** the token rule layer (rules, presets, deny rules, always-allow) and the approval workflow were removed. A token is its owner. Where this plan talks about rules deciding what goes live, read [agent-gateway.md](agent-gateway.md) for how it works now.
+
 **Status:** phases 0 to 3, 5 and 6 built on branch `feat/agent-gateway` (local, not deployed). Phase 4 is deferred. This is the engineering version of the plan Page. The reasoning is in [ADR 0018](decisions/0018-agent-gateway.md). How to use it is in [agent-gateway.md](agent-gateway.md).
 
 ## The idea
@@ -7,7 +9,7 @@
 One agent gateway in front of the services Skewstone already has, exposed twice: a versioned REST API and an MCP server (streamable HTTP). Both call the same operation table, so they cannot drift apart.
 
 - Every agent write lands as a **draft change**.
-- A change goes live by itself only when a rule on the token covers every part of it. Anything else waits for a person.
+- A change goes live when the token's owner publishes it (the agent calls publish after the person says yes), with the same checks and functions as the builder. Since 2 Dec 2026 there are no token rules or always-allow, and nothing waits for a second person.
 - Some things are **never** open to an agent, whatever the token says.
 - Every change is written to the audit log with a diff, and can be undone in one call.
 

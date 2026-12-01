@@ -4,7 +4,7 @@ title: Tools
 
 # Agent tools
 
-Generated from `docs/agent-gateway-tools.md`. This reference lists **40** tools. The count is produced by the generator.
+Generated from `docs/agent-gateway-tools.md`. This reference lists **46** tools. The count is produced by the generator.
 
 | Tool | Kind | REST | What it does |
 | --- | --- | --- | --- |
@@ -42,8 +42,14 @@ Generated from `docs/agent-gateway-tools.md`. This reference lists **40** tools.
 | `import_media` | draft | `POST /agent/v1/media/imports` | Import a photo into the media library from a public address (runs in the background). |
 | `get_media_import` | read | `GET /agent/v1/media/imports/{import_id}` | See whether a photo import has finished, and get its media_id. |
 | `set_alt_text` | draft | `POST /agent/v1/media/{media_id}/alt` | Set the alt text of a photo in the library (or mark it decorative). |
-| `request_publish` | decide | `POST /agent/v1/changes/{change_id}/request-publish` | Send a change to a person for approval. It does NOT go live until they approve. |
-| `publish_change` | decide | `POST /agent/v1/changes/{change_id}/publish` | Make a change live NOW if a rule allows it; otherwise send it for approval. |
+| `save_page_type` | decide | `POST /agent/v1/edits/save-page-type` | Create or change a page type and publish it, as the person you act for. |
+| `publish_change` | decide | `POST /agent/v1/changes/{change_id}/publish` | Publish a change, as the person you act for, once they have said yes. |
+| `unpublish_page` | decide | `POST /agent/v1/pages/unpublish` | Take a live page offline, as the person you act for (the builder's Unpublish). |
+| `delete_page` | decide | `POST /agent/v1/pages/delete` | Move an offline page to the bin, as the person you act for (the builder's Delete). |
+| `get_brand` | read | `GET /agent/v1/brand` | Read the brand: colours, fonts, logo, theme, menu style and site-wide CSS. |
+| `set_brand` | decide | `POST /agent/v1/brand/set` | Change the brand and publish it, as the person you act for (approver and up). |
+| `get_settings` | read | `GET /agent/v1/settings` | Read the site settings an admin sees in the builder (no secrets). Admins only. |
+| `update_settings` | decide | `POST /agent/v1/settings/update` | Change site settings, as the admin you act for (the builder's Settings screens). |
 | `discard_change` | decide | `POST /agent/v1/changes/{change_id}/discard` | Throw away an open change you do not want. Live pages are untouched. |
 | `undo_change` | decide | `POST /agent/v1/changes/{change_id}/undo` | Undo a change that went live: restore the earlier content as a new change. |
 | `update_soul` | draft | `POST /agent/v1/soul` | Propose a new AI personality. A person must approve it. |

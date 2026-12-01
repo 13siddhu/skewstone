@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-11-23
+- **Note (2 Dec 2026):** token rules and always-allow were removed. Plugin proposals still wait for an admin, whoever owns the token. A writable plugin block that shows money is a warning when published, not a block.
 
 ## Context
 

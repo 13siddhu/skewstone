@@ -25,10 +25,11 @@ export function setup(opts: { selfApproval?: boolean } = {}) {
   const registry = createDefaultRegistry()
   const siteId = createSite({ db, registry, now: clock.now }, { name: 'Test charity', settings: { workflow: { selfApproval: opts.selfApproval ?? false } } })
   const ctx: ServiceCtx = { db, siteId, registry, now: clock.now }
-  const mk = (role: 'editor' | 'approver' | 'admin', name: string): ActingAs => {
+  const mk = (role: 'publisher' | 'editor' | 'approver' | 'admin', name: string): ActingAs => {
     const { user } = createUser(ctx, { email: `${name}@example.org`, name, role, password: 'a-long-test-password' })
     return { id: user.id, role: user.role, isOperator: false }
   }
+  const publisher = mk('publisher', 'pat')
   const editor = mk('editor', 'asha')
   const editor2 = mk('editor', 'sam')
   const approver = mk('approver', 'priya')
@@ -39,7 +40,7 @@ export function setup(opts: { selfApproval?: boolean } = {}) {
     db.insert(media).values({ id, siteId, kind, filename: `${id}.${kind === 'video' ? 'mp4' : 'jpg'}`, mime, bytes: 1000, width: 1920, height: 1080, sha256: id, alt: 'A dog', status: 'ready', uploadedBy: admin.id, createdAt: clock.now().toISOString() }).run()
   }
   const setSelfApproval = (on: boolean) => db.update(sites).set({ settings: { workflow: { selfApproval: on } } }).where(eq(sites.id, siteId)).run()
-  return { ctx, clock, sqlite, editor, editor2, approver, admin, setSelfApproval }
+  return { ctx, clock, sqlite, publisher, editor, editor2, approver, admin, setSelfApproval }
 }
 
 export const IMG = { media: 'med_00000000000000000000000001', alt: 'A dog' }

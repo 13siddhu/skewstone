@@ -12,7 +12,7 @@ import { callOperation } from '../server/services/agent/operations'
 import { authenticateAgent, createAgentToken } from '../server/services/agent/tokens'
 import { editBrand } from '../server/services/brand'
 import { applyPageOps, createPage } from '../server/services/pages'
-import { approveReview, submitPage } from '../server/services/reviews'
+import { publishPage } from '../server/services/publish-now'
 import { updateSettings } from '../server/services/settings'
 import { editSitePart } from '../server/services/site-parts'
 import { editTemplate, listTemplates } from '../server/services/templates'
@@ -65,8 +65,7 @@ describe('Kate as a person (Publisher) in the builder', () => {
     const w = await kateWorld()
     const { page } = createPage(w.ctx, w.kate, { title: 'Spring appeal', template: 'standard' })
     applyPageOps(w.ctx, w.kate, page.id, 0, [{ op: 'add_block', block: text('Help the squirrels this spring.') }])
-    const sub = submitPage(w.ctx, w.kate, page.id)
-    approveReview(w.ctx, w.kate, sub.reviewId, { versionId: sub.versionId }) // her own publish: 21:12 "without approval"
+    publishPage(w.ctx, w.kate, page.id, { address: page.path }) // her own publish, no second person (2 Dec 2026 rule)
     await drain(w)
     expect(asAdmin(w, 'get_page', { page_id: page.id }).page.is_live).toBe(true)
   })

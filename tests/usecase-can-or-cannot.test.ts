@@ -18,7 +18,6 @@ import { editBrand, getBrand } from '../server/services/brand'
 import { applyPageOps, binPage, createPage, getPage, readDoc, requirePage, restoreFromBin } from '../server/services/pages'
 import { unpublishPage } from '../server/services/publish'
 import * as tokensModule from '../server/services/agent/tokens'
-import { decideChange } from '../shared/agent/rules'
 import { OPERATIONS } from '../server/services/agent/operations'
 import { readSettings, siteSettingsSchema } from '../shared/settings'
 import { publishBrand, publishPage, publishSitePart, publishTemplate } from '../server/services/publish-now'
@@ -27,14 +26,14 @@ import { createTemplateDraft, editTemplate, getTemplate, listTemplates, requireT
 import { toolsFor, TASKS, type TaskType } from '../shared/ai-tasks'
 import { can, type Role } from '../shared/roles'
 import { richTextFromParagraphs } from '../shared/richtext'
-import { PASSWORD_FOR_TESTS, PUBLISH_ALL, code, drain, world, type World } from './agent-helpers'
+import { PASSWORD_FOR_TESTS, code, drain, world, type World } from './agent-helpers'
 
 const REASON = 'The person asked for this'
 const text = (s: string) => ({ type: 'RichText', props: { content: richTextFromParagraphs([s]) } })
 type Who = { id: string; role: Role; isOperator: boolean }
 
 async function site() {
-  const w = await world([])
+  const w = await world()
   const { user } = createUser(w.ctx, { email: 'kate@example.org', name: 'Kate', role: 'publisher', password: PASSWORD_FOR_TESTS })
   const people: Record<Role, Who> = { publisher: { id: user.id, role: 'publisher', isOperator: false }, editor: w.editor, approver: w.approver, admin: w.admin }
   return { ...w, people }
@@ -42,7 +41,7 @@ async function site() {
 type Site = Awaited<ReturnType<typeof site>>
 
 function tokenFor(w: Site, role: Role) {
-  const made = createAgentToken(w.ctx, w.admin, { name: `${role} agent`, access: 'draft', rules: [], ownerUserId: w.people[role].id })
+  const made = createAgentToken(w.ctx, w.admin, { name: `${role} agent`, access: 'draft', ownerUserId: w.people[role].id })
   return authenticateAgent(w.ctx, made.secret, null)
 }
 const asAgent = (w: World, agent: ReturnType<typeof tokenFor>) => (name: string, input: Record<string, unknown>) => callOperation(w.ctx, agent, name, input) as any
@@ -234,16 +233,13 @@ describe('a page is not live until it has a public URL (one rule, every publish 
     expect(isLive(w, r.change.targets[0].id)).toBe(true)
   })
 
-  it('a publish rule cannot either, until the page has a public URL', async () => {
-    const w = await world(PUBLISH_ALL)
-    const call = (n: string, i: Record<string, unknown>) => callOperation(w.ctx, w.agent, n, i) as any
+  it('an admin token cannot either: there is no rule or switch that skips the public URL', async () => {
+    const w = await site()
+    const call = asAgent(w, tokenFor(w, 'admin'))
     const r = withSlug(call, UUID)
-    expect(await code(() => call('publish_change', { change_id: r.change.id }))).toBe('validation_failed')
-    expect(isLive(w, r.change.targets[0].id)).toBe(false)
-    const ok = withSlug(call, 'spring-appeal')
-    expect(call('publish_change', { change_id: ok.change.id }).result.published).toBe(true)
+    expect(await code(() => call('publish_change', { change_id: r.change.id, confirm_url: `/${UUID}` }))).toBe('validation_failed')
     await drain(w)
-    expect(isLive(w, ok.change.targets[0].id)).toBe(true)
+    expect(isLive(w, r.change.targets[0].id)).toBe(false)
   })
 
   it('the builder refuses a GUID-only or /_test/ address even when the box matches it', async () => {
@@ -356,7 +352,7 @@ describe('a publisher has full domain over pages: create, edit, unpublish, delet
     expect(isLive(w, id)).toBe(false)
     call('delete_page', { page_id: id, reason: REASON })
     expect(await code(() => getPage(w.ctx, id))).toBe('not_found')
-    const ro = createAgentToken(w.ctx, w.admin, { name: 'reader', access: 'read', rules: [], ownerUserId: kate.id })
+    const ro = createAgentToken(w.ctx, w.admin, { name: 'reader', access: 'read', ownerUserId: kate.id })
     const reader = asAgent(w, authenticateAgent(w.ctx, ro.secret, null))
     expect(await code(() => reader('unpublish_page', { page_id: w.pageId, reason: REASON }))).toBe('forbidden')
   })
@@ -407,11 +403,52 @@ describe('always-allow is gone', () => {
     expect(JSON.stringify(view)).not.toMatch(/always.?allow/i)
   })
 
-  it('the rules engine has no always-allow outcome: with no rule, nothing publishes by itself', () => {
-    const facts = { target: { type: 'page' as const, id: 'p', path: '/events', template: 'standard', label: 'Events', holdsMoney: false }, actions: ['edit_text' as const], stats: { sectionsTouched: 1, wordsChanged: 3, linksAdded: 0, linksRemoved: 0, newLinkDomains: [] }, floor: [], changeAgeHours: 0 }
-    const d = decideChange([facts as never], { rules: [], alwaysAllow: true, publishesLastHourByRule: {} } as never)
-    expect(d.outcome).not.toBe('publish')
-    expect('viaAlwaysAllow' in d).toBe(false)
+  it('nothing publishes by a switch: the rules module has no decision function left', async () => {
+    const rulesModule = await import('../shared/agent/rules')
+    expect(Object.keys(rulesModule).filter((k) => /decide|alwaysAllow|ALWAYS_ALLOW/.test(k))).toEqual([])
+  })
+
+})
+
+// Spencer, 2 Dec 2026 03:06 BKK: "token publish rules should be the same as owner rules". A token has no permission layer
+// of its own: what it may edit and publish is its owner's role (the same can() as the builder) plus the public-URL rule.
+describe('a token has no rules of its own, only its owner\'s role', () => {
+  it('no rules on the token, no presets, no rule_denied, no rules in get_site', async () => {
+    expect(Object.keys(agentTokens).filter((k) => /rules/i.test(k))).toEqual([])
+    expect(existsSync('shared/agent/presets.ts')).toBe(false)
+    const rulesModule = await import('../shared/agent/rules')
+    expect(Object.keys(rulesModule).filter((k) => /rule|preset|stagingDenial|limitProblems|globMatches/i.test(k))).toEqual([])
+    expect((await import('node:fs')).readFileSync('server/services/errors.ts', 'utf8')).not.toMatch(/rule_denied/)
+    const w = await site()
+    const cols = (w.ctx.db as any).$client.prepare('PRAGMA table_info(agent_tokens)').all().map((c: { name: string }) => c.name)
+    expect(cols).not.toContain('rules')
+    const view = asAgent(w, tokenFor(w, 'admin'))('get_site', {})
+    expect(view.you.rules).toBeUndefined()
+    expect(view.rules).toBeUndefined()
+    expect(view.rule_presets).toBeUndefined()
+  })
+
+  it('a publisher token cannot publish a page type, a menu or the brand (forbidden, as in the builder)', async () => {
+    const w = await site()
+    const call = asAgent(w, tokenFor(w, 'publisher'))
+    const cur = getTemplate(w.ctx, (listTemplates(w.ctx)[0] as any).id)
+    expect(await code(() => call('save_page_type', { key: 'landing', rules: { ...cur.doc, label: 'Landing' }, reason: REASON }))).toBe('forbidden')
+    expect(await code(() => call('add_menu_item', { label: 'Spring', url: '/events', reason: REASON }))).toBe('forbidden')
+    expect(await code(() => call('set_brand', { changes: { menuStyle: 'hamburger' }, reason: REASON }))).toBe('forbidden')
+  })
+
+  it.each(['approver', 'admin'] as const)('an %s token publishes a page type, a menu and the brand with no rule involved', async (role) => {
+    const w = await site()
+    const call = asAgent(w, tokenFor(w, role))
+    const cur = getTemplate(w.ctx, (listTemplates(w.ctx)[0] as any).id)
+    const pt = call('save_page_type', { key: 'landing', rules: { ...cur.doc, label: 'Landing' }, reason: REASON })
+    const m = call('add_menu_item', { label: 'Spring', url: '/events', reason: REASON })
+    expect(call('publish_change', { change_id: m.change.id }).result.published).toBe(true)
+    expect(call('set_brand', { changes: { menuStyle: 'hamburger' }, reason: REASON }).result.published).toBe(true)
+    await drain(w)
+    expect(requireTemplate(w.ctx, pt.page_type.id).publishedVersionId).not.toBeNull()
+    expect(JSON.stringify(call('get_site_part', { kind: 'menu' }))).toContain('Spring')
+    expect(call('get_brand', {}).brand.menuStyle).toBe('hamburger')
   })
 })
 

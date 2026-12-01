@@ -360,19 +360,20 @@ export const setBannerInput = z
 // Decide
 
 const needsChange = z.object({ change_id: id('The change to act on: the `change.id` returned by an edit tool.', 'chg_01KABCDEFGHJKMNPQRSTVWXYZ0') })
-export const requestPublishInput = needsChange.extend({ note: z.string().trim().max(500).optional().meta({ description: 'A short note for the person who will approve it, saying what to look at.' }) }).strict()
-export const publishChangeInput = needsChange
-  .extend({
-    confirm_url: z
-      .string()
-      .trim()
-      .max(2048)
-      .optional()
-      .meta({ description: 'The exact live address the person said yes to, for example "https://example.org/spring-appeal/". Needed to publish a page by your role (if_you_publish.confirm_url). Only send it after the person has confirmed that address.' }),
+export const savePageTypeInput = z
+  .object({
+    key: z.string().trim().min(1).max(40).meta({ description: 'The page type key, for example "landing". An existing key is changed; a new key is created.' }),
+    rules: z.record(z.string(), z.unknown()).meta({ description: 'The whole page type: label, which sections are allowed and required, as returned by list_page_types.' }),
+    reason,
   })
   .strict()
+const confirmUrl = z
+  .union([z.string().trim().max(2048), z.array(z.string().trim().max(2048)).max(30)])
+  .optional()
+  .meta({ description: 'The live address(es) the person said yes to, for example "https://example.org/spring-appeal/" (or the path "/spring-appeal"). Every page that goes live needs one (if_you_publish.confirm_url). Only send it after the person has confirmed that address.' })
+export const publishChangeInput = needsChange.extend({ confirm_url: confirmUrl }).strict()
 export const discardChangeInput = needsChange.strict()
-export const undoChangeInput = needsChange.extend({ reason }).strict()
+export const undoChangeInput = needsChange.extend({ reason, confirm_url: confirmUrl }).strict()
 
 export type ActionName = (typeof AGENT_ACTIONS)[number]
 

@@ -14,12 +14,14 @@ const ABOUT = [
 ]
 
 describe('create_pages', () => {
-  it('creates nested pages and menu entries as one draft change that needs a person', async () => {
+  it('creates nested pages and menu entries as one draft change that goes live once the person confirms every address', async () => {
     const w = await world(PUBLISH_ALL)
     const r = call(w, 'create_pages', { pages: ABOUT, reason: REASON })
     expect(r.result.pages_created.map((p: any) => p.path)).toEqual(['/about-us', '/about-us/our-team'])
     expect(r.result.menus_edited).toEqual(['main'])
-    expect(r.if_you_publish.outcome).toBe('goes_to_review')
+    // Was "goes_to_review" (a person approved). Now the token is the person: it publishes after the addresses are confirmed.
+    expect(r.if_you_publish.outcome).toBe('goes_live_after_confirm')
+    expect(r.if_you_publish.confirm_url).toEqual(['/about-us', '/about-us/our-team'])
     const menu = call(w, 'get_site_part', { kind: 'menu' })
     const json = JSON.stringify(menu)
     expect(json).toContain('About')
@@ -49,13 +51,14 @@ describe('create_pages', () => {
     expect(call(w, 'get_page', { path: '/about-us/our-team' }).page.is_live).toBe(true)
 
     const tight = await world([{ ...big[0], limits: { maxNewPages: 1, allowNewLinks: true } }])
-    expect(call(tight, 'create_pages', { pages: ABOUT, reason: REASON }).if_you_publish.outcome).toBe('goes_to_review')
+    // Rules alone no longer publish it; the token publishes as its person once the addresses are confirmed (was goes_to_review).
+    expect(call(tight, 'create_pages', { pages: ABOUT, reason: REASON }).if_you_publish.outcome).toBe('goes_live_after_confirm')
 
     const aa = await world([])
     enableAlwaysAllow(aa.ctx, aa.admin, aa.tokenId, { permanent: true, siteName: 'Test charity', password: PASSWORD_FOR_TESTS })
     const signedIn = { ...aa, agent: authenticateAgent(aa.ctx, aa.secret, null) }
     const multi = call(signedIn, 'create_pages', { pages: ABOUT, reason: REASON })
-    expect(multi.if_you_publish.outcome).toBe('goes_to_review')
+    expect(multi.if_you_publish.outcome).toBe('goes_live_after_confirm') // was goes_to_review
     expect(multi.if_you_publish.reasons.join(' ')).toMatch(/Always-allow does not/)
     expect(call(signedIn, 'create_pages', { pages: [{ title: 'Solo', page_type: 'standard' }], reason: REASON }).if_you_publish.outcome).toBe('goes_live')
   })
@@ -175,39 +178,58 @@ describe('undoing a build', () => {
   })
 })
 
-describe('approve whole change', () => {
-  it('an approver approves every page and part of a change in one step', async () => {
+// Since 2 Dec 2026 ("can or can't") people never wait for each other. The only agent changes that still wait for a
+// person are custom CSS ones (CSS left for now). These tests used to send a two-page build to an approver; they now
+// send CSS changes, which an admin (design.css) approves in one step.
+describe('approve whole change (custom CSS is the only thing still waiting for a person)', () => {
+  const SHEET = 'a { text-underline-offset: 0.15em; }'
+  const heroOf = (w: World, path: string) => call(w, 'get_page', { path }).sections.find((x: any) => x.type === 'Hero').block_id
+  function cssChange(w: World) {
+    const r = call(w, 'set_block_css', { path: '/events', block_id: heroOf(w, '/events'), css: SHEET, reason: REASON })
+    call(w, 'create_page', { title: 'Winter', page_type: 'standard', sections: [{ type: 'Hero', props: { heading: 'Winter', image: { media: 'med_00000000000000000000000001', alt: 'A dog' } } }], change_id: r.change.id, reason: REASON })
+    call(w, 'set_block_css', { path: '/winter', block_id: heroOf(w, '/winter'), css: SHEET, change_id: r.change.id, reason: REASON })
+    return r
+  }
+
+  async function secondAdmin(w: World) {
+    const { createUser } = await import('../server/services/auth')
+    const u = createUser(w.ctx, { email: 'other-admin@example.org', name: 'Other', role: 'admin', password: 'a-long-test-password' }).user
+    return { id: u.id, role: 'admin' as const, isOperator: false }
+  }
+
+  it('another admin approves every page of a CSS change in one step; editors and approvers cannot', async () => {
     const { approveWholeChange, changeForReview } = await import('../server/services/agent/admin')
     const w = await world()
-    const r = call(w, 'create_pages', { pages: ABOUT, reason: REASON })
+    const otherAdmin = await secondAdmin(w)
+    const r = cssChange(w)
     const sent = call(w, 'publish_change', { change_id: r.change.id })
     expect(sent.change.status).toBe('review')
     const { reviews } = await import('../server/db/schema')
     const firstReview = w.ctx.db.select().from(reviews).all().find((x) => x.state === 'pending')!.id
-    const info = changeForReview(w.ctx, w.approver, firstReview)
-    expect(info.change).toMatchObject({ id: r.change.id, pending: 3, total: 3 })
+    expect(changeForReview(w.ctx, w.approver, firstReview).change).toMatchObject({ id: r.change.id, pending: 2, total: 2 })
     expect(changeForReview(w.ctx, w.editor, firstReview).change).toBeNull()
-
     expect(await code(() => approveWholeChange(w.ctx, w.editor, r.change.id))).toBe('forbidden')
-    const done = approveWholeChange(w.ctx, w.approver, r.change.id)
-    expect(done.approved).toHaveLength(3)
+    expect(await code(() => approveWholeChange(w.ctx, w.approver, r.change.id))).toBe('forbidden')
+    const done = approveWholeChange(w.ctx, otherAdmin, r.change.id)
+    expect(done.approved).toHaveLength(2)
     await drain(w)
     expect(call(w, 'get_change', { change_id: r.change.id }).change.status).toBe('published')
-    expect(call(w, 'get_page', { path: '/about-us' }).page.is_live).toBe(true)
-    expect(await code(() => approveWholeChange(w.ctx, w.approver, r.change.id))).toBe('invalid_state')
+    expect(call(w, 'get_page', { path: '/winter' }).page.is_live).toBe(true)
+    expect(await code(() => approveWholeChange(w.ctx, otherAdmin, r.change.id))).toBe('invalid_state')
   })
 
   it('is all or nothing: one item that cannot be approved approves none', async () => {
     const { approveWholeChange } = await import('../server/services/agent/admin')
     const w = await world()
-    const r = call(w, 'create_pages', { pages: ABOUT, reason: REASON })
+    const r = cssChange(w)
     call(w, 'publish_change', { change_id: r.change.id })
     const { reviews } = await import('../server/db/schema')
     const { eq } = await import('drizzle-orm')
-    // The approver submitted one of them themselves and self-approval is off.
+    // A second admin submitted one of them and self-approval is off.
     const one = w.ctx.db.select().from(reviews).where(eq(reviews.state, 'pending')).all()[0]!
-    w.ctx.db.update(reviews).set({ submittedBy: w.approver.id }).where(eq(reviews.id, one.id)).run()
-    expect(await code(() => approveWholeChange(w.ctx, w.approver, r.change.id))).toBe('forbidden')
-    expect(w.ctx.db.select().from(reviews).where(eq(reviews.state, 'pending')).all()).toHaveLength(3)
+    const otherAdmin = await secondAdmin(w)
+    w.ctx.db.update(reviews).set({ submittedBy: otherAdmin.id }).where(eq(reviews.id, one.id)).run()
+    expect(await code(() => approveWholeChange(w.ctx, otherAdmin, r.change.id))).toBe('forbidden')
+    expect(w.ctx.db.select().from(reviews).where(eq(reviews.state, 'pending')).all()).toHaveLength(2)
   })
 })

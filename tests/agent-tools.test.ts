@@ -94,8 +94,11 @@ describe('editing text', () => {
     expect(full.change.targets[0].text_changes.length + full.change.targets[1].text_changes.length).toBeGreaterThan(0)
     expect(JSON.stringify(r).length).toBeLessThan(JSON.stringify(full).length)
     expect(JSON.stringify(draftDoc(w))).toContain('Join in')
-    expect(r.if_you_publish.outcome).toBe('goes_to_review')
-    expect(r.next_steps[0]).toMatch(/NOT make this live|publish_change would NOT/)
+    // Was goes_to_review + "publish_change would NOT make this live". The token is the person: it goes live after the
+    // person confirms the page address, and next_steps says so.
+    expect(r.if_you_publish.outcome).toBe('goes_live_after_confirm')
+    expect(r.next_steps[0]).toMatch(/\/events/)
+    expect(r.next_steps[0]).toMatch(/confirm_url/)
   })
 
   it('refuses a wrong count without changing anything, and a missing phrase', async () => {
@@ -130,12 +133,15 @@ describe('editing text', () => {
 })
 
 describe('editing links', () => {
-  it('replaces an address everywhere, and tells the owner a new link needs approval', async () => {
+  // Was "tells the owner a new link needs approval" (goes_to_review). The rule still does not cover the new link, so the
+  // token publishes it as its person once the address is confirmed.
+  it('replaces an address everywhere, and says the rule does not cover the new link', async () => {
     const w = await world([{ label: 'All but links', actions: ['edit_text', 'remove_link'], result: 'publish' }])
     const r = call(w, 'replace_link', { url: SIGNUP, new_url: 'https://new.example.org/winter', everywhere: true, expected_matches: 3, reason: REASON })
     expect(r.result.links_changed).toBe(3)
     expect(JSON.stringify(draftDoc(w))).not.toContain(SIGNUP)
-    expect(r.if_you_publish.outcome).toBe('goes_to_review')
+    expect(r.if_you_publish.outcome).toBe('goes_live_after_confirm')
+    expect(r.if_you_publish.reasons.join(' ')).toMatch(/link/)
     expect(await code(() => call(w, 'replace_link', { url: 'https://new.example.org/winter', new_url: 'javascript:alert(1)', everywhere: true, reason: REASON }))).toBe('validation_failed')
   })
 
@@ -144,7 +150,8 @@ describe('editing links', () => {
     const ok = call(w, 'replace_link', { url: SIGNUP, new_url: 'https://new.example.org/x', everywhere: true, reason: REASON })
     expect(ok.if_you_publish.outcome).toBe('goes_live')
     const w2 = await world([{ label: 'Own domain', actions: ['add_link'], result: 'publish', limits: { allowNewLinks: true, allowedLinkDomains: ['new.example.org'] } }])
-    expect(call(w2, 'replace_link', { url: SIGNUP, new_url: 'https://elsewhere.example.net/x', everywhere: true, reason: REASON }).if_you_publish.outcome).toBe('goes_to_review')
+    // Was goes_to_review: the rule does not publish another domain; the person can, after confirming the address.
+    expect(call(w2, 'replace_link', { url: SIGNUP, new_url: 'https://elsewhere.example.net/x', everywhere: true, reason: REASON }).if_you_publish.outcome).toBe('goes_live_after_confirm')
   })
 
   it('reports links a section cannot lose, and removes the rest on request', async () => {
@@ -193,11 +200,13 @@ describe('sections, details, pages, menus and banner', () => {
     expect(await code(() => call(w, 'set_page_details', { path: '/whats-on', reason: REASON }))).toBe('validation_failed')
   })
 
-  it('creates a page as a draft that needs a person, and discarding removes it', async () => {
+  // Was "a draft that needs a person" (goes_to_review). It is still a draft; it goes live once the person confirms its address.
+  it('creates a page as a draft that needs its address confirmed, and discarding removes it', async () => {
     const w = await world(PUBLISH_ALL.map((r) => ({ ...r, actions: ['edit_text'] })))
     const r = call(w, 'create_page', { title: 'Our volunteers', page_type: 'standard', sections: [{ type: 'RichText', props: { content: richTextFromParagraphs(['Thank you.']) } }], reason: REASON })
     expect(r.result.path).toBe('/our-volunteers')
-    expect(r.if_you_publish.outcome).toBe('goes_to_review')
+    expect(r.if_you_publish.outcome).toBe('goes_live_after_confirm')
+    expect(r.if_you_publish.confirm_url).toBe('/our-volunteers')
     const created = call(w, 'get_page', { path: '/our-volunteers' })
     expect(created.page).toMatchObject({ is_live: false, state: 'draft' })
     expect(created.sections.at(-1).type).toBe('RichText')

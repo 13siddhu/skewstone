@@ -62,9 +62,11 @@ describe('the 3am takedown', () => {
 
   it('undo restores the old links through the same rules', async () => {
     const r = G.removeLink(w.ctx, w.agent, parse(S.removeLinkInput, { url: SIGNUP, everywhere: true, reason: 'Event cancelled' }) as never) as any
-    G.publishChange(w.ctx, w.agent, { change_id: r.change.id })
+    // The token publishes as its person, so it now confirms the page address (was: no confirm, sent to a person).
+    G.publishChange(w.ctx, w.agent, { change_id: r.change.id, confirm_url: '/events' } as never)
     await drain(w)
-    const u = G.undoChangeFor(w.ctx, w.agent, parse(S.undoChangeInput, { change_id: r.change.id, reason: 'Claire said the event is back on' }) as never) as any
-    expect(u.result.undo_goes_live || u.result.undo_sent_for_review).toBe(true)
+    const u = G.undoChangeFor(w.ctx, w.agent, parse(S.undoChangeInput, { change_id: r.change.id, reason: 'Claire said the event is back on', confirm_url: '/events' }) as never) as any
+    // Was "goes live or is sent for review". Undo publishes as the person too, after the same address confirmation.
+    expect(u.result.undo_goes_live).toBe(true)
   })
 })

@@ -76,7 +76,10 @@ describe('tokens', () => {
     expect(r.if_you_publish.outcome).toBe('goes_live')
     expect(r.if_you_publish.always_allow).toBe(true)
     w.clock.advance(25 * 3600_000)
-    expect(call(w, 'preview_change', { change_id: r.change.id }, authenticateAgent(w.ctx, w.secret, null)).if_you_publish.outcome).toBe('goes_to_review')
+    // Was goes_to_review. Once always-allow expires the token publishes as its person, after the address is confirmed.
+    const after = call(w, 'preview_change', { change_id: r.change.id }, authenticateAgent(w.ctx, w.secret, null)).if_you_publish
+    expect(after.outcome).toBe('goes_live_after_confirm')
+    expect(after.always_allow).toBe(false)
   })
 })
 
@@ -118,7 +121,7 @@ describe('permanent always-allow', () => {
     enableAlwaysAllow(w.ctx, w.admin, w.tokenId, { permanent: true, ...ON })
     disableAlwaysAllow(w.ctx, w.admin, w.tokenId)
     expect(youOf(w).always_allow).toBeNull()
-    expect(removeAll(w, authenticateAgent(w.ctx, w.secret, null)).if_you_publish.outcome).toBe('goes_to_review')
+    expect(removeAll(w, authenticateAgent(w.ctx, w.secret, null)).if_you_publish.outcome).toBe('goes_live_after_confirm') // was goes_to_review
     const off = w.ctx.db.select().from(auditEvents).all().find((e) => e.action === 'agent.token.always_allow_off')!
     expect(off.details).toMatchObject({ wasPermanent: true })
     enableAlwaysAllow(w.ctx, w.admin, w.tokenId, { permanent: true, ...ON })
@@ -139,39 +142,43 @@ describe('permanent always-allow', () => {
     const agent = authenticateAgent(w.ctx, w.secret, null)
     expect(await code(() => call(w, 'add_component', { path: '/events', type: 'DonationEmbed', props: { embed: EMB }, reason: REASON }, agent))).toBe('never_list')
     const money = call(w, 'add_component', { path: '/events', type: 'MatchBanner', props: w.ctx.registry.get('MatchBanner')!.sample, reason: REASON }, agent)
-    expect(money.if_you_publish.outcome).toBe('goes_to_review')
+    // Was goes_to_review. Always-allow still does not cover it; the person publishes it after confirming the address.
+    expect(money.if_you_publish.outcome).toBe('goes_live_after_confirm')
+    expect(money.if_you_publish.always_allow).toBe(false)
     expect(money.if_you_publish.reasons.join(' ')).toMatch(/money section/)
     expect(await code(() => removeAll(w, agent))).toBe('rule_denied')
   })
 })
 
-describe('draft first, live only by rule or by a person', () => {
-  it('keeps live untouched until published, and sends to a person when no rule allows', async () => {
+describe('draft first, live only by rule or by the person', () => {
+  // Was "sends to a person when no rule allows" and an approver approved it. Now the token is the person: with no rule
+  // it publishes only after the person confirms the page address, and nothing waits for a second person.
+  it('keeps live untouched until published, and publishes as the person once the address is confirmed', async () => {
     const w = await world([])
     const r = removeAll(w)
-    expect(r.if_you_publish.outcome).toBe('goes_to_review')
+    expect(r.if_you_publish.outcome).toBe('goes_live_after_confirm')
+    expect(r.if_you_publish.confirm_url).toBe('/events')
     expect(live(w)).toContain(SIGNUP)
     expect(draft(w)).not.toContain(SIGNUP)
-    const p = call(w, 'publish_change', { change_id: r.change.id })
-    expect(p.result).toMatchObject({ published: false, sent_for_review: true })
-    expect(p.change.status).toBe('review')
+    expect(await code(() => call(w, 'publish_change', { change_id: r.change.id }))).toBe('confirmation_required')
+    expect(await code(() => call(w, 'publish_change', { change_id: r.change.id, confirm_url: '/somewhere-else' }))).toBe('confirmation_required')
+    expect(call(w, 'get_change', { change_id: r.change.id }).change.status).toBe('open')
     expect(live(w)).toContain(SIGNUP)
 
-    // A person approves.
-    const review = w.ctx.db.select().from(reviews).all().find((x) => x.state === 'pending' && x.targetId === w.pageId)!
-    expect(review.note).toMatch(/Sent by agent "Claude at 3am"/)
-    approveReview(w.ctx, w.approver, review.id, { versionId: review.versionId })
-    const menuReview = w.ctx.db.select().from(reviews).all().find((x) => x.state === 'pending' && x.targetType === 'site_part')!
-    approveReview(w.ctx, w.approver, menuReview.id, { versionId: menuReview.versionId })
+    const p = call(w, 'publish_change', { change_id: r.change.id, confirm_url: '/events' })
+    expect(p.result).toMatchObject({ published: true, sent_for_review: false })
     await drain(w)
     expect(call(w, 'get_change', { change_id: r.change.id }).change.status).toBe('published')
+    expect(w.ctx.db.select().from(reviews).all().filter((x) => x.state === 'pending')).toHaveLength(0)
     expect(live(w)).not.toContain(SIGNUP)
   })
 
+  // Was a request_publish of a link change. Only custom CSS still waits for a person, so the send-back is tested on that.
   it('returns a change to open with the reviewer feedback when it is sent back', async () => {
     const w = await world([])
-    const r = removeAll(w)
-    call(w, 'request_publish', { change_id: r.change.id, note: 'Please check' })
+    const hero = readDoc(w.ctx, requirePage(w.ctx, w.pageId).draftVersionId!).blocks.find((b) => b.type === 'Hero')!
+    const r = call(w, 'set_block_css', { path: '/events', block_id: hero.id, css: 'a { color: red; }', reason: REASON })
+    expect(call(w, 'publish_change', { change_id: r.change.id }).change.status).toBe('review')
     const review = w.ctx.db.select().from(reviews).all().find((x) => x.state === 'pending' && x.targetId === w.pageId)!
     sendBackReview(w.ctx, w.approver, review.id, 'Keep the menu item')
     const again = call(w, 'get_change', { change_id: r.change.id })
@@ -205,7 +212,9 @@ describe('draft first, live only by rule or by a person', () => {
     const w = await world(PUBLISH_ALL)
     applyPageOps(w.ctx, w.editor, w.pageId, requirePage(w.ctx, w.pageId).draftRevision, [{ op: 'set_seo', description: 'Half-finished edit by a person' }])
     const r = removeAll(w)
-    expect(r.if_you_publish.outcome).toBe('goes_to_review')
+    // The rule still will not publish it. Was goes_to_review; now the person can, after confirming the address, and is
+    // told about the other edit in the reasons (the builder Publish button also publishes the whole shared draft).
+    expect(r.if_you_publish.outcome).toBe('goes_live_after_confirm')
     expect(r.if_you_publish.reasons.join(' ')).toMatch(/unpublished changes/)
   })
 
@@ -246,8 +255,11 @@ describe('the never-list and the floor', () => {
     const agent = authenticateAgent(w.ctx, w.secret, null)
     const r = call(w, 'add_component', { path: '/events', type: 'MatchBanner', props: w.ctx.registry.get('MatchBanner')!.sample, reason: REASON }, agent)
     expect(r.change.status).toBe('open')
-    expect(r.if_you_publish.outcome).toBe('goes_to_review')
+    // Was goes_to_review. Never auto-published still holds: always-allow and rules do not publish it; the person does,
+    // after confirming the address.
+    expect(r.if_you_publish.outcome).toBe('goes_live_after_confirm')
     expect(r.if_you_publish.reasons.join(' ')).toMatch(/money section/)
+    expect(await code(() => call(w, 'publish_change', { change_id: r.change.id }, agent))).toBe('confirmation_required')
   })
 
   it('honours a deny rule before any draft is made', async () => {
@@ -326,14 +338,19 @@ describe('undo and discard', () => {
     expect(await code(() => call(w, 'undo_change', { change_id: r.change.id, reason: 'Again please' }))).toBe('invalid_state')
   })
 
-  it('sends an undo to a person when the token has no undo rule, and an admin can undo in one step', async () => {
+  // Was "sends an undo to a person when the token has no undo rule". Now the undo publishes as the person, after the
+  // same address confirmation as publish_change; without it nothing changes.
+  it('undoes as the person after the address is confirmed when the token has no undo rule', async () => {
     const w = await world([{ label: 'Links', actions: ['remove_link'], result: 'publish' }])
     const r = removeAll(w)
     call(w, 'publish_change', { change_id: r.change.id })
     await drain(w)
-    const u = call(w, 'undo_change', { change_id: r.change.id, reason: 'The event is back on' })
-    expect(u.result.undo_sent_for_review).toBe(true)
+    expect(await code(() => call(w, 'undo_change', { change_id: r.change.id, reason: 'The event is back on' }))).toBe('confirmation_required')
     expect(live(w)).not.toContain(SIGNUP)
+    const u = call(w, 'undo_change', { change_id: r.change.id, reason: 'The event is back on', confirm_url: '/events' })
+    expect(u.result.undo_goes_live).toBe(true)
+    await drain(w)
+    expect(live(w)).toContain(SIGNUP)
   })
 
   it('lets an admin undo straight away, whatever the token’s rules', async () => {

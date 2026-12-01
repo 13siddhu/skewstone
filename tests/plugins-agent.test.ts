@@ -282,8 +282,11 @@ describe('plugin blocks and the agent', () => {
     expect(plain.if_you_publish.reasons.join(' ')).not.toMatch(/money section/)
     call(w, 'discard_change', { change_id: plain.change.id }, agent)
     const money = call(w, 'add_component', { path: '/events', type: 'agent-kit/Gift', props: { heading: 'Hello' }, reason: REASON }, agent)
-    expect(money.if_you_publish.outcome).toBe('goes_to_review')
+    // Was goes_to_review. Always-allow still refuses a money section, so the token publishes as its person only after
+    // the address is confirmed (the person can edit pages, money sections included).
+    expect(money.if_you_publish.outcome).toBe('goes_live_after_confirm')
     expect(money.if_you_publish.reasons.join(' ')).toMatch(/money section/)
+    expect(await code(() => call(w, 'publish_change', { change_id: money.change.id }, agent))).toBe('confirmation_required')
   })
 
   it('refuses a block that is not open to agents, including one whose plugin is off', async () => {

@@ -172,9 +172,10 @@ describe('set_footer', () => {
     expect(JSON.stringify(call(w, 'get_site_part', { kind: 'footer' }))).not.toContain('old@example.org')
   })
 
-  it('goes to a person without an edit_footer rule, and refuses bad values without making a change', async () => {
+  it('publishes as the token owner without an edit_footer rule (no address to confirm), and refuses bad values without making a change', async () => {
     const w = await withFooter([{ label: 'Text', actions: ['edit_text'], result: 'publish' }])
-    expect(call(w, 'set_footer', { charity_number: '12345', reason: REASON }).if_you_publish.outcome).toBe('goes_to_review')
+    // Was goes_to_review. The owner (admin) can edit the footer, so the token publishes it as them; a footer has no address.
+    expect(call(w, 'set_footer', { charity_number: '12345', reason: REASON }).if_you_publish.outcome).toBe('goes_live')
     const w2 = await withFooter()
     expect(await code(() => call(w2, 'set_footer', { contact: { phone: 'call us!' }, reason: REASON }))).toBe('validation_failed')
     expect(await code(() => call(w2, 'set_footer', { social: [{ network: 'x', url: 'http://x.com/a' }], reason: REASON }))).toBe('validation_failed')
@@ -332,7 +333,8 @@ describe('set_header', () => {
 
     const review = await withHeader([{ label: 'Header', actions: ['edit_header'], result: 'publish' }])
     const held = call(review, 'set_header', { utility: { label: 'Helpline', url: 'https://example.org/help' }, reason: REASON })
-    expect(held.if_you_publish.outcome).toBe('goes_to_review')
+    // Was goes_to_review: the rule still does not cover a new link, but the owner can edit the header, so it goes live as them.
+    expect(held.if_you_publish.outcome).toBe('goes_live')
     expect(held.if_you_publish.reasons.join(' ')).toMatch(/adds a link/)
     expect(held.result.header_now.utility.label).toBe('Helpline')
 
@@ -344,7 +346,7 @@ describe('set_header', () => {
     expect(hearted.result.header_now.cta).toEqual({ ...HEADER.cta, icon: 'heart' })
 
     const footerOnly = await withHeader([{ label: 'Footer only', actions: ['edit_header'], result: 'publish', targets: { siteParts: ['footer'] } }])
-    expect(call(footerOnly, 'set_header', { over_hero: true, reason: REASON }).if_you_publish.outcome).toBe('goes_to_review')
+    expect(call(footerOnly, 'set_header', { over_hero: true, reason: REASON }).if_you_publish.outcome).toBe('goes_live') // was goes_to_review: owner publishes
   })
 
   it('obeys a deny rule for edit_header and does not make a change', async () => {

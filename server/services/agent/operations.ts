@@ -72,7 +72,7 @@ export const ERROR_CATALOG: ErrorDoc[] = [
   { code: 'agent_paused', http: 403, meaning: 'This token, or all agent access to the site, is paused. A token is paused by an admin or automatically after repeated blocked attempts.', recovery: 'Do not retry. Tell the person the agent is paused and an admin can resume it.' },
   { code: 'no_matches', http: 422, meaning: 'Nothing matched what you asked to change.', recovery: 'Use search_content or find_links to see how the text or link is really written (spelling, formatting splits, a different address) and call again.' },
   { code: 'match_count_mismatch', http: 409, meaning: 'The number of matches differs from `expected_matches`. Nothing was changed.', recovery: 'Look at `error.found` and `error.actual`. If the real number makes sense, tell the person and call again with expected_matches set to it. If it is a surprise, stop and ask.' },
-  { code: 'confirmation_required', http: 428, meaning: 'publish_change would publish this page by the owner\'s role, and that needs the person to confirm the exact live address first. Nothing was published.', recovery: 'Show the person the page and the address in `error.confirm_url`. Ask them to say yes to that address. Only after they say yes, call publish_change again with `confirm_url` set to it. Never fill it in without their yes. Or use request_publish to send it to a person.' },
+  { code: 'confirmation_required', http: 428, meaning: 'A page is published only to an address the person has confirmed (the builder has the same rule: its address box must be filled). Nothing was published.', recovery: 'Show the person the page and the address in `error.confirm_url`. Ask them to say yes to that address. Only after they say yes, call publish_change again with `confirm_url` set to it. Never fill it in without their yes.' },
   { code: 'internal', http: 500, meaning: 'Something went wrong on the server.', recovery: 'Retry once after a few seconds. If it fails again, stop and tell the person; give them the time and what you were doing.' },
 ]
 
@@ -80,7 +80,7 @@ export const ERROR_CATALOG: ErrorDoc[] = [
 // The table
 
 const READ_EFFECT = 'Nothing changes. Safe to call at any time.'
-const DRAFT_EFFECT = (what: string) => `${what} It is saved as a DRAFT inside a change. Nothing on the live site changes until the change is published (publish_change) or approved by a person (request_publish).`
+const DRAFT_EFFECT = (what: string) => `${what} It is saved as a DRAFT inside a change. Nothing on the live site changes until the change is published (publish_change).`
 const CHANGE_RETURNS = 'The change reply (see REPLIES in the server instructions) plus `result` (what this call did).'
 
 export const OPERATIONS: Operation[] = [
@@ -258,7 +258,7 @@ export const OPERATIONS: Operation[] = [
     doc: {
       summary: 'One change: its state and what it does.',
       what: 'Returns the change as edit tools do: status, per-target diff, what publishing would do, and next steps. Also brings its status up to date (for example from publishing to published).',
-      useWhen: ['After publish_change or request_publish, to check whether it is live yet.', 'To re-read a change before deciding.'],
+      useWhen: ['After publish_change, to check whether it is live yet.', 'To re-read a change before deciding.'],
       dontUseWhen: ['You have not made a change yet.'],
       before: ['A change id from an edit tool or list_changes.'],
       effect: READ_EFFECT,
@@ -276,7 +276,7 @@ export const OPERATIONS: Operation[] = [
     doc: {
       summary: 'Show exactly what an open change would do, and whether it could go live by itself. Changes nothing.',
       what: 'Re-checks the change against the live site: the diff per page or site part, the problems that would block it, and the decision your rules would make right now (`goes_live`, `goes_to_review` or `refused`, with reasons).',
-      useWhen: ['Before publish_change or request_publish, every time.', 'To show the person what is about to happen.'],
+      useWhen: ['Before publish_change, every time.', 'To show the person what is about to happen.'],
       dontUseWhen: ['The change is no longer open.'],
       before: ['An open change.'],
       effect: READ_EFFECT,
@@ -504,7 +504,7 @@ export const OPERATIONS: Operation[] = [
       useWhen: ['The person asks for a new page.'],
       dontUseWhen: ['The page already exists: use get_page and edit it.', 'The page needs a donation form: agents cannot add one.'],
       before: ['list_page_types for the page_type.', 'list_pages in case a similar page exists.'],
-      effect: DRAFT_EFFECT('Creates the page.') + ' New pages are never published without a person unless a rule explicitly allows "create_page". An agent cannot unpublish or delete a page afterwards: an admin must.',
+      effect: DRAFT_EFFECT('Creates the page.') + ' It goes live only when you publish it after the person confirms its address. An agent cannot unpublish or delete a page afterwards.',
       returns: `${CHANGE_RETURNS} \`result.page_id\` and \`result.path\`.`,
       example: { input: { title: 'Our volunteers', page_type: 'standard', sections: [{ type: 'RichText', props: { content: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Thank you to everyone who gives their time.' }] }] } } }], reason: 'The owner asked for a volunteers page.' }, note: 'A new page with one text section.' },
     },
@@ -751,22 +751,22 @@ export const OPERATIONS: Operation[] = [
 
   // ------------------------------------------------------------------ decide
   op({
-    name: 'request_publish',
+    name: 'save_page_type',
     level: 'decide',
     method: 'POST',
-    path: '/changes/{change_id}/request-publish',
-    input: S.requestPublishInput,
-    run: (ctx, agent, input) => G.requestPublish(ctx, agent, input),
+    path: '/edits/save-page-type',
+    input: S.savePageTypeInput,
+    run: (ctx, agent, input) => G.savePageType(ctx, agent, input),
     doc: {
-      summary: 'Send a change to a person for approval. It does NOT go live until they approve.',
-      what: 'Sends every page and site part in the change for review. An approver or admin sees the diff and your reason in the builder and by email, and approves or sends it back. The change then closes to further edits.',
-      useWhen: ['preview_change says goes_to_review.', 'You want a person to check it even though a rule would let it go live.', 'The edit adds links, touches money sections, creates pages, or is large.'],
-      dontUseWhen: ['The person wants it live right now and preview_change says goes_live: use publish_change.'],
-      before: ['preview_change, and tell the person what you are sending.'],
-      effect: 'Nothing goes live. The change moves to "review" and people are notified. If the reviewer sends it back, its status returns to "open" with their feedback in `feedback_from_reviewer`.',
-      returns: CHANGE_RETURNS,
-      errors: { invalid_state: 'The change is not open, is empty, or has nothing different from live. Read the message.', validation_failed: 'A check failed that every submission must pass (for example missing image text). `error.fields` says what; fix and send again.' },
-      example: { input: { change_id: 'chg_01KABCDEFGHJKMNPQRSTVWXYZ0', note: 'Please check the new paragraph in the privacy page.' }, note: 'Ask a person.' },
+      summary: 'Create or change a page type and publish it, as the person you act for.',
+      what: 'Saves the whole page type (label, allowed and required sections) and publishes it at once, as the builder does. Only for people who can change page types (editor and above: get_site you.can_update has "templates"). Others are refused, and nothing is drafted for anyone else.',
+      useWhen: ['The person asks for a new page type, or a change to one, and get_site says you can update templates.'],
+      dontUseWhen: ['get_site lists templates under cannot_update: tell the person to ask an editor or admin.', 'The person has not agreed to the change.'],
+      before: ['list_page_types, and show the person exactly what will change. Get their yes.'],
+      effect: 'LIVE. The page type changes for every new page made from it.',
+      returns: '`page_type` (id, key, label) and `result.published`.',
+      errors: { forbidden: 'Your role cannot change page types. Tell the person who can.' },
+      example: { input: { key: 'landing', rules: { label: 'Landing page' }, reason: 'The person wants a landing page type for Facebook posts.' }, note: 'Send the whole page type as list_page_types returns it.' },
     },
   }),
   op({
@@ -777,14 +777,14 @@ export const OPERATIONS: Operation[] = [
     input: S.publishChangeInput,
     run: (ctx, agent, input) => G.publishChange(ctx, agent, input),
     doc: {
-      summary: 'Make a change live NOW if a rule allows it; otherwise send it for approval.',
-      what: 'Evaluates the change against this token\'s rules. If a rule allows every part of it (and no safety floor applies) it is approved and published within seconds. A change to one page can also go live by the owner\'s role (get_site `you.role`, `you.can_update` has "pages") once the person has confirmed the exact live address: send it as `confirm_url` (`if_you_publish.confirm_url` says which). Without that, a publisher or editor token gets confirmation_required, and other tokens send it for approval exactly as request_publish does, with `result.published` false. It never publishes part of a change.',
-      useWhen: ['The person told you to make it live, and preview_change says goes_live.', 'An emergency edit like a 3am link takedown that the token\'s rules cover.'],
+      summary: 'Publish a change, as the person you act for, once they have said yes.',
+      what: 'You are the person: what their role can edit, you publish. There is no approval queue. Every page in the change needs its live address confirmed with the person first: send it as `confirm_url` (`if_you_publish.confirm_url` says which). Without it you get confirmation_required and nothing goes live. Menu, header, footer and banner changes need no address. A rule on the token may also publish a change by itself. Custom CSS is the exception: it is sent to a person. It never publishes part of a change.',
+      useWhen: ['The person told you to make it live and confirmed the address.', 'An emergency edit like a 3am link takedown that the token\'s rules cover.'],
       dontUseWhen: ['The person has not seen or agreed to the change (unless they pre-authorised this kind of edit).', 'You are unsure what the change does: preview_change first.'],
       before: ['preview_change and read `if_you_publish`.'],
-      effect: 'LIVE. If `result.published` is true the public site changes within seconds, the audit log records "approved by rule", and the owner is emailed. Check with get_change that status is "published". Undo with undo_change.',
+      effect: 'LIVE. If `result.published` is true the public site changes within seconds, the audit log records who published it (the person, or a rule), and the owner is emailed. Check with get_change that status is "published". Undo with undo_change.',
       returns: `${CHANGE_RETURNS} \`result.published\` (true = going live) and \`result.sent_for_review\`.`,
-      errors: { rule_denied: 'A rule refuses this change. Do not retry. Discard it and tell the person.', rate_limited: 'Too many publishes. Wait, or use request_publish.', confirmation_required: 'Publishing by role needs the person\'s yes to the exact address. Ask them, then send `confirm_url`.' },
+      errors: { rule_denied: 'A rule refuses this change. Do not retry. Discard it and tell the person.', rate_limited: 'Too many publishes. Wait and try later.', confirmation_required: 'Ask the person to confirm the address in `error.confirm_url`, then send it as `confirm_url`.', forbidden: 'The person you act for cannot publish this. Tell them who can.' },
       example: { input: { change_id: 'chg_01KABCDEFGHJKMNPQRSTVWXYZ0', confirm_url: 'https://example.org/spring-appeal/' }, note: 'Replace with a real id. Send confirm_url only after the person has said yes to that exact address.' },
     },
   }),
@@ -817,14 +817,14 @@ export const OPERATIONS: Operation[] = [
     run: (ctx, agent, input) => G.undoChangeFor(ctx, agent, input),
     doc: {
       summary: 'Undo a change that went live: restore the earlier content as a new change.',
-      what: 'Builds a new change that puts back what each page and site part said before the original change, then sends it through the same rules as any other change (so it may go live at once, or wait for approval). Pages your change created are taken offline, but only if a rule lets undo_change go live; otherwise nothing changes and an admin must undo it. Only your own changes, and fails safely if anything was published again since.',
+      what: 'Builds a new change that puts back what each page and site part said before the original change, then publishes it exactly like publish_change: as the person you act for, once they have confirmed each page address (`confirm_url`), or by a rule. Pages your change created are taken offline with it. Custom CSS still goes to a person. Only your own changes, and fails safely if anything was published again since.',
       useWhen: ['"That was wrong, put it back."', 'The person asks to roll back something you published.'],
       dontUseWhen: ['The change is not published yet: discard_change.', 'You want to roll back the whole site: an admin does that in the builder.'],
       before: ['get_change or list_changes to find the published change.'],
-      effect: 'May be LIVE within seconds if a rule allows it. Otherwise it waits for approval. The original change becomes "undone" once the undo is live.',
+      effect: 'LIVE within seconds once published. The original change becomes "undone" once the undo is live.',
       returns: `${CHANGE_RETURNS} \`result.undo_goes_live\` / \`result.undo_sent_for_review\`, \`result.pages_taken_offline\` (titles).`,
-      errors: { conflict: 'The page has changed since. Run get_page, tell the person, and make the fix with edit tools instead.', invalid_state: 'Only published changes can be undone, and only once. Also when pages must go offline and no rule lets the undo go live: tell the person an admin can undo it in Settings > Agents > Changes.' },
-      example: { input: { change_id: 'chg_01KABCDEFGHJKMNPQRSTVWXYZ0', reason: 'The owner said the event is back on, so the link should return.' }, note: 'Replace with a real id.' },
+      errors: { confirmation_required: 'Ask the person to confirm the address(es) in `error.confirm_url`, then call again with `confirm_url`.', conflict: 'The page has changed since. Run get_page, tell the person, and make the fix with edit tools instead.', invalid_state: 'Only published changes can be undone, and only once. Also when pages must go offline and no rule lets the undo go live: tell the person an admin can undo it in Settings > Agents > Changes.' },
+      example: { input: { change_id: 'chg_01KABCDEFGHJKMNPQRSTVWXYZ0', reason: 'The owner said the event is back on, so the link should return.', confirm_url: '/events' }, note: 'Replace with a real id. Send confirm_url only after the person has said yes to that address.' },
     },
   }),
   op({
@@ -919,8 +919,9 @@ export function operationAnnotations(o: Operation) {
 function permissionText(o: Operation): string {
   if (o.level === 'read') return 'Read-only tokens too.'
   if (o.name === 'update_soul' || o.name === 'propose_plugin') return 'Draft tokens. A person must approve. Rules and always-allow never apply this.'
-  if (o.name === 'publish_change') return 'Draft tokens. Live only if a rule (or always-allow) says publish; otherwise sent to a person.'
-  if (o.name === 'request_publish' || o.name === 'discard_change') return 'Draft tokens, own changes only.'
+  if (o.name === 'publish_change') return 'Draft tokens, as the person: what their role can edit. Pages need the confirmed address. Custom CSS goes to a person.'
+  if (o.name === 'save_page_type') return 'Draft tokens whose person can change page types (editor and above).'
+  if (o.name === 'discard_change') return 'Draft tokens, own changes only.'
   if (o.name === 'import_media' || o.name === 'set_alt_text') return 'Draft tokens. No rule needed; a photo goes live only on a published page.'
   return `Draft tokens.${o.action ? ` Rule action: "${o.action}".` : ''}`
 }

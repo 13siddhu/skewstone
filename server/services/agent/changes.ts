@@ -12,6 +12,7 @@ import { pageCssChanged } from '../../../shared/css/changed'
 import { diffPages, type PageDiff } from '../../../shared/diff'
 import { newId } from '../../../shared/ids'
 import { can } from '../../../shared/roles'
+import { assertConfirmedAddresses, liveAddress } from '../address'
 import type { InternalOp } from '../../../shared/ops'
 import type { SitePartDoc, SitePartKind } from '../../../shared/site-parts'
 import {
@@ -381,40 +382,41 @@ interface SendOptions {
   evaluation?: ChangeEvaluation
   /** What the agent told the reviewer when asking for approval. */
   note?: string
-  /** The live address the person said yes to (publish_change confirm_url). */
-  confirmUrl?: string
+  /** The live addresses the person said yes to (publish_change confirm_url). */
+  confirmUrls?: string[]
 }
 
-/** A role that can publish pages may publish a one-page change by itself, once the person confirms the address. */
+/** A draft token can publish what its owner can edit (the token is the person). */
 export function rolePublishesPages(agent: SignedInAgent): boolean {
-  return agent.token.access === 'draft' && can(agent.actor, 'page.publish')
+  return agent.token.access === 'draft' && can(agent.actor, 'page.edit') && can(agent.actor, 'page.publish')
 }
 
-function normaliseUrl(u: string): string {
-  try {
-    const x = new URL(u.trim())
-    const path = x.pathname.replace(/\/+$/, '') || '/'
-    return `${x.protocol}//${x.host.toLowerCase()}${path}${x.search}`
-  } catch {
-    return u.trim()
-  }
+function changed(ev: ChangeEvaluation) {
+  return ev.targets.filter((t) => !t.unchanged)
+}
+
+function needsCssPerson(ev: ChangeEvaluation): boolean {
+  // Every target, even one whose CSS was set and cleared again: any edit_css action is left to a person (CSS untouched).
+  return ev.targets.some((t) => t.facts.floor.includes('custom_css') || t.facts.actions.includes('edit_css'))
 }
 
 /**
- * The address a person must confirm before this change can go live by the owner's role, or null when the role path
- * does not apply: more than one page, a site part, a deny rule, or a safety floor (money, custom CSS, someone
- * else's draft, failing checks). Those keep the rule / review path. `url` is null when no domain is configured.
+ * How publish_change goes when no rule publishes the change (2 Dec 2026, "can or can't"): the owner publishes it as
+ * themselves, once the person has confirmed each page's live address. Custom CSS is left as it was: a person reviews it.
+ * null = a rule decides (publish or deny).
  */
-export function rolePublishUrl(ctx: ServiceCtx, agent: SignedInAgent, ev: ChangeEvaluation): { url: string | null } | null {
-  if (!rolePublishesPages(agent) || ev.decision.outcome === 'deny') return null
-  const changed = ev.targets.filter((t) => !t.unchanged)
-  if (changed.length !== 1 || ev.blocking.length) return null
-  const t = changed[0]!
-  if (t.target.type !== 'page' || t.facts.floor.length || t.facts.actions.includes('edit_css') || !t.facts.actions.length) return null
-  const domain = ctx.db.select({ d: sites.primaryDomain }).from(sites).where(eq(sites.id, ctx.siteId)).get()?.d
-  const path = t.target.path ?? '/'
-  // Product paths have no trailing slash (/spring-appeal); the address shown to the person has one, as the site serves it.
-  return { url: domain ? `https://${domain}${path === '/' ? '/' : `${path}/`}` : null }
+export function publishByOwner(ctx: ServiceCtx, ev: ChangeEvaluation): { kind: 'owner'; addresses: string[] } | { kind: 'css_person' } | null {
+  if (ev.decision.outcome !== 'review') return null
+  if (needsCssPerson(ev)) return { kind: 'css_person' }
+  const pages = changed(ev).filter((t) => t.target.type === 'page')
+  return { kind: 'owner', addresses: pages.map((t) => liveAddress(ctx, t.target.path ?? '/')) }
+}
+
+function assertOwnerCanEdit(agent: SignedInAgent, ev: ChangeEvaluation) {
+  for (const t of changed(ev)) {
+    const ok = t.target.type === 'page' ? can(agent.actor, 'page.edit') && can(agent.actor, 'page.publish') : can(agent.actor, 'sitePart.edit')
+    if (!ok) throw new AppError('forbidden', `Your role (${agent.actor.role}) cannot publish ${t.target.label}.`)
+  }
 }
 
 function emailBody(row: ChangeRow, ev: ChangeEvaluation, verb: string): string {
@@ -441,18 +443,16 @@ export function sendChange(ctx: ServiceCtx, agent: SignedInAgent, row: ChangeRow
     if (ev.targets.every((t) => t.unchanged)) throw new AppError('invalid_state', 'Nothing in this change differs from what is live, so there is nothing to publish. Use discard_change to close it.')
     if (ev.blocking.length) throw new AppError('validation_failed', 'The change has problems that must be fixed before it can be reviewed or published. Edit the change to fix them, then try again.', ev.blocking)
 
-    // Publishing by the owner's role (1 Dec 2026, 21:12): one page, the person's yes to the exact address. Rules,
-    // always-allow and admin undo are unchanged.
+    // The token is the person (2 Dec 2026): with no rule deciding, the owner publishes what their role can edit, once
+    // the person has confirmed each page's address. The same address rule as the builder. Rules, always-allow and
+    // admin undo are unchanged. Custom CSS still goes to a person (CSS left for now).
     let byRole: string | null = null
-    if (opts.confirmUrl !== undefined && opts.mode === 'publish_if_allowed' && !opts.adminActor && outcome !== 'publish') {
-      const role = rolePublishUrl(ctx, agent, ev)
-      if (!role) throw new AppError('invalid_state', 'This change cannot be published by your role: it is not a single page, or it needs a person (see if_you_publish.reasons). Use request_publish.')
-      if (!role.url) throw new AppError('confirmation_required', 'The site has no domain set, so there is no live address to confirm. An admin sets it in Settings.', undefined, { confirm_url: null })
-      if (normaliseUrl(opts.confirmUrl) !== normaliseUrl(role.url)) throw new AppError('confirmation_required', `The confirmed address does not match where this page will go live (${role.url}). Ask the person to confirm that address.`, undefined, { confirm_url: role.url })
-      byRole = role.url
-    } else if (opts.mode === 'publish_if_allowed' && !opts.adminActor && outcome === 'review' && !can(agent.actor, 'review.decide')) {
-      const role = rolePublishUrl(ctx, agent, ev)
-      if (role) throw new AppError('confirmation_required', role.url ? `Ask the person to confirm the live address ${role.url}, then call publish_change again with confirm_url.` : 'The site has no domain set, so there is no live address to confirm. An admin sets it in Settings.', undefined, { confirm_url: role.url })
+    const owner = opts.mode === 'publish_if_allowed' && !opts.adminActor ? publishByOwner(ctx, ev) : null
+    if (owner?.kind === 'owner') {
+      assertOwnerCanEdit(agent, ev)
+      const pagePaths = changed(ev).filter((t) => t.target.type === 'page').map((t) => t.target.path ?? '/')
+      assertConfirmedAddresses(ctx, pagePaths, opts.confirmUrls ?? [], 'confirm_url')
+      byRole = owner.addresses.join(', ') || 'no page address needed'
     }
 
     const publish = opts.mode === 'publish_if_allowed' && (outcome === 'publish' || !!opts.adminActor || !!byRole)
@@ -617,7 +617,7 @@ export function discardChange(ctx: ServiceCtx, agent: SignedInAgent, changeId: s
  * goes through the same rules: a token publishes the undo only if a rule allows "undo_change", otherwise it goes to review.
  * An admin can undo directly. Refused if anyone has published over the change since (use a site rollback then).
  */
-export function undoChange(ctx: ServiceCtx, agent: SignedInAgent, changeId: string, input: { reason: string; adminActor?: ActingAs }) {
+export function undoChange(ctx: ServiceCtx, agent: SignedInAgent, changeId: string, input: { reason: string; adminActor?: ActingAs; confirmUrls?: string[] }) {
   return inTx(ctx, () => {
     const original = refreshChange(ctx, input.adminActor ? requireChange(ctx, changeId) : requireOwnChange(ctx, agent, changeId))
     if (original.status !== 'published') {
@@ -705,8 +705,9 @@ export function undoChange(ctx: ServiceCtx, agent: SignedInAgent, changeId: stri
     const row = handle.row
     const evaluation = evaluateTargets(ctx, agent.token, changeTargets(row), { actions: ['undo_change'], changeAgeHours: ageHours })
     // All or nothing: the new pages only go offline if the rest of the undo goes live with them.
-    if (created.length && !input.adminActor && evaluation.decision.outcome !== 'publish') throw needsPerson(`putting back the rest of it needs a person to approve (${evaluation.decision.reasons.join(' ')}).`)
-    const sent = sendChange(ctx, agent, row, { mode: 'publish_if_allowed', evaluation, adminActor: input.adminActor })
+    const byOwner = publishByOwner(ctx, evaluation)
+    if (created.length && !input.adminActor && evaluation.decision.outcome !== 'publish' && byOwner?.kind !== 'owner') throw needsPerson(`putting back the rest of it needs a person to approve (${evaluation.decision.reasons.join(' ')}).`)
+    const sent = sendChange(ctx, agent, row, { mode: 'publish_if_allowed', evaluation, adminActor: input.adminActor, confirmUrls: input.confirmUrls })
     if (created.length) takeOffline()
     return { undo: sent.change, original: requireChange(ctx, original.id), evaluation, published: sent.published, pagesTakenOffline: created.map((t) => t.label) }
   })

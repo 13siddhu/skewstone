@@ -15,6 +15,7 @@ export type ErrorCode =
   | 'agent_paused'
   | 'no_matches'
   | 'match_count_mismatch'
+  | 'confirmation_required'
   | 'ai_unavailable'
   | 'not_set_up'
   | 'internal'
@@ -33,6 +34,7 @@ const STATUS: Record<ErrorCode, number> = {
   agent_paused: 403,
   no_matches: 422,
   match_count_mismatch: 409,
+  confirmation_required: 428,
   ai_unavailable: 503,
   not_set_up: 503,
   internal: 500,

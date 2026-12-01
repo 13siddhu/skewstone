@@ -194,13 +194,15 @@ export function approveReview(ctx: ServiceCtx, actor: ActingAs, reviewId: string
  *  - "admin_undo": an admin undoing a change an agent made. Admins can already roll the whole site back alone (ADR 0005).
  * The caller has made the decision. This still insists the review is pending, pinned to the version, and free of blocking checks.
  */
-export function approveReviewDirect(ctx: ServiceCtx, actor: ActingAs, reviewId: string, input: { versionId: string; basis: string; via: 'rule' | 'admin_undo' }) {
+export function approveReviewDirect(ctx: ServiceCtx, actor: ActingAs, reviewId: string, input: { versionId: string; basis: string; via: 'rule' | 'admin_undo' | 'role' }) {
   if (input.via === 'rule' && !actor.agent) throw forbidden('Only an agent token can approve by rule.')
+  if (input.via === 'role' && (!actor.agent || !can(actor, 'page.publish'))) throw forbidden('Only a token whose owner can publish pages can publish by role.')
   if (input.via === 'admin_undo' && (actor.agent || !can(actor, 'site.rollback'))) throw forbidden('Only an admin can undo an agent change this way.')
   return inTx(ctx, () => {
     const review = requireReview(ctx, reviewId)
     if (review.state !== 'pending') throw new AppError('invalid_state', 'This review has already been decided.')
     if (input.versionId !== review.versionId) throw new AppError('invalid_state', "This isn't the version that was submitted.")
+    if (input.via === 'role' && review.targetType !== 'page') throw forbidden('Only a page can be published by role.')
     const target = loadReviewTarget(ctx, review.targetType, review.targetId)
     const checks = targetChecks(ctx, target, review.versionId)
     if (checks.blocking.length) throw new AppError('validation_failed', 'There are problems to fix first.', checks.blocking)
@@ -212,7 +214,7 @@ export function approveReviewDirect(ctx: ServiceCtx, actor: ActingAs, reviewId: 
       .where(eq(reviews.id, reviewId))
       .run()
     setTargetState(ctx, target, 'approved')
-    audit(ctx, actor, input.via === 'rule' ? 'review.approved_by_rule' : 'review.approved_admin_undo', { type: target.type, id: target.id }, { reviewId, versionId: review.versionId, basis: input.basis })
+    audit(ctx, actor, input.via === 'rule' ? 'review.approved_by_rule' : input.via === 'role' ? 'review.approved_by_role' : 'review.approved_admin_undo', { type: target.type, id: target.id }, { reviewId, versionId: review.versionId, basis: input.basis })
     return { jobId }
   })
 }

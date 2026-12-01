@@ -5,11 +5,13 @@
 //                     open  ->  publishing -> published (a rule on the token allowed it)
 //                     published -> undone               (an undo change was published)
 //                     open  ->  discarded               (thrown away before it was sent anywhere)
+import { randomUUID } from 'node:crypto'
 import { and, desc, eq, gte, inArray } from 'drizzle-orm'
 import { sameDraft } from '../../../shared/clone'
 import { pageCssChanged } from '../../../shared/css/changed'
 import { diffPages, type PageDiff } from '../../../shared/diff'
 import { newId } from '../../../shared/ids'
+import { can } from '../../../shared/roles'
 import type { InternalOp } from '../../../shared/ops'
 import type { SitePartDoc, SitePartKind } from '../../../shared/site-parts'
 import {
@@ -74,7 +76,7 @@ function createChangeRow(ctx: ServiceCtx, agent: SignedInAgent, input: { title: 
   const now = iso(ctx)
   ctx.db
     .insert(agentChanges)
-    .values({ id, siteId: ctx.siteId, tokenId: agent.token.id, ownerUserId: agent.actor.id, title: input.title.slice(0, 120), reason: input.reason, status: 'open', targets: [], undoOf: input.undoOf ?? null, createdAt: now, updatedAt: now })
+    .values({ id, siteId: ctx.siteId, tokenId: agent.token.id, ownerUserId: agent.actor.id, title: input.title.slice(0, 120), reason: input.reason, status: 'open', targets: [], undoOf: input.undoOf ?? null, testId: randomUUID(), createdAt: now, updatedAt: now })
     .run()
   audit(ctx, agent.actor, 'agent.change.created', { type: 'agent_change', id }, { title: input.title, reason: input.reason })
   return requireChange(ctx, id)
@@ -379,6 +381,40 @@ interface SendOptions {
   evaluation?: ChangeEvaluation
   /** What the agent told the reviewer when asking for approval. */
   note?: string
+  /** The live address the person said yes to (publish_change confirm_url). */
+  confirmUrl?: string
+}
+
+/** A role that can publish pages may publish a one-page change by itself, once the person confirms the address. */
+export function rolePublishesPages(agent: SignedInAgent): boolean {
+  return agent.token.access === 'draft' && can(agent.actor, 'page.publish')
+}
+
+function normaliseUrl(u: string): string {
+  try {
+    const x = new URL(u.trim())
+    const path = x.pathname.replace(/\/+$/, '') || '/'
+    return `${x.protocol}//${x.host.toLowerCase()}${path}${x.search}`
+  } catch {
+    return u.trim()
+  }
+}
+
+/**
+ * The address a person must confirm before this change can go live by the owner's role, or null when the role path
+ * does not apply: more than one page, a site part, a deny rule, or a safety floor (money, custom CSS, someone
+ * else's draft, failing checks). Those keep the rule / review path. `url` is null when no domain is configured.
+ */
+export function rolePublishUrl(ctx: ServiceCtx, agent: SignedInAgent, ev: ChangeEvaluation): { url: string | null } | null {
+  if (!rolePublishesPages(agent) || ev.decision.outcome === 'deny') return null
+  const changed = ev.targets.filter((t) => !t.unchanged)
+  if (changed.length !== 1 || ev.blocking.length) return null
+  const t = changed[0]!
+  if (t.target.type !== 'page' || t.facts.floor.length || t.facts.actions.includes('edit_css') || !t.facts.actions.length) return null
+  const domain = ctx.db.select({ d: sites.primaryDomain }).from(sites).where(eq(sites.id, ctx.siteId)).get()?.d
+  const path = t.target.path ?? '/'
+  // Product paths have no trailing slash (/spring-appeal); the address shown to the person has one, as the site serves it.
+  return { url: domain ? `https://${domain}${path === '/' ? '/' : `${path}/`}` : null }
 }
 
 function emailBody(row: ChangeRow, ev: ChangeEvaluation, verb: string): string {
@@ -405,7 +441,21 @@ export function sendChange(ctx: ServiceCtx, agent: SignedInAgent, row: ChangeRow
     if (ev.targets.every((t) => t.unchanged)) throw new AppError('invalid_state', 'Nothing in this change differs from what is live, so there is nothing to publish. Use discard_change to close it.')
     if (ev.blocking.length) throw new AppError('validation_failed', 'The change has problems that must be fixed before it can be reviewed or published. Edit the change to fix them, then try again.', ev.blocking)
 
-    const publish = opts.mode === 'publish_if_allowed' && (outcome === 'publish' || !!opts.adminActor)
+    // Publishing by the owner's role (1 Dec 2026, 21:12): one page, the person's yes to the exact address. Rules,
+    // always-allow and admin undo are unchanged.
+    let byRole: string | null = null
+    if (opts.confirmUrl !== undefined && opts.mode === 'publish_if_allowed' && !opts.adminActor && outcome !== 'publish') {
+      const role = rolePublishUrl(ctx, agent, ev)
+      if (!role) throw new AppError('invalid_state', 'This change cannot be published by your role: it is not a single page, or it needs a person (see if_you_publish.reasons). Use request_publish.')
+      if (!role.url) throw new AppError('confirmation_required', 'The site has no domain set, so there is no live address to confirm. An admin sets it in Settings.', undefined, { confirm_url: null })
+      if (normaliseUrl(opts.confirmUrl) !== normaliseUrl(role.url)) throw new AppError('confirmation_required', `The confirmed address does not match where this page will go live (${role.url}). Ask the person to confirm that address.`, undefined, { confirm_url: role.url })
+      byRole = role.url
+    } else if (opts.mode === 'publish_if_allowed' && !opts.adminActor && outcome === 'review' && !can(agent.actor, 'review.decide')) {
+      const role = rolePublishUrl(ctx, agent, ev)
+      if (role) throw new AppError('confirmation_required', role.url ? `Ask the person to confirm the live address ${role.url}, then call publish_change again with confirm_url.` : 'The site has no domain set, so there is no live address to confirm. An admin sets it in Settings.', undefined, { confirm_url: role.url })
+    }
+
+    const publish = opts.mode === 'publish_if_allowed' && (outcome === 'publish' || !!opts.adminActor || !!byRole)
     if (publish && !opts.adminActor) assertCanPublish(ctx, agent.token)
 
     const actor = opts.adminActor ?? agent.actor
@@ -421,7 +471,7 @@ export function sendChange(ctx: ServiceCtx, agent: SignedInAgent, row: ChangeRow
         t.beforePublishedVersionId = page.publishedVersionId
         const sub = submitPage(ctx, submitActor, t.id, { note })
         t.reviewId = sub.reviewId
-        if (publish) jobIds.push(approveReviewDirect(ctx, actor, sub.reviewId, { versionId: sub.versionId, ...basis(ev, opts, agent) }).jobId)
+        if (publish) jobIds.push(approveReviewDirect(ctx, actor, sub.reviewId, { versionId: sub.versionId, ...basis(ev, opts, agent, byRole) }).jobId)
       } else {
         const part = requireSitePart(ctx, t.id)
         t.beforePublishedVersionId = part.publishedVersionId
@@ -436,7 +486,7 @@ export function sendChange(ctx: ServiceCtx, agent: SignedInAgent, row: ChangeRow
     const status: AgentChangeStatus = publish ? 'publishing' : 'review'
     ctx.db
       .update(agentChanges)
-      .set({ status, targets, decision: { outcome: publish ? 'publish' : outcome, ruleIds: ev.decision.ruleIds, viaAlwaysAllow: ev.decision.viaAlwaysAllow, reasons: ev.decision.reasons, via: opts.adminActor ? 'admin_undo' : opts.mode, jobIds }, appliedAt: now, updatedAt: now })
+      .set({ status, targets, decision: { outcome: publish ? 'publish' : outcome, ruleIds: ev.decision.ruleIds, viaAlwaysAllow: ev.decision.viaAlwaysAllow, reasons: byRole ? [`Published by role after the person confirmed ${byRole}.`] : ev.decision.reasons, via: opts.adminActor ? 'admin_undo' : byRole ? 'role' : opts.mode, ...(byRole ? { confirmedUrl: byRole } : {}), jobIds }, appliedAt: now, updatedAt: now })
       .where(eq(agentChanges.id, row.id))
       .run()
     audit(ctx, actor, publish ? 'agent.change.published' : 'agent.change.review_requested', { type: 'agent_change', id: row.id }, {
@@ -445,6 +495,7 @@ export function sendChange(ctx: ServiceCtx, agent: SignedInAgent, row: ChangeRow
       rules: ev.decision.ruleIds,
       viaAlwaysAllow: ev.decision.viaAlwaysAllow,
       reasons: ev.decision.reasons,
+      ...(byRole ? { byRole: agent.actor.role, confirmedUrl: byRole } : {}),
       targets: ev.targets.map((t) => ({ type: t.target.type, id: t.target.id, summary: t.summary, stats: t.facts.stats, textChanges: t.textChanges.slice(0, 10) })),
     })
     const admins = usersWithRoles(ctx, ['admin'])
@@ -462,11 +513,12 @@ export function sendChange(ctx: ServiceCtx, agent: SignedInAgent, row: ChangeRow
       change: hook,
       details: { rules: ev.decision.ruleIds, via_always_allow: ev.decision.viaAlwaysAllow, pages: ev.targets.length },
     }))
-    return { change: requireChange(ctx, row.id), evaluation: ev, published: publish }
+    return { change: requireChange(ctx, row.id), evaluation: ev, published: publish, byRole }
   })
 }
 
-function basis(ev: ChangeEvaluation, opts: SendOptions, agent: SignedInAgent): { basis: string; via: 'rule' | 'admin_undo' } {
+function basis(ev: ChangeEvaluation, opts: SendOptions, agent: SignedInAgent, byRole: string | null = null): { basis: string; via: 'rule' | 'admin_undo' | 'role' } {
+  if (byRole) return { basis: `Published by the owner's role (${agent.actor.role}) through token "${agent.token.name}" after the person confirmed ${byRole}.`, via: 'role' }
   if (opts.adminActor) return { basis: `Undo by an admin of an agent change (token "${agent.token.name}").`, via: 'admin_undo' }
   return { basis: ev.decision.viaAlwaysAllow ? `Approved by always-allow on token "${agent.token.name}".` : `Approved by rule ${ev.decision.ruleIds.join(', ')} on token "${agent.token.name}".`, via: 'rule' }
 }

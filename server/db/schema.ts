@@ -476,6 +476,8 @@ export const agentChanges = sqliteTable(
     targets: json<unknown[]>('targets').notNull(),
     decision: json<Record<string, unknown>>('decision'),
     undoOf: text('undo_of'),
+    /** Random id for this change's test address (/_test/<uuid>/). Unguessable; the route that serves it is not built yet. */
+    testId: text('test_id'),
     createdAt: createdAt(),
     updatedAt: text('updated_at').notNull(),
     appliedAt: text('applied_at'),

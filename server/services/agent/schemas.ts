@@ -361,7 +361,16 @@ export const setBannerInput = z
 
 const needsChange = z.object({ change_id: id('The change to act on: the `change.id` returned by an edit tool.', 'chg_01KABCDEFGHJKMNPQRSTVWXYZ0') })
 export const requestPublishInput = needsChange.extend({ note: z.string().trim().max(500).optional().meta({ description: 'A short note for the person who will approve it, saying what to look at.' }) }).strict()
-export const publishChangeInput = needsChange.strict()
+export const publishChangeInput = needsChange
+  .extend({
+    confirm_url: z
+      .string()
+      .trim()
+      .max(2048)
+      .optional()
+      .meta({ description: 'The exact live address the person said yes to, for example "https://example.org/spring-appeal/". Needed to publish a page by your role (if_you_publish.confirm_url). Only send it after the person has confirmed that address.' }),
+  })
+  .strict()
 export const discardChangeInput = needsChange.strict()
 export const undoChangeInput = needsChange.extend({ reason }).strict()
 

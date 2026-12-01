@@ -62,7 +62,7 @@ export interface ErrorDoc {
 export const ERROR_CATALOG: ErrorDoc[] = [
   { code: 'validation_failed', http: 400, meaning: 'An input was missing, the wrong shape, or the edit would make a page or site part invalid.', recovery: 'Read `error.message` and `error.fields` (each has a `path` and a `message`). Fix exactly those inputs and call again. Nothing was changed.' },
   { code: 'unauthenticated', http: 401, meaning: 'The bearer token is missing, wrong, expired or revoked.', recovery: 'Do not retry. Tell the person the token is not valid and that the site owner must make a new one.' },
-  { code: 'forbidden', http: 403, meaning: 'This token may not do that: it is read-only, or the call came from an address the token does not allow.', recovery: 'Do not retry. Tell the person what you were trying to do and that the site owner needs to give the token draft access.' },
+  { code: 'forbidden', http: 403, meaning: 'This token may not do that: it is read-only, the person who owns it has a role that cannot change this (see get_site you.cannot_update), or the call came from an address the token does not allow.', recovery: 'Do not retry. Tell the person what you were trying to do and that the site owner needs to give the token draft access.' },
   { code: 'not_found', http: 404, meaning: 'The page, section, menu item or change does not exist (or belongs to another token).', recovery: 'Look the thing up again with list_pages, get_page, get_site_part or list_changes and use the exact id or address returned.' },
   { code: 'conflict', http: 409, meaning: 'Someone else changed the same draft a moment ago.', recovery: 'Call get_page (or get_site_part) again to see the current content, then redo your edit on top of it.' },
   { code: 'invalid_state', http: 409, meaning: 'The thing is in the wrong state for this: a page waiting for approval cannot be edited, a published change cannot be edited, an empty change cannot be published.', recovery: 'Read `error.message`; it says what state it is in. Usually: wait, or start a new change by leaving out change_id, or ask a person.' },
@@ -72,6 +72,7 @@ export const ERROR_CATALOG: ErrorDoc[] = [
   { code: 'agent_paused', http: 403, meaning: 'This token, or all agent access to the site, is paused. A token is paused by an admin or automatically after repeated blocked attempts.', recovery: 'Do not retry. Tell the person the agent is paused and an admin can resume it.' },
   { code: 'no_matches', http: 422, meaning: 'Nothing matched what you asked to change.', recovery: 'Use search_content or find_links to see how the text or link is really written (spelling, formatting splits, a different address) and call again.' },
   { code: 'match_count_mismatch', http: 409, meaning: 'The number of matches differs from `expected_matches`. Nothing was changed.', recovery: 'Look at `error.found` and `error.actual`. If the real number makes sense, tell the person and call again with expected_matches set to it. If it is a surprise, stop and ask.' },
+  { code: 'confirmation_required', http: 428, meaning: 'publish_change would publish this page by the owner\'s role, and that needs the person to confirm the exact live address first. Nothing was published.', recovery: 'Show the person the page and the address in `error.confirm_url`. Ask them to say yes to that address. Only after they say yes, call publish_change again with `confirm_url` set to it. Never fill it in without their yes. Or use request_publish to send it to a person.' },
   { code: 'internal', http: 500, meaning: 'Something went wrong on the server.', recovery: 'Retry once after a few seconds. If it fails again, stop and tell the person; give them the time and what you were doing.' },
 ]
 
@@ -777,14 +778,14 @@ export const OPERATIONS: Operation[] = [
     run: (ctx, agent, input) => G.publishChange(ctx, agent, input),
     doc: {
       summary: 'Make a change live NOW if a rule allows it; otherwise send it for approval.',
-      what: 'Evaluates the change against this token\'s rules. If a rule allows every part of it (and no safety floor applies) it is approved and published within seconds. If not, it is sent for approval exactly as request_publish does, and `result.published` is false. It never publishes part of a change.',
+      what: 'Evaluates the change against this token\'s rules. If a rule allows every part of it (and no safety floor applies) it is approved and published within seconds. A change to one page can also go live by the owner\'s role (get_site `you.role`, `you.can_update` has "pages") once the person has confirmed the exact live address: send it as `confirm_url` (`if_you_publish.confirm_url` says which). Without that, a publisher or editor token gets confirmation_required, and other tokens send it for approval exactly as request_publish does, with `result.published` false. It never publishes part of a change.',
       useWhen: ['The person told you to make it live, and preview_change says goes_live.', 'An emergency edit like a 3am link takedown that the token\'s rules cover.'],
       dontUseWhen: ['The person has not seen or agreed to the change (unless they pre-authorised this kind of edit).', 'You are unsure what the change does: preview_change first.'],
       before: ['preview_change and read `if_you_publish`.'],
       effect: 'LIVE. If `result.published` is true the public site changes within seconds, the audit log records "approved by rule", and the owner is emailed. Check with get_change that status is "published". Undo with undo_change.',
       returns: `${CHANGE_RETURNS} \`result.published\` (true = going live) and \`result.sent_for_review\`.`,
-      errors: { rule_denied: 'A rule refuses this change. Do not retry. Discard it and tell the person.', rate_limited: 'Too many publishes. Wait, or use request_publish.' },
-      example: { input: { change_id: 'chg_01KABCDEFGHJKMNPQRSTVWXYZ0' }, note: 'Replace with a real id.' },
+      errors: { rule_denied: 'A rule refuses this change. Do not retry. Discard it and tell the person.', rate_limited: 'Too many publishes. Wait, or use request_publish.', confirmation_required: 'Publishing by role needs the person\'s yes to the exact address. Ask them, then send `confirm_url`.' },
+      example: { input: { change_id: 'chg_01KABCDEFGHJKMNPQRSTVWXYZ0', confirm_url: 'https://example.org/spring-appeal/' }, note: 'Replace with a real id. Send confirm_url only after the person has said yes to that exact address.' },
     },
   }),
   op({

@@ -23,6 +23,7 @@ import {
 } from '../../../shared/agent/content'
 import { listBlockAiSummaries } from '../../../shared/ai/block-guide'
 import { newId } from '../../../shared/ids'
+import { can, type Action } from '../../../shared/roles'
 import type { InternalOp } from '../../../shared/ops'
 import type { PageDoc } from '../../../shared/page'
 import { isSafeHref } from '../../../shared/richtext'
@@ -46,6 +47,8 @@ import {
   requireOwnChange,
   runInChange,
   sendChange,
+  rolePublishesPages,
+  rolePublishUrl,
   undoChange,
   listChanges,
   type ChangeEvaluation,
@@ -265,6 +268,31 @@ export function previewLink(row: Pick<ChangeRow, 'id' | 'status'>) {
   return { draft_preview_path: path, ...(origin ? { draft_preview_url: `${origin}${path}` } : {}), draft_preview_note: 'Give this link to the person. It shows the changed pages as they will look, the differences, and an Undo button. It needs their builder sign-in; you cannot open it.' }
 }
 
+/**
+ * The test address for a change's draft page on the site's own domain: /_test/<random uuid>/. The field is reported
+ * now; the route that serves it is not built yet (it needs a security review), so it does not open.
+ */
+export function testLink(ctx: ServiceCtx, row: Pick<ChangeRow, 'status' | 'testId' | 'targets'>) {
+  if (row.status === 'discarded' || !row.testId) return {}
+  if (!changeTargets(row as ChangeRow).some((t) => t.type === 'page')) return {}
+  const domain = ctx.db.select({ d: sites.primaryDomain }).from(sites).where(eq(sites.id, ctx.siteId)).get()?.d
+  if (!domain) return {}
+  return { test_url: `https://${domain}/_test/${row.testId}/`, test_url_note: 'The test address for this draft. It does not open yet: use draft_preview_url to show the person.' }
+}
+
+/** When the owner's role could publish this change once the person confirms the address. */
+function rolePublishView(ctx: ServiceCtx, agent: SignedInAgent, ev: ChangeEvaluation): { confirm_url?: string | null; by_role?: string } {
+  if (ev.decision.outcome === 'publish') return {}
+  const role = rolePublishUrl(ctx, agent, ev)
+  if (!role) return {}
+  return {
+    confirm_url: role.url,
+    by_role: role.url
+      ? `Your role (${agent.actor.role}) can publish this page once the person says yes to ${role.url}. Ask them, then call publish_change with confirm_url.`
+      : 'Your role can publish this page, but the site has no domain set, so there is no address to confirm. Ask an admin.',
+  }
+}
+
 /** The agent-facing picture of a change. Open changes include what publish_change would do right now. */
 export function changeView(ctx: ServiceCtx, agent: SignedInAgent, row0: ChangeRow, evaluation?: ChangeEvaluation) {
   const row = refreshChange(ctx, row0)
@@ -281,6 +309,7 @@ export function changeView(ctx: ServiceCtx, agent: SignedInAgent, row0: ChangeRo
       published_at: row.publishedAt,
       undo_of: row.undoOf,
       ...previewLink(row),
+      ...testLink(ctx, row),
       targets: (ev?.targets ?? changeTargets(row).map((t) => ({ target: t, summary: '', textChanges: [], facts: null, blocks: undefined, unchanged: false, blocking: [], warnings: [] }))).map((t) => ({
         type: t.target.type,
         id: t.target.id,
@@ -298,6 +327,7 @@ export function changeView(ctx: ServiceCtx, agent: SignedInAgent, row0: ChangeRo
             reasons: ev.decision.reasons,
             rules_that_allow: ev.decision.ruleIds,
             always_allow: ev.decision.viaAlwaysAllow,
+            ...rolePublishView(ctx, agent, ev),
           },
           problems_to_fix: ev.blocking.map((b) => ({ where: b.path, message: b.message })),
         }
@@ -323,10 +353,11 @@ export function editView(ctx: ServiceCtx, agent: SignedInAgent, row: ChangeRow) 
       title: c.title,
       status: c.status,
       ...link,
+      ...(c.test_url ? { test_url: c.test_url } : {}),
       targets: c.targets.map((t) => ({ type: t.type, id: t.id, label: t.label, path: t.path, actions: t.actions, ...('summary' in t ? { summary: t.summary, ...(t.warnings?.length ? { warnings: t.warnings } : {}) } : {}) })),
       full_diff: 'Call get_change or preview_change to see exactly what differs from the live site.',
     },
-    ...(full.if_you_publish ? { if_you_publish: { outcome: full.if_you_publish.outcome, reasons: full.if_you_publish.reasons, always_allow: full.if_you_publish.always_allow } } : {}),
+    ...(full.if_you_publish ? { if_you_publish: { outcome: full.if_you_publish.outcome, reasons: full.if_you_publish.reasons, always_allow: full.if_you_publish.always_allow, ...(full.if_you_publish.confirm_url !== undefined ? { confirm_url: full.if_you_publish.confirm_url, by_role: full.if_you_publish.by_role } : {}) } } : {}),
     ...(full.problems_to_fix?.length ? { problems_to_fix: full.problems_to_fix } : {}),
     next_steps: full.next_steps,
   }
@@ -334,6 +365,36 @@ export function editView(ctx: ServiceCtx, agent: SignedInAgent, row: ChangeRow) 
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Read
+
+/**
+ * What this token may change, from the owner's real permissions (shared/roles.ts) and what the gateway has tools for.
+ * A token can never do more than the person who owns it.
+ */
+const AREAS: { area: string; action: Action; agentTool: boolean }[] = [
+  { area: 'pages', action: 'page.edit', agentTool: true },
+  { area: 'media', action: 'media.upload', agentTool: true },
+  { area: 'menu', action: 'sitePart.edit', agentTool: true },
+  { area: 'header', action: 'sitePart.edit', agentTool: true },
+  { area: 'footer', action: 'sitePart.edit', agentTool: true },
+  { area: 'banner', action: 'sitePart.edit', agentTool: true },
+  { area: 'templates', action: 'template.edit', agentTool: false },
+  { area: 'branding', action: 'brand.edit', agentTool: false },
+  { area: 'settings', action: 'settings.manage', agentTool: false },
+]
+
+function updateAreas(agent: SignedInAgent) {
+  const can_update: string[] = []
+  const cannot_update: string[] = []
+  const why_not: Record<string, string> = {}
+  for (const a of AREAS) {
+    if (agent.token.access !== 'draft') why_not[a.area] = 'This token is read-only.'
+    else if (!can(agent.actor, a.action)) why_not[a.area] = `Your role (${agent.actor.role}) cannot change this. Ask someone whose role can.`
+    else if (!a.agentTool) why_not[a.area] = 'No agent can change this. A person does it in the builder.'
+    if (why_not[a.area]) cannot_update.push(a.area)
+    else can_update.push(a.area)
+  }
+  return { role: agent.actor.role, can_update, cannot_update, why_not }
+}
 
 export function getSite(ctx: ServiceCtx, agent: SignedInAgent) {
   const site = ctx.db.select().from(sites).where(eq(sites.id, ctx.siteId)).get()!
@@ -356,7 +417,8 @@ export function getSite(ctx: ServiceCtx, agent: SignedInAgent) {
           : 'Always-allow is ON until the time given. A change that no rule covers can still go live by itself until then. It never covers the never-list, the floor or custom CSS, and a deny rule still wins.'
         : 'Always-allow is off. Only a "publish" rule lets a change go live by itself.',
       rules: rules.map((r) => ({ id: r.id, label: r.label, result: r.result, actions: r.actions, targets: r.targets, limits: r.limits })),
-      can_publish_by_yourself: always || rules.some((r) => r.result === 'publish'),
+      ...updateAreas(agent),
+      can_publish_by_yourself: always || rules.some((r) => r.result === 'publish') || rolePublishesPages(agent),
       rate_limits: effectiveLimits(token),
     },
     never_list: {
@@ -1258,8 +1320,8 @@ export function requestPublish(ctx: ServiceCtx, agent: SignedInAgent, input: In<
 
 export function publishChange(ctx: ServiceCtx, agent: SignedInAgent, input: In<typeof S.publishChangeInput>) {
   const row = requireOpenForSend(ctx, agent, input.change_id)
-  const r = sendChange(ctx, agent, row, { mode: 'publish_if_allowed' })
-  return { ...changeView(ctx, agent, r.change), result: { published: r.published, sent_for_review: !r.published, why: r.evaluation.decision.reasons } }
+  const r = sendChange(ctx, agent, row, { mode: 'publish_if_allowed', confirmUrl: input.confirm_url })
+  return { ...changeView(ctx, agent, r.change), result: { published: r.published, sent_for_review: !r.published, why: r.published && r.byRole ? [`Published by your role (${agent.actor.role}) after the person confirmed ${r.byRole}.`] : r.evaluation.decision.reasons } }
 }
 
 function requireOpenForSend(ctx: ServiceCtx, agent: SignedInAgent, id: string): ChangeRow {

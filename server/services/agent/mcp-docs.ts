@@ -213,6 +213,7 @@ An agent cannot unpublish or delete pages: an admin must. If the person changes 
 2. Decide:
    - The person has not agreed yet: ask. Show them the summary. Wait for a yes.
    - outcome "goes_live" and the person said to publish: publish_change.
+   - "if_you_publish.confirm_url" is set: your role can publish this page. Show the person that exact address and ask them to confirm it. Only after they say yes: publish_change with confirm_url set to it. Never send it without their yes. Without it you get confirmation_required.
    - outcome "goes_to_review", or you are unsure, or the text is legal, medical or about money: request_publish with a note.
    - outcome "refused": discard_change and explain.
 3. publish_change returns "result.published". If true the site changes within seconds: call get_change until status is "published" (status "publishing" means in progress). If false it was sent for review instead: tell the person it is NOT live.

@@ -74,10 +74,6 @@ const SCHEMAS: Record<string, { description: string; parameters: Record<string, 
     parameters: object({ device: { type: 'string', enum: ['desktop', 'tablet', 'mobile'] }, width: { type: 'integer' } }),
   },
   run_checks: { description: 'Run speed, accessibility and SEO checks on the current draft.', parameters: object({}) },
-  submit_for_review: {
-    description: 'Hand the draft to an approver, with a short summary of the changes.',
-    parameters: object({ summary: { type: 'string' } }),
-  },
   remember: {
     description: 'Propose a memory entry for the site or this user. It is not saved until the person accepts.',
     parameters: object({ text: { type: 'string' }, scope: { type: 'string', enum: ['site', 'user'] } }, ['text']),

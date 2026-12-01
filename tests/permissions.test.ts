@@ -5,11 +5,15 @@ import { can } from '../shared/roles'
 const session = (taskType: TaskType, targetId = 'pg_1', userId = 'usr_1') => ({ taskType, targetType: TASKS[taskType].targetType, targetId, userId, state: 'active' as const })
 
 describe('task-scoped AI tools', () => {
-  it('editors only get page tasks; admins get every task type', () => {
+  // Was "editors only get page tasks" (editor and approver got no template tools). Tasks now follow the edit right:
+  // publisher pages, editor + page types, approver + brand, admin everything.
+  it('each role gets the tasks for what it can edit; admins get every task type', () => {
+    expect(toolsFor('publisher', 'page_edit')).toContain('update_props')
+    expect(toolsFor('publisher', 'template')).toEqual([])
     expect(toolsFor('editor', 'page_edit')).toContain('update_props')
-    expect(toolsFor('editor', 'template')).toEqual([])
+    expect(toolsFor('editor', 'template')).toContain('set_template_rules')
     expect(toolsFor('editor', 'brand_design')).toEqual([])
-    expect(toolsFor('approver', 'template')).toEqual([])
+    expect(toolsFor('approver', 'template')).toContain('set_template_rules')
     expect(toolsFor('admin', 'template')).toContain('set_template_rules')
   })
 
@@ -35,7 +39,8 @@ describe('task-scoped AI tools', () => {
   })
 
   it('a role downgrade takes effect on existing sessions', () => {
-    expect(checkToolCall({ role: 'editor', session: session('template', 'tpl_1'), userId: 'usr_1', tool: 'get_template' }).ok).toBe(false)
+    // Was role 'editor' (editors could not do template tasks); now a publisher is the role below the template task.
+    expect(checkToolCall({ role: 'publisher', session: session('template', 'tpl_1'), userId: 'usr_1', tool: 'get_template' }).ok).toBe(false)
   })
 })
 

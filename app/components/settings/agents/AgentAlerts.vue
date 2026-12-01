@@ -63,7 +63,7 @@ onMounted(load)
 
 <template>
   <div>
-    <p class="mb-4 max-w-2xl text-sm text-gray-600 dark:text-gray-400">Send a short message to an address you choose when an agent does something you want to hear about right away. Owners and admins are always emailed about publishes and approval requests as well.</p>
+    <p class="mb-4 max-w-2xl text-sm text-gray-600 dark:text-gray-400">Send a short message to an address you choose when an agent does something you want to hear about right away. Owners and admins are always emailed about publishes as well.</p>
     <p v-if="loading" class="text-gray-500 dark:text-gray-400">Loading…</p>
     <form v-else-if="hook" class="max-w-2xl space-y-4" @submit.prevent="save">
       <FwbInput v-model="url" label="Alert address (https)" placeholder="https://hooks.example.org/agent-alerts" />

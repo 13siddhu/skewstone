@@ -242,8 +242,6 @@ async function onSubmit() {
 onMounted(load)
 onBeforeUnmount(() => {
   if (timer) clearTimeout(timer)
-  // A flush of an unchanged draft used to withdraw a just-submitted review
-  // as soon as the admin left the page for Approvals.
   if (dirty) void flush()
 })
 </script>
@@ -257,11 +255,7 @@ onBeforeUnmount(() => {
     </UiPageHeader>
     <FwbAlert v-if="error" type="danger" class="mb-4">{{ error }}</FwbAlert>
     <FwbAlert v-else-if="withdrawnNotice" type="warning" class="mb-4">{{ withdrawnNotice }}</FwbAlert>
-    <p v-if="!loading && pack?.workflowState === 'in_review' && review" class="mb-4 text-sm text-gray-700 dark:text-gray-300">
-      These changes are waiting for approval.
-      <NuxtLink :to="`/approvals/${review.id}`" class="text-blue-700 no-underline hover:underline dark:text-blue-400">Open the review</NuxtLink>.
-    </p>
-    <p v-else-if="!loading && pack?.workflowState === 'approved'" class="mb-4 text-sm text-gray-700 dark:text-gray-300">Publishing. Every live page is being updated.</p>
+    <p v-if="!loading && pack?.workflowState === 'approved'" class="mb-4 text-sm text-gray-700 dark:text-gray-300">Publishing. Every live page is being updated.</p>
     <p v-else-if="!loading && hasUnpublishedChanges" class="mb-4 text-sm text-gray-700 dark:text-gray-300">The live site still has the last published look. Publish these changes when you are ready.</p>
     <p v-if="loading" class="text-gray-500 dark:text-gray-400">Loading brand and design…</p>
     <div v-else class="grid gap-8 lg:grid-cols-[minmax(0,1fr)_24rem]">

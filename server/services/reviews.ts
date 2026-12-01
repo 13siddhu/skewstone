@@ -1,25 +1,25 @@
-// Submitting, approving and sending back. Approval is pinned to one version.
-// See ADR 0005 and docs/13-data-model.md#reviews-pin-a-version.
-import { and, desc, eq, inArray } from 'drizzle-orm'
+// Publishing records. Since 2 Dec 2026 ("can or can't", Spencer) nobody approves anybody: whoever can edit a thing
+// publishes it. A row in `reviews` is now only the record of one publish, pinned to the sealed version the publish job
+// puts live. It is created already approved (never pending), then marked published or failed by the job.
+import { and, eq } from 'drizzle-orm'
 import { runChecks } from '../../shared/checks'
 import { missingMediaIssues } from './media'
 import { diffPages, type PageDiff } from '../../shared/diff'
 import { newId } from '../../shared/ids'
 import { validatePageDoc, type PageDoc } from '../../shared/page'
-import { atLeast, can } from '../../shared/roles'
+import { atLeast } from '../../shared/roles'
 import { readSettings } from '../../shared/settings'
-import { canSubmit, restingState, type WorkflowState } from '../../shared/workflow'
-import { brandPacks, pages, reviewComments, reviews, siteParts, sites, templates, users } from '../db/schema'
+import { canPublish, type WorkflowState } from '../../shared/workflow'
+import { brandPacks, pages, reviews, siteParts, sites, templates } from '../db/schema'
 import { audit } from './audit'
 import { inTx, iso, type ActingAs, type ServiceCtx } from './context'
 import { AppError, forbidden, notFound } from './errors'
 import { enqueueJob } from './jobs'
-import { notify, usersWithRoles } from './notify'
 import { readDoc, requirePage, sealDraft } from './pages'
 import { getOrCreateBrand, readBrandDoc } from './brand'
 import { readSitePartDoc, requireSitePart, sitePartChecks } from './site-parts'
 import { brandContrastChecks } from '../../shared/brand'
-import { assertCanApproveCustomCss } from './css-gate'
+import { assertPublicUrl } from './address'
 import { getTemplateRules, readTemplateDoc, requireTemplate } from './templates'
 import { templateChecks } from '../../shared/templates'
 
@@ -113,248 +113,49 @@ export function checksFor(ctx: ServiceCtx, template: string, doc: PageDoc) {
   return checks
 }
 
-export function submitPage(ctx: ServiceCtx, actor: ActingAs, pageId: string, input: { note?: string; overrideReason?: string; quiet?: boolean } = {}) {
-  if (!can(actor, 'page.submit')) throw forbidden()
+export function sealPageForPublish(ctx: ServiceCtx, actor: ActingAs, pageId: string, input: { overrideReason?: string } = {}) {
+  const page = requirePage(ctx, pageId)
+  if (!canPublish(page.workflowState)) throw new AppError('invalid_state', 'This page is being published. Try again in a moment.')
+  if (page.draftVersionId === page.publishedVersionId) throw new AppError('invalid_state', 'There are no changes to publish.')
+  const doc = readDoc(ctx, page.draftVersionId!)
+  const checks = checksFor(ctx, page.template, doc)
+  if (checks.blocking.length) {
+    if (!input.overrideReason) throw new AppError('validation_failed', 'Fix these before publishing.', checks.blocking, { warnings: checks.warnings })
+    if (!atLeast(actor.role, 'approver')) throw forbidden('Only approvers and admins can publish with problems left in.')
+  }
+  const live = page.publishedVersionId ? readDoc(ctx, page.publishedVersionId) : null
+  const changes = summariseDiff(diffPages(live, doc), (t) => ctx.registry.get(t)?.label.toLowerCase() ?? t)
+  const summary = live ? changes : `New page. ${changes}`
+  const versionId = sealDraft(ctx, pageId, actor, 'submitted', summary)
+  return { versionId, summary, warnings: checks.warnings }
+}
+
+/** Which client asked (for the audit log only): the builder, the agent API (the same user through a token), or an admin undo. */
+export type PublishVia = 'person' | 'agent' | 'admin_undo'
+
+/**
+ * Queue the publish of a sealed version as this person. One step: the record is created approved, the target goes to
+ * "publishing", and the publish job puts it live. No pending state, nobody else involved. Pages must have a public URL.
+ */
+export function queuePublish(
+  ctx: ServiceCtx,
+  actor: ActingAs,
+  input: { type: ReviewTarget['type']; id: string; versionId: string; summary: string; note?: string; overrideReason?: string; basis?: string; via: PublishVia },
+) {
   return inTx(ctx, () => {
-    const page = requirePage(ctx, pageId)
-    if (!canSubmit(page.workflowState)) {
-      throw new AppError('invalid_state', page.workflowState === 'in_review' ? 'This page is already waiting for approval.' : 'This page is being published.')
-    }
-    if (page.draftVersionId === page.publishedVersionId) throw new AppError('invalid_state', 'There are no changes to submit.')
-    const doc = readDoc(ctx, page.draftVersionId!)
-    const checks = checksFor(ctx, page.template, doc)
-    if (checks.blocking.length) {
-      if (!input.overrideReason) throw new AppError('validation_failed', 'Fix these before submitting.', checks.blocking, { warnings: checks.warnings })
-      if (!atLeast(actor.role, 'approver')) throw forbidden('Only approvers can submit with problems left in.')
-    }
-    const live = page.publishedVersionId ? readDoc(ctx, page.publishedVersionId) : null
-    const changes = summariseDiff(diffPages(live, doc), (t) => ctx.registry.get(t)?.label.toLowerCase() ?? t)
-    const summary = live ? changes : `New page. ${changes}`
-    const versionId = sealDraft(ctx, pageId, actor, 'submitted', summary)
+    const target = loadReviewTarget(ctx, input.type, input.id)
+    if (input.type === 'page') assertPublicUrl(ctx, requirePage(ctx, input.id).path, `"${target.title}"`)
+    const checks = targetChecks(ctx, target, input.versionId)
+    if (checks.blocking.length && !input.overrideReason) throw new AppError('validation_failed', 'There are problems to fix first.', checks.blocking)
     const id = newId('review', ctx.now().getTime())
+    const jobId = enqueueJob(ctx, 'publish', { reviewId: id }, { createdBy: actor.id })
+    const by = actor.agent ? `agent:${actor.agent.tokenId}` : actor.id
     ctx.db
       .insert(reviews)
-      .values({ id, siteId: ctx.siteId, targetType: 'page', targetId: pageId, versionId, state: 'pending', note: input.note ?? null, changeSummary: summary, submittedBy: actor.id, overrideReason: input.overrideReason ?? null, createdAt: iso(ctx) })
-      .run()
-    ctx.db.update(pages).set({ workflowState: 'in_review', updatedAt: iso(ctx) }).where(eq(pages.id, pageId)).run()
-    audit(ctx, actor, 'review.submitted', { type: 'page', id: pageId }, { reviewId: id, versionId, overrideReason: input.overrideReason ?? null })
-    if (!input.quiet) notify(ctx, usersWithRoles(ctx, ['approver', 'admin']).filter((u) => u !== actor.id), 'review_requested', `"${page.title}" is waiting for approval.`, { type: 'review', id })
-    return { reviewId: id, versionId, summary, warnings: checks.warnings }
-  })
-}
-
-function pendingReview(ctx: ServiceCtx, reviewId: string, versionId: string): ReviewRow {
-  const review = requireReview(ctx, reviewId)
-  if (review.state !== 'pending') throw new AppError('invalid_state', review.state === 'withdrawn' ? 'This changed after it was submitted. It needs submitting again.' : 'This review has already been decided.')
-  if (versionId !== review.versionId) throw new AppError('invalid_state', "This isn't the version that was submitted. Reload the review.")
-  return review
-}
-
-function approveIt(ctx: ServiceCtx, actor: ActingAs, review: ReviewRow, input: { overrideReason?: string }, selfApproved: boolean) {
-  const target = loadReviewTarget(ctx, review.targetType, review.targetId)
-  const checks = targetChecks(ctx, target, review.versionId)
-  if (checks.blocking.length && !input.overrideReason) {
-    throw new AppError('validation_failed', 'There are problems to fix, or publish with a reason.', checks.blocking)
-  }
-  assertCanApproveCustomCss(ctx, actor, review)
-  const jobId = enqueueJob(ctx, 'publish', { reviewId: review.id }, { createdBy: actor.id })
-  ctx.db
-    .update(reviews)
-    .set({ state: 'approved', decidedBy: actor.id, decidedAt: iso(ctx), selfApproved, overrideReason: input.overrideReason ?? review.overrideReason, jobId })
-    .where(eq(reviews.id, review.id))
-    .run()
-  setTargetState(ctx, target, 'approved')
-  audit(ctx, actor, 'review.approved', { type: target.type, id: target.id }, { reviewId: review.id, versionId: review.versionId, selfApproved, overrideReason: input.overrideReason ?? null })
-  return { jobId, selfApproved }
-}
-
-/**
- * Publish what this person just sealed. Used by publish-now.ts: whoever can edit a thing publishes it, with no second
- * person and no self-approval switch (Spencer, 2 Dec 2026). The caller has already checked the edit permission.
- */
-export function publishOwnSubmission(ctx: ServiceCtx, actor: ActingAs, reviewId: string, input: { versionId: string; overrideReason?: string }) {
-  return inTx(ctx, () => {
-    const review = pendingReview(ctx, reviewId, input.versionId)
-    if (review.submittedBy !== actor.id) throw forbidden()
-    return approveIt(ctx, actor, review, input, true)
-  })
-}
-
-/**
- * Decide a review that is still waiting. Since 2 Dec 2026 people never wait for each other: the only reviews left are
- * agent changes that need a person by the safety floor (custom CSS), which are decided here or in Settings > Agents.
- */
-export function approveReview(ctx: ServiceCtx, actor: ActingAs, reviewId: string, input: { versionId: string; overrideReason?: string }) {
-  if (!can(actor, 'review.decide')) throw forbidden()
-  return inTx(ctx, () => {
-    const review = pendingReview(ctx, reviewId, input.versionId)
-    const selfApproved = review.submittedBy === actor.id
-    if (selfApproved && !siteSettings(ctx).workflow.selfApproval) {
-      throw forbidden("You can't approve your own changes. Ask another approver, or an admin can turn on self-approval in Settings > Workflow.")
-    }
-    return approveIt(ctx, actor, review, input, selfApproved)
-  })
-}
-
-/**
- * Approve without a second person, for two cases that have their own rules (ADR 0018, amends ADR 0005):
- *  - "rule": an agent token's allow rule covered the whole change. Recorded as approved by that rule, never as self-approval.
- *  - "admin_undo": an admin undoing a change an agent made. Admins can already roll the whole site back alone (ADR 0005).
- * The caller has made the decision. This still insists the review is pending, pinned to the version, and free of blocking checks.
- */
-export function approveReviewDirect(ctx: ServiceCtx, actor: ActingAs, reviewId: string, input: { versionId: string; basis: string; via: 'rule' | 'admin_undo' | 'role' }) {
-  if (input.via === 'rule' && !actor.agent) throw forbidden('Only an agent token can approve by rule.')
-  if (input.via === 'role' && !actor.agent) throw forbidden('Only an agent token publishes as its owner this way.')
-  if (input.via === 'admin_undo' && (actor.agent || !can(actor, 'site.rollback'))) throw forbidden('Only an admin can undo an agent change this way.')
-  return inTx(ctx, () => {
-    const review = requireReview(ctx, reviewId)
-    if (review.state !== 'pending') throw new AppError('invalid_state', 'This review has already been decided.')
-    if (input.versionId !== review.versionId) throw new AppError('invalid_state', "This isn't the version that was submitted.")
-    const target = loadReviewTarget(ctx, review.targetType, review.targetId)
-    const checks = targetChecks(ctx, target, review.versionId)
-    if (checks.blocking.length) throw new AppError('validation_failed', 'There are problems to fix first.', checks.blocking)
-    assertCanApproveCustomCss(ctx, actor, review)
-    const jobId = enqueueJob(ctx, 'publish', { reviewId }, { createdBy: actor.id })
-    ctx.db
-      .update(reviews)
-      .set({ state: 'approved', decidedBy: actor.agent ? `agent:${actor.agent.tokenId}` : actor.id, decidedAt: iso(ctx), selfApproved: false, decisionComment: input.basis, jobId })
-      .where(eq(reviews.id, reviewId))
+      .values({ id, siteId: ctx.siteId, targetType: input.type, targetId: input.id, versionId: input.versionId, state: 'approved', note: input.note ?? null, changeSummary: input.summary, submittedBy: actor.id, decidedBy: by, decidedAt: iso(ctx), selfApproved: false, decisionComment: input.basis ?? null, overrideReason: input.overrideReason ?? null, jobId, createdAt: iso(ctx) })
       .run()
     setTargetState(ctx, target, 'approved')
-    audit(ctx, actor, input.via === 'rule' ? 'review.approved_by_rule' : input.via === 'role' ? 'review.approved_by_role' : 'review.approved_admin_undo', { type: target.type, id: target.id }, { reviewId, versionId: review.versionId, basis: input.basis })
-    return { jobId }
+    audit(ctx, actor, 'publish.requested', { type: target.type, id: target.id }, { publishId: id, versionId: input.versionId, via: input.via, basis: input.basis ?? null, overrideReason: input.overrideReason ?? null })
+    return { publishId: id, reviewId: id, versionId: input.versionId, jobId, summary: input.summary, warnings: checks.warnings }
   })
-}
-
-export function sendBackReview(ctx: ServiceCtx, actor: ActingAs, reviewId: string, comment: string) {
-  if (!can(actor, 'review.decide')) throw forbidden()
-  if (!comment.trim()) throw new AppError('validation_failed', 'Add a comment so they know what to change.', [{ path: 'comment', message: 'Needed.' }])
-  return inTx(ctx, () => {
-    const review = requireReview(ctx, reviewId)
-    if (review.state !== 'pending') throw new AppError('invalid_state', 'This review has already been decided.')
-    const target = loadReviewTarget(ctx, review.targetType, review.targetId)
-    ctx.db.update(reviews).set({ state: 'sent_back', decidedBy: actor.id, decidedAt: iso(ctx), decisionComment: comment }).where(eq(reviews.id, reviewId)).run()
-    setTargetState(ctx, target, restingState({ publishedVersionId: target.publishedVersionId, wasUnpublished: target.wasUnpublished }))
-    audit(ctx, actor, 'review.sent_back', { type: target.type, id: target.id }, { reviewId, comment })
-    notify(ctx, [review.submittedBy], 'sent_back', `"${target.title}" was sent back: ${comment}`, { type: target.type, id: target.id })
-  })
-}
-
-export function addReviewComment(ctx: ServiceCtx, actor: ActingAs, reviewId: string, body: string, blockId?: string) {
-  const review = requireReview(ctx, reviewId)
-  if (review.submittedBy !== actor.id && !can(actor, 'review.read')) throw forbidden()
-  const id = newId('comment', ctx.now().getTime())
-  ctx.db.insert(reviewComments).values({ id, siteId: ctx.siteId, reviewId, blockId: blockId ?? null, authorId: actor.id, body, createdAt: iso(ctx) }).run()
-  return { id }
-}
-
-/** Approvers see every review; editors only see what they submitted ("My submissions"). */
-
-function namesById(ctx: ServiceCtx, ids: string[]): Map<string, string> {
-  const unique = [...new Set(ids.filter(Boolean))]
-  if (!unique.length) return new Map()
-  return new Map(ctx.db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, unique)).all().map((u) => [u.id, u.name]))
-}
-
-function decidedByName(names: Map<string, string>, id: string): string {
-  return id.startsWith('agent:') ? 'An agent, by rule' : (names.get(id) ?? 'Someone')
-}
-
-function targetTitle(ctx: ServiceCtx, type: ReviewRow['targetType'], id: string): string {
-  try {
-    return loadReviewTarget(ctx, type, id).title
-  } catch {
-    return 'Unknown'
-  }
-}
-
-export function listReviews(ctx: ServiceCtx, actor: ActingAs, state?: ReviewRow['state']) {
-  const own = can(actor, 'review.read') ? undefined : eq(reviews.submittedBy, actor.id)
-  const rows = ctx.db
-    .select()
-    .from(reviews)
-    .where(and(eq(reviews.siteId, ctx.siteId), state ? eq(reviews.state, state) : undefined, own))
-    .orderBy(desc(reviews.createdAt))
-    .limit(100)
-    .all()
-  const names = namesById(ctx, rows.flatMap((r) => [r.submittedBy, r.decidedBy ?? '']))
-  return rows.map((r) => ({
-    ...r,
-    title: targetTitle(ctx, r.targetType, r.targetId),
-    submittedByName: names.get(r.submittedBy) ?? 'Someone',
-    decidedByName: r.decidedBy ? decidedByName(names, r.decidedBy) : null,
-  }))
-}
-
-export function getReview(ctx: ServiceCtx, actor: ActingAs, reviewId: string) {
-  const review = requireReview(ctx, reviewId)
-  if (review.submittedBy !== actor.id && !can(actor, 'review.read')) throw forbidden()
-  const comments = ctx.db.select().from(reviewComments).where(eq(reviewComments.reviewId, reviewId)).all()
-  const names = namesById(ctx, [review.submittedBy, review.decidedBy ?? '', ...comments.map((c) => c.authorId)])
-  const withNames = {
-    submittedByName: names.get(review.submittedBy) ?? 'Someone',
-    decidedByName: review.decidedBy ? decidedByName(names, review.decidedBy) : null,
-    comments: comments.map((c) => ({ ...c, authorName: names.get(c.authorId) ?? 'Someone' })),
-  }
-  const draftChangedSinceSubmit = (t: { draftVersionId: string | null }) => t.draftVersionId !== review.versionId
-  if (review.targetType === 'brand') {
-    const pack = getOrCreateBrand(ctx)
-    if (pack.id !== review.targetId) throw notFound('That brand pack')
-    const doc = readBrandDoc(ctx, pack, review.versionId)
-    const liveDoc = pack.publishedVersionId ? readBrandDoc(ctx, pack, pack.publishedVersionId) : null
-    return {
-      review,
-      target: { type: 'brand' as const, id: pack.id, title: 'Brand and Design', state: pack.workflowState },
-      doc,
-      liveDoc,
-      hasLive: !!liveDoc,
-      checks: brandContrastChecks(doc),
-      draftChangedSinceSubmit: draftChangedSinceSubmit(pack),
-      ...withNames,
-    }
-  }
-  if (review.targetType === 'site_part') {
-    const part = requireSitePart(ctx, review.targetId)
-    const doc = readSitePartDoc(ctx, part, review.versionId)
-    const liveDoc = part.publishedVersionId ? readSitePartDoc(ctx, part, part.publishedVersionId) : null
-    return {
-      review,
-      target: { type: 'site_part' as const, id: part.id, title: part.label, kind: part.kind, state: part.workflowState },
-      doc,
-      liveDoc,
-      hasLive: !!liveDoc,
-      checks: sitePartChecks(ctx, part.kind, doc),
-      draftChangedSinceSubmit: draftChangedSinceSubmit(part),
-      ...withNames,
-    }
-  }
-  if (review.targetType === 'template') {
-    const pack = requireTemplate(ctx, review.targetId)
-    const doc = readTemplateDoc(ctx, pack, review.versionId)
-    const liveDoc = pack.publishedVersionId ? readTemplateDoc(ctx, pack, pack.publishedVersionId) : null
-    return {
-      review,
-      target: { type: 'template' as const, id: pack.id, title: pack.label, key: pack.key, state: pack.workflowState },
-      doc,
-      liveDoc,
-      hasLive: !!liveDoc,
-      checks: templateChecks(doc),
-      draftChangedSinceSubmit: draftChangedSinceSubmit(pack),
-      ...withNames,
-    }
-  }
-  const page = requirePage(ctx, review.targetId)
-  const doc = readDoc(ctx, review.versionId)
-  const live = page.publishedVersionId ? readDoc(ctx, page.publishedVersionId) : null
-  return {
-    review,
-    target: { type: 'page' as const, id: page.id, title: page.title, path: page.path, template: page.template, state: page.workflowState },
-    page: { id: page.id, title: page.title, path: page.path, template: page.template, state: page.workflowState },
-    doc,
-    hasLive: !!live,
-    diff: diffPages(live, doc),
-    checks: checksFor(ctx, page.template, doc),
-    draftChangedSinceSubmit: draftChangedSinceSubmit(page),
-    ...withNames,
-  }
 }

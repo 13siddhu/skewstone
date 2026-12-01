@@ -31,7 +31,7 @@ export function listEmbeds(ctx: ServiceCtx) {
 }
 
 export function createEmbed(ctx: ServiceCtx, actor: ActingAs, input: { provider: string; name: string; config: Record<string, string> }) {
-  if (actor.aiSessionId || !can(actor, 'embed.manage')) throw forbidden()
+  if (!can(actor, 'embed.manage')) throw forbidden()
   const provider = EMBED_PROVIDERS[input.provider]
   if (!provider) throw new AppError('validation_failed', `"${input.provider}" isn't a supported provider.`, [{ path: 'provider', message: 'Not supported.' }])
   const allowed = ((ctx.db.select({ s: sites.settings }).from(sites).where(eq(sites.id, ctx.siteId)).get()?.s ?? {}) as { allowedEmbedProviders?: string[] }).allowedEmbedProviders

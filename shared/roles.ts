@@ -20,15 +20,12 @@ export function atLeast(role: Role, min: Role): boolean {
 const ACTIONS = {
   'page.read': 'publisher',
   'page.edit': 'publisher',
-  'page.submit': 'publisher',
-  /** Publish a page they can edit with no second person (1 Dec 2026, 21:12). Only through the paths that check it. */
+  /** Whoever can edit a page publishes it, takes it offline, deletes it and restores it (Spencer, 2 Dec 2026). */
   'page.publish': 'publisher',
-  'page.unpublish': 'approver',
-  'page.restoreFromBin': 'approver',
+  'page.unpublish': 'publisher',
+  'page.restoreFromBin': 'publisher',
   'media.upload': 'publisher',
   'media.delete': 'approver',
-  'review.read': 'approver',
-  'review.decide': 'approver',
   'sitePart.edit': 'approver',
   'embed.read': 'publisher',
   'embed.manage': 'approver',
@@ -37,8 +34,7 @@ const ACTIONS = {
   'template.read': 'publisher',
   'template.edit': 'editor',
   'brand.edit': 'approver',
-  /** Custom CSS on a section or the brand. Admin only: roles are a ladder, not per-person grants. */
-  'design.css': 'admin',
+  // No separate CSS permission (2 Dec 2026): CSS follows the edit right of what it sits on (page.edit, brand.edit).
   'users.manage': 'admin',
   'settings.manage': 'admin',
   'site.rollback': 'admin',

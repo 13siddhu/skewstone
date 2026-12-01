@@ -36,6 +36,35 @@ function toPath(ctx: ServiceCtx, given: string): string | null {
   return path.replace(/\/+$/, '') || '/'
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/**
+ * "A page is not live until it has a url" (Spencer, 2 Dec 2026 02:51). A public URL is a real path: not empty, not the
+ * test address /_test/<uuid>/, and not a path whose last part is only a UUID (a GUID test page). The slug createPage
+ * defaults from the page name counts as set.
+ */
+export function isPublicPath(path: string | null | undefined): boolean {
+  const p = (path ?? '').trim().replace(/\/+$/, '') || (path?.trim() === '/' ? '/' : '')
+  if (!p) return false
+  if (p === '/') return true
+  if (!p.startsWith('/')) return false
+  if (p === '/_test' || p.startsWith('/_test/')) return false
+  const last = p.split('/').at(-1) ?? ''
+  return !UUID.test(last)
+}
+
+/** The one business rule every publish path runs before a page goes live: it needs a public URL. */
+export function assertPublicUrl(ctx: ServiceCtx, path: string | null | undefined, label = 'This page'): void {
+  if (isPublicPath(path)) return
+  const shown = path ? liveAddress(ctx, path) : 'no address'
+  throw new AppError(
+    'validation_failed',
+    `${label} has no public URL yet (${shown} is only a test address), so it is not live. Give it a real address (its slug) first, then publish.`,
+    [{ path: 'slug', message: 'Give the page a public address before it goes live.' }],
+    { needs_public_url: true },
+  )
+}
+
 /** Throw confirmation_required unless every page path is among the given/confirmed addresses. */
 export function assertConfirmedAddresses(ctx: ServiceCtx, paths: string[], given: string[], field = 'address'): void {
   const ok = new Set(given.map((g) => toPath(ctx, g)).filter((p): p is string => !!p))

@@ -14,7 +14,7 @@ export type BlockMark = 'added' | 'changed' | 'issue'
 
 const props = withDefaults(
   defineProps<{
-    /** A page draft (the page editor and approvals). */
+    /** A page draft (the page editor). */
     doc?: PageDoc
     /** Or any other preview request, for example draft site parts on a live page (`/preview/site-part`). */
     endpoint?: string

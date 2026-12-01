@@ -13,7 +13,7 @@ const props = defineProps<{ editor: PageEditor }>()
 const emit = defineEmits<{ submitted: [] }>()
 
 const { user } = useSession()
-const canCss = computed(() => !!user.value && can(user.value, 'design.css'))
+const canCss = computed(() => !!user.value && can(user.value, 'page.edit'))
 
 function onCssSave(css: string) {
   const id = props.editor.selectedId

@@ -1,10 +1,9 @@
-// Personality proposals from an agent. A person approves every one. Rules and always-allow cannot apply them.
+// Personality proposals from an agent. A person approves every one.
 import { and, desc, eq, ne } from 'drizzle-orm'
 import { can } from '../../shared/roles'
 import { DEFAULT_SOUL, SOUL_CHAR_LIMIT, soulBudgetError, stripSoulComments } from '../../shared/soul'
 import { readSettings } from '../../shared/settings'
 import { newId } from '../../shared/ids'
-import type { AgentRule } from '../../shared/agent/rules'
 import { agentSoulProposals, sites, type SoulProposalStatus } from '../db/schema'
 import { sha256 } from './auth'
 import { audit } from './audit'
@@ -12,10 +11,10 @@ import { inTx, iso, type ActingAs, type ServiceCtx } from './context'
 import { AppError, forbidden, notFound } from './errors'
 import { notify, usersWithRoles } from './notify'
 import { applySoul } from './soul'
-import { tokenRules, type SignedInAgent } from './agent/tokens'
+import type { SignedInAgent } from './agent/tokens'
 
 const NEXT_STEPS =
-  'Nothing has changed yet. A person must approve this on Settings, AI personality. Rules and always-allow cannot apply it. Check get_site.soul_proposal for the status.'
+  'Nothing has changed yet. A person must approve this on Settings, AI personality. Check get_site.soul_proposal for the status.'
 
 /** Null when the site is on the shipped default. Otherwise the hash of the stored raw text. */
 export function soulBaseHash(stored: string | null | undefined): string | null {
@@ -25,15 +24,6 @@ export function soulBaseHash(stored: string | null | undefined): string | null {
 function currentStored(ctx: ServiceCtx): string | null {
   const site = ctx.db.select({ settings: sites.settings }).from(sites).where(eq(sites.id, ctx.siteId)).get()
   return site ? readSettings(site.settings).soul : null
-}
-
-/**
- * An unscoped deny rule with actions "*" (no page or site-part targets) refuses a proposal. A deny scoped to some
- * pages or parts is about those, not the personality. Other rules, including publish "*", never apply a proposal.
- */
-function denyAllRule(rules: AgentRule[]): AgentRule | undefined {
-  const scoped = (rule: AgentRule) => !!(rule.targets.pageTemplates?.length || rule.targets.pagePaths?.length || rule.targets.siteParts?.length)
-  return rules.find((rule) => rule.result === 'deny' && rule.actions === '*' && !scoped(rule))
 }
 
 function requireAdminPerson(actor: ActingAs): void {
@@ -84,10 +74,6 @@ export function soulProposalSummaryForToken(ctx: ServiceCtx, tokenId: string): S
 
 export function proposeSoul(ctx: ServiceCtx, agent: SignedInAgent, input: { text: string; reason: string }) {
   if (agent.token.access !== 'draft') throw new AppError('forbidden', 'This token is read-only. Ask the site owner for a token that can make drafts.')
-  const deny = denyAllRule(tokenRules(agent.token))
-  if (deny) {
-    throw new AppError('rule_denied', `Rule "${deny.label}" on this token does not allow a personality proposal, so nothing was saved.`, undefined, { ruleId: deny.id })
-  }
   const problem = soulBudgetError(input.text)
   if (problem) throw new AppError('validation_failed', problem)
   const strippedLength = stripSoulComments(input.text).length

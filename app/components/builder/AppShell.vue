@@ -10,25 +10,12 @@ const props = defineProps<{ editor?: boolean }>()
 const route = useRoute()
 const { user, site, logout } = useSession()
 const { status: demoStatus, load: loadDemo } = useDemoStatus()
-const pendingCount = ref(0)
 const sheetOpen = ref(false)
 const resetOpen = ref(false)
 const resetError = ref('')
 const resetting = ref(false)
 
-async function loadPendingCount() {
-  const actor = user.value
-  if (!actor || !can(actor, 'review.read')) return
-  try {
-    const data = await api<{ items: { id: string }[] }>('/reviews?state=pending')
-    pendingCount.value = data.items.length
-  } catch {
-    pendingCount.value = 0
-  }
-}
-
 onMounted(() => {
-  void loadPendingCount()
   void loadDemo()
 })
 
@@ -52,7 +39,6 @@ watch(
   () => route.path,
   (path) => {
     sheetOpen.value = false
-    if (path.startsWith('/approvals')) void loadPendingCount()
   },
 )
 
@@ -70,7 +56,6 @@ const groups = computed(() => {
         { to: '/forms', label: 'Forms and embeds', icon: 'forms', show: can(actor, 'embed.manage') },
       ],
     },
-    { label: 'Review', items: [{ to: '/approvals', label: 'Approvals', icon: 'approvals', show: can(actor, 'review.read') }] },
     {
       label: 'Design and setup',
       items: [
@@ -110,7 +95,6 @@ const rail = computed(() => !!props.editor)
         <UiIcon name="menu" />
       </button>
       <span class="truncate font-semibold text-gray-900 dark:text-white">{{ site?.name ?? 'Site' }}</span>
-      <span v-if="pendingCount" class="ml-auto rounded-full bg-blue-600 px-2 py-0.5 text-xs font-semibold text-white">{{ pendingCount }} waiting</span>
     </header>
 
     <!-- Sheet backdrop (phones) -->
@@ -154,11 +138,6 @@ const rail = computed(() => !!props.editor)
               >
                 <UiIcon :name="item.icon" />
                 <span :class="rail ? 'lg:sr-only' : ''">{{ item.label }}</span>
-                <span
-                  v-if="item.to === '/approvals' && pendingCount"
-                  class="ml-auto rounded-full bg-blue-600 px-1.5 text-[11px] font-semibold leading-5 text-white"
-                  :class="rail ? 'lg:absolute lg:-right-0.5 lg:-top-0.5 lg:ml-0' : ''"
-                >{{ pendingCount }}</span>
               </NuxtLink>
             </li>
           </ul>

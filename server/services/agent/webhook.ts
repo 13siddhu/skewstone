@@ -1,5 +1,5 @@
 // Optional alert to an address the owner chooses (a chat webhook, an automation, a pager) when an agent publishes,
-// asks for review, is blocked or is paused. See ADR 0018.
+// is blocked or is paused. See ADR 0018.
 //
 // Safety:
 //   - HTTPS only, no credentials in the address, no private, loopback or link-local destinations (checked again at send
@@ -21,13 +21,12 @@ import { AppError, forbidden } from '../errors'
 import { enqueueJob, type JobHandler } from '../jobs'
 import { assertPublicDestination, checkPublicUrl, defaultResolver, type Resolver } from '../net-guard'
 
-export const WEBHOOK_EVENTS = ['published', 'review_requested', 'blocked', 'token_paused'] as const
+export const WEBHOOK_EVENTS = ['published', 'blocked', 'token_paused'] as const
 export type WebhookEvent = (typeof WEBHOOK_EVENTS)[number] | 'test'
 
 export const WEBHOOK_EVENT_LABELS: Record<(typeof WEBHOOK_EVENTS)[number], string> = {
-  published: 'An agent published a change (by a rule, always-allow, or an admin undo)',
-  review_requested: 'An agent sent a change to a person for approval',
-  blocked: 'An agent tried something it may not do (a deny rule, the never-list, no permission)',
+  published: 'An agent published a change (as its owner, or an admin undo)',
+  blocked: 'An agent tried something it may not do (the never-list, or its owner\'s role cannot)',
   token_paused: 'A token was paused automatically after repeated blocked attempts',
 }
 

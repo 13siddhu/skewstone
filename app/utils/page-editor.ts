@@ -3,7 +3,7 @@ import { newId } from '#shared/ids'
 import { applyOps, type Op, type PageMeta } from '#shared/ops'
 import type { PageDoc, PageSeo } from '#shared/page'
 import type { TemplateRules } from '#shared/templates'
-import { canSubmit, type WorkflowState } from '#shared/workflow'
+import { canPublish, type WorkflowState } from '#shared/workflow'
 import { ApiError } from './api'
 import type { FieldIssue } from '#shared/issues'
 import { blockRegistry, editorRegistry, pluginSample } from './block-fields'
@@ -184,7 +184,7 @@ export class PageEditor {
   }
 
   get canSubmit(): boolean {
-    return canSubmit(this.state)
+    return canPublish(this.state)
   }
 
   get allowedTypes(): string[] {

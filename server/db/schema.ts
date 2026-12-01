@@ -443,10 +443,6 @@ export const agentTokens = sqliteTable(
     /** First characters of the secret, so a person can tell tokens apart. Not enough to use it. */
     prefix: text('prefix').notNull(),
     access: text('access', { enum: ['read', 'draft'] }).notNull(),
-    rules: json<unknown[]>('rules').notNull(),
-    alwaysAllowUntil: text('always_allow_until'),
-    /** Always-allow with no end date. Set only with the site name and the admin's password, cleared by switching it off or revoking the token. */
-    alwaysAllowPermanent: bool('always_allow_permanent').notNull().default(false),
     limits: json<Record<string, number>>('limits'),
     ipAllow: json<string[]>('ip_allow'),
     status: text('status', { enum: ['active', 'paused', 'revoked'] }).notNull(),
@@ -490,8 +486,8 @@ export const SOUL_PROPOSAL_STATUSES = ['pending', 'approved', 'rejected', 'super
 export type SoulProposalStatus = (typeof SOUL_PROPOSAL_STATUSES)[number]
 
 /**
- * A proposed AI personality waiting for a person. Not a publishable change: rules and always-allow
- * cannot apply it. At most one pending row per token.
+ * A proposed AI personality waiting for a person. Not a publishable change: no token can apply it,
+ * whoever owns it. At most one pending row per token.
  */
 export const agentSoulProposals = sqliteTable(
   'agent_soul_proposals',

@@ -27,7 +27,6 @@ export function ga4SkippedBecauseGtm(tracking: { ga4?: string | null; gtm?: stri
 export const siteSettingsSchema = z
   .object({
     titlePattern: z.string().trim().max(80).default('{page} | {site}'),
-    workflow: z.object({ selfApproval: z.boolean().default(false) }).strict().default({ selfApproval: false }),
     allowedEmbedProviders: z.array(z.enum(EMBED_PROVIDER_KEYS)).optional(),
     tracking: trackingSchema.default({ ga4: null, gtm: null, plausible: null, cookiebot: null }),
     /** Kill switch for every agent token at once (ADR 0018). Changed through /api/v1/agent/pause, not PATCH /settings. */
@@ -36,7 +35,8 @@ export const siteSettingsSchema = z
         paused: z.boolean().default(false),
         /** Optional alert to an address you choose when an agent publishes, asks for review, is blocked or is paused (ADR 0018). Changed through /api/v1/agent/webhook. The signing secret is stored encrypted, not here. */
         webhook: z
-          .object({ url: z.string().max(500).nullable().default(null), events: z.array(z.enum(['published', 'review_requested', 'blocked', 'token_paused'])).max(4).default(['published', 'blocked', 'token_paused']) })
+          .object({ url: z.string().max(500).nullable().default(null), /** 'review_requested' is no longer sent (no approvals since 2 Dec 2026); old settings may still list it. */
+            events: z.array(z.enum(['published', 'review_requested', 'blocked', 'token_paused'])).max(4).default(['published', 'blocked', 'token_paused']) })
           .strict()
           .default({ url: null, events: ['published', 'blocked', 'token_paused'] }),
       })
@@ -90,7 +90,6 @@ export const settingsPatchSchema = z
     name: z.string().trim().min(1).max(100).optional(),
     primaryDomain: z.string().trim().toLowerCase().regex(/^[a-z0-9.-]{3,253}$/, 'Just the domain, like example.org.').nullable().optional(),
     titlePattern: z.string().trim().max(80).optional(),
-    workflow: z.object({ selfApproval: z.boolean() }).strict().optional(),
     allowedEmbedProviders: z.array(z.enum(EMBED_PROVIDER_KEYS)).optional(),
     tracking: trackingSchema.partial().optional(),
     seo: z.object({ defaultSocialImage: z.string().max(64).nullable(), allowIndexing: z.boolean(), robotsTxt: z.string().max(8000).nullable() }).partial().strict().optional(),
@@ -129,6 +128,11 @@ export type SettingsPatch = z.infer<typeof settingsPatchSchema>
 
 /** Read stored settings leniently: unknown or broken values fall back to defaults rather than failing. */
 export function readSettings(raw: unknown): SiteSettings {
+  // `workflow.selfApproval` was removed with the approval queue (2 Dec 2026); old rows still carry it.
+  if (raw && typeof raw === 'object' && 'workflow' in raw) {
+    const { workflow: _gone, ...rest } = raw as Record<string, unknown>
+    raw = rest
+  }
   const parsed = siteSettingsSchema.safeParse(raw ?? {})
   if (parsed.success) return normaliseSettings(parsed.data)
   const base = siteSettingsSchema.parse({})

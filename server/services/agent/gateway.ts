@@ -35,9 +35,13 @@ import { soulProposalSummaryForToken, proposeSoul } from '../soul-proposals'
 import { proposePlugin } from '../plugins/propose'
 import type { ServiceCtx } from '../context'
 import { AppError, notFound } from '../errors'
-import { createPage, getPage, listPages, readDoc, requirePage } from '../pages'
+import { binPage, createPage, getPage, listPages, readDoc, requirePage } from '../pages'
 import { createTemplateDraft, editTemplate, getTemplate, getTemplateRules, listTemplates } from '../templates'
-import { publishTemplate } from '../publish-now'
+import { publishBrand, publishTemplate } from '../publish-now'
+import { editBrand, getBrand } from '../brand'
+import { getSettings, updateSettings } from '../settings'
+import { unpublishPage } from '../publish'
+import { settingsPatchSchema } from '../../../shared/settings'
 import { getMedia } from '../media'
 import { getSitePart, readSitePartDoc } from '../site-parts'
 import {
@@ -49,14 +53,14 @@ import {
   runInChange,
   sendChange,
   rolePublishesPages,
-  publishByOwner,
+  addressesToConfirm,
   undoChange,
   listChanges,
   type ChangeEvaluation,
   type ChangeHandle,
   type ChangeRow,
 } from './changes'
-import { DEFAULT_LIMITS, alwaysAllowActive, alwaysAllowView, effectiveLimits, tokenRules, type SignedInAgent } from './tokens'
+import { DEFAULT_LIMITS, effectiveLimits, type SignedInAgent } from './tokens'
 
 type In<S extends z.ZodType> = z.infer<S>
 import type * as S from './schemas'
@@ -246,23 +250,17 @@ function nextSteps(ctx: ServiceCtx, row: ChangeRow, ev: ChangeEvaluation | null)
     if (!ev || !ev.targets.length) return ['This change has no edits yet. Make an edit with one of the edit tools, passing change_id so it lands here.']
     if (ev.blocking.length) return [`Fix these problems first: ${ev.blocking.slice(0, 3).map((b) => b.message).join(' | ')}. Then call preview_change again.`, `Or call discard_change with change_id "${id}" to throw it away.`]
     if (ev.targets.every((t) => t.unchanged)) return [`Nothing differs from what is live. Call discard_change with change_id "${id}" to close it.`]
-    const o = ev.decision.outcome
-    if (o === 'deny') return [`A rule refuses this change: ${ev.decision.reasons[0]}. Call discard_change with change_id "${id}" and tell the person.`]
-    if (o === 'publish') return [`Show the person what will change (preview_change). If they agree, call publish_change with change_id "${id}": a rule on this token lets it go live now (${ev.decision.reasons[0]}).`]
-    const owner = publishByOwner(ctx, ev)
-    if (owner?.kind === 'css_person') return [`This has custom CSS, which a person always reviews. publish_change with change_id "${id}" sends it to them; tell the person it is NOT live yet.`, 'Or keep editing (pass change_id) or call discard_change.']
-    if (owner?.addresses.length) return [`Show the person what will change (preview_change) and the address(es) ${owner.addresses.join(', ')}. When they say yes, call publish_change with change_id "${id}" and confirm_url.`, 'Or keep editing (pass change_id) or call discard_change.']
+    const addresses = addressesToConfirm(ctx, ev)
+    if (addresses.length) return [`Show the person what will change (preview_change) and the address(es) ${addresses.join(', ')}. When they say yes, call publish_change with change_id "${id}" and confirm_url.`, 'Or keep editing (pass change_id) or call discard_change.']
     return [`Show the person what will change (preview_change). When they say yes, call publish_change with change_id "${id}".`, 'Or keep editing (pass change_id) or call discard_change.']
   }
-  if (row.status === 'review') return ['Waiting for a person to approve it in the builder. Nothing is live yet. Tell the person. Call get_change later to see whether it was approved.']
+  if (row.status === 'review') return ['This change was waiting for approval before approvals were removed. Nothing is live. Make the edits again in a new change and publish that.']
   if (row.status === 'publishing') return ['Going live now (usually within a few seconds). Call get_change to confirm the status is "published".']
   if (row.status === 'published') return [`It is live. To take it back, call undo_change with change_id "${id}".`]
   if (row.status === 'failed') return ['Publishing failed. A person can retry in the builder. Tell the person and give them the change id.']
   if (row.status === 'undone') return ['This change was undone. The site is back to how it was before it.']
   return []
 }
-
-const OUTCOME_LABEL = { publish: 'goes_live', review: 'goes_to_review', deny: 'refused' } as const
 
 /** Where a person can see the draft pages of a change, rendered, in the builder. Needs their builder sign-in. */
 export function previewLink(row: Pick<ChangeRow, 'id' | 'status'>) {
@@ -284,16 +282,14 @@ export function testLink(ctx: ServiceCtx, row: Pick<ChangeRow, 'status' | 'testI
   return { test_url: `https://${domain}/_test/${row.testId}/`, test_url_note: 'The test address for this draft. It does not open yet: use draft_preview_url to show the person.' }
 }
 
-/** What publish_change would do when no rule decides: the owner publishes it, after the person confirms the addresses. */
-function ownerPublishView(ctx: ServiceCtx, agent: SignedInAgent, ev: ChangeEvaluation): { outcome?: string; confirm_url?: string | string[]; by_role?: string } {
-  const owner = publishByOwner(ctx, ev)
-  if (!owner) return {}
-  if (owner.kind === 'css_person') return { outcome: 'goes_to_review' }
-  if (!owner.addresses.length) return { outcome: 'goes_live', by_role: `You publish this as the person you act for (${agent.actor.role}). No page address to confirm.` }
+/** What publish_change will do: publish as the person the token acts for, after they confirm any page addresses. */
+function publishView(ctx: ServiceCtx, agent: SignedInAgent, ev: ChangeEvaluation): { outcome: string; confirm_url?: string | string[]; by_role: string } {
+  const addresses = addressesToConfirm(ctx, ev)
+  if (!addresses.length) return { outcome: 'goes_live', by_role: `You publish this as the person you act for (${agent.actor.role}). No page address to confirm.` }
   return {
     outcome: 'goes_live_after_confirm',
-    confirm_url: owner.addresses.length === 1 ? owner.addresses[0] : owner.addresses,
-    by_role: `You publish this as the person you act for (${agent.actor.role}). First show them ${owner.addresses.join(', ')} and get their yes, then call publish_change with confirm_url.`,
+    confirm_url: addresses.length === 1 ? addresses[0] : addresses,
+    by_role: `You publish this as the person you act for (${agent.actor.role}). First show them ${addresses.join(', ')} and get their yes, then call publish_change with confirm_url.`,
   }
 }
 
@@ -301,7 +297,7 @@ function ownerPublishView(ctx: ServiceCtx, agent: SignedInAgent, ev: ChangeEvalu
 export function changeView(ctx: ServiceCtx, agent: SignedInAgent, row0: ChangeRow, evaluation?: ChangeEvaluation) {
   const row = refreshChange(ctx, row0)
   const ev = evaluation ?? (row.status === 'open' && changeTargets(row).length ? evaluateChange(ctx, agent, row) : null)
-  const stored = row.decision as { outcome?: string; reasons?: string[]; ruleIds?: string[]; viaAlwaysAllow?: boolean; feedback?: string; failure?: string } | null
+  const stored = row.decision as { outcome?: string; reasons?: string[]; failure?: string } | null
   return {
     change: {
       id: row.id,
@@ -326,18 +322,11 @@ export function changeView(ctx: ServiceCtx, agent: SignedInAgent, row0: ChangeRo
     },
     ...(ev
       ? {
-          if_you_publish: {
-            outcome: OUTCOME_LABEL[ev.decision.outcome],
-            reasons: ev.decision.reasons,
-            rules_that_allow: ev.decision.ruleIds,
-            always_allow: ev.decision.viaAlwaysAllow,
-            ...ownerPublishView(ctx, agent, ev),
-          },
+          if_you_publish: { ...publishView(ctx, agent, ev), warnings: ev.warnings },
           problems_to_fix: ev.blocking.map((b) => ({ where: b.path, message: b.message })),
         }
       : {}),
-    ...(stored && row.status !== 'open' ? { decision: { outcome: stored.outcome, reasons: stored.reasons, rules: stored.ruleIds, always_allow: stored.viaAlwaysAllow, ...(stored.failure ? { failure: stored.failure } : {}) } } : {}),
-    ...(row.status === 'open' && stored?.feedback ? { feedback_from_reviewer: stored.feedback } : {}),
+    ...(stored && row.status !== 'open' ? { decision: { outcome: stored.outcome, warnings: stored.reasons, ...(stored.failure ? { failure: stored.failure } : {}) } } : {}),
     next_steps: nextSteps(ctx, row, ev),
   }
 }
@@ -361,7 +350,7 @@ export function editView(ctx: ServiceCtx, agent: SignedInAgent, row: ChangeRow) 
       targets: c.targets.map((t) => ({ type: t.type, id: t.id, label: t.label, path: t.path, actions: t.actions, ...('summary' in t ? { summary: t.summary, ...(t.warnings?.length ? { warnings: t.warnings } : {}) } : {}) })),
       full_diff: 'Call get_change or preview_change to see exactly what differs from the live site.',
     },
-    ...(full.if_you_publish ? { if_you_publish: { outcome: full.if_you_publish.outcome, reasons: full.if_you_publish.reasons, always_allow: full.if_you_publish.always_allow, ...(full.if_you_publish.confirm_url !== undefined ? { confirm_url: full.if_you_publish.confirm_url, by_role: full.if_you_publish.by_role } : {}) } } : {}),
+    ...(full.if_you_publish ? { if_you_publish: { outcome: full.if_you_publish.outcome, ...(full.if_you_publish.warnings.length ? { warnings: full.if_you_publish.warnings } : {}), ...(full.if_you_publish.confirm_url !== undefined ? { confirm_url: full.if_you_publish.confirm_url } : {}), by_role: full.if_you_publish.by_role } } : {}),
     ...(full.problems_to_fix?.length ? { problems_to_fix: full.problems_to_fix } : {}),
     next_steps: full.next_steps,
   }
@@ -371,19 +360,22 @@ export function editView(ctx: ServiceCtx, agent: SignedInAgent, row: ChangeRow) 
 // Read
 
 /**
- * What this token may change, from the owner's real permissions (shared/roles.ts) and what the gateway has tools for.
- * A token can never do more than the person who owns it.
+ * What this token may change: exactly its owner's permissions (shared/roles.ts, the same can() as the builder).
+ * A token is its owner: never more, never less.
  */
 const AREAS: { area: string; action: Action; agentTool: boolean }[] = [
   { area: 'pages', action: 'page.edit', agentTool: true },
+  { area: 'page_css', action: 'page.edit', agentTool: true },
+  { area: 'unpublish_pages', action: 'page.unpublish', agentTool: true },
+  { area: 'delete_pages', action: 'page.edit', agentTool: true },
   { area: 'media', action: 'media.upload', agentTool: true },
   { area: 'menu', action: 'sitePart.edit', agentTool: true },
   { area: 'header', action: 'sitePart.edit', agentTool: true },
   { area: 'footer', action: 'sitePart.edit', agentTool: true },
   { area: 'banner', action: 'sitePart.edit', agentTool: true },
   { area: 'templates', action: 'template.edit', agentTool: true },
-  { area: 'branding', action: 'brand.edit', agentTool: false },
-  { area: 'settings', action: 'settings.manage', agentTool: false },
+  { area: 'branding', action: 'brand.edit', agentTool: true },
+  { area: 'settings', action: 'settings.manage', agentTool: true },
 ]
 
 function updateAreas(agent: SignedInAgent) {
@@ -403,38 +395,28 @@ function updateAreas(agent: SignedInAgent) {
 export function getSite(ctx: ServiceCtx, agent: SignedInAgent) {
   const site = ctx.db.select().from(sites).where(eq(sites.id, ctx.siteId)).get()!
   const token = agent.token
-  const rules = tokenRules(token)
-  const always = alwaysAllowActive(token, ctx.now())
   const personality = strippedSoul(ctx)
   return {
     site: { name: site.name, primary_domain: site.primaryDomain, default_locale: site.defaultLocale },
     you: {
       token_name: token.name,
       access: token.access,
-      access_meaning: token.access === 'draft' ? 'You can read everything and make draft changes. Whether a change goes live is decided by the rules below.' : 'You can read only. You cannot change anything.',
+      access_meaning: token.access === 'draft' ? 'You act as the person who owns this token: you can edit and publish exactly what their role can in the builder (see can_update). A page goes live only at a public address the person has confirmed.' : 'You can read only. You cannot change anything.',
       acting_for_user_id: agent.actor.id,
       expires_at: token.expiresAt,
-      always_allow: alwaysAllowView(token, ctx.now()),
-      always_allow_meaning: always
-        ? alwaysAllowView(token, ctx.now())!.permanent
-          ? 'Always-allow is ON with no end date. A change that no rule covers can still go live by itself. It never covers the never-list, the floor or custom CSS, and a deny rule still wins.'
-          : 'Always-allow is ON until the time given. A change that no rule covers can still go live by itself until then. It never covers the never-list, the floor or custom CSS, and a deny rule still wins.'
-        : 'Always-allow is off. Only a "publish" rule lets a change go live by itself.',
-      rules: rules.map((r) => ({ id: r.id, label: r.label, result: r.result, actions: r.actions, targets: r.targets, limits: r.limits })),
       ...updateAreas(agent),
-      can_publish_by_yourself: always || rules.some((r) => r.result === 'publish') || rolePublishesPages(agent),
+      can_publish_pages: rolePublishesPages(agent),
       rate_limits: effectiveLimits(token),
     },
     never_list: {
       meaning: 'Things no agent can do, whatever the token says. The AI personality is the exception: a draft token may propose a new one with update_soul, and a person must approve it. If asked to change anything else, tell the person it has to be done by hand in the builder.',
       sections_that_cannot_be_touched: [...NEVER_BLOCK_TYPES],
       props_that_cannot_be_set: [...NEVER_PROP_KEYS],
-      sections_that_never_publish_without_a_person: [...MONEY_BLOCK_TYPES],
+      money_sections_warned_about: [...MONEY_BLOCK_TYPES],
       also: [
-        'Theme, colours, fonts, logo',
-        'Site settings other than the AI personality. A draft token may propose one. A person approves it. Users, tokens, secrets, and every other setting stay closed.',
+        'Users, tokens, secrets, backups and operator actions. Site settings beyond the ones update_settings takes (admins only).',
+        'The AI personality: a draft token may propose one with update_soul, and a person approves it.',
         'Raw HTML, scripts, tracking',
-        'Section CSS is drafted with set_block_css and always needs a person. Removing a section that has custom CSS also needs a person. Site-wide CSS has no agent tool.',
       ],
     },
     actions: Object.fromEntries((Object.keys(ACTION_LABELS) as AgentAction[]).map((a) => [a, ACTION_LABELS[a]])),
@@ -1098,7 +1080,7 @@ export function createPagesFor(ctx: ServiceCtx, agent: SignedInAgent, input: In<
     result: {
       pages_created: done.result.made.map((m) => ({ ref: m.ref, page_id: m.page_id, path: m.path, title: m.title, page_type: m.page_type, added_to_menu: m.menu ? m.menu.menu_key : null })),
       menus_edited: done.result.menus,
-      note: 'The pages exist as drafts only. Nothing is live until the change is published or approved. Building more than one page at once is sent to a person unless a rule with a high enough maxNewPages allows it.',
+      note: 'The pages exist as drafts only. Nothing is live until you publish the change (publish_change, after the person confirms each address).',
     },
   }
 }
@@ -1340,8 +1322,8 @@ const confirmList = (v: string | string[] | undefined): string[] => (v === undef
 
 export function publishChange(ctx: ServiceCtx, agent: SignedInAgent, input: In<typeof S.publishChangeInput>) {
   const row = requireOpenForSend(ctx, agent, input.change_id)
-  const r = sendChange(ctx, agent, row, { mode: 'publish_if_allowed', confirmUrls: confirmList(input.confirm_url) })
-  return { ...changeView(ctx, agent, r.change), result: { published: r.published, sent_for_review: !r.published, why: r.published && r.byRole ? [`Published as the person you act for (${agent.actor.role}): ${r.byRole}.`] : r.evaluation.decision.reasons } }
+  const r = sendChange(ctx, agent, row, { confirmUrls: confirmList(input.confirm_url) })
+  return { ...changeView(ctx, agent, r.change), result: { published: r.published, why: [`Published as the person you act for (${agent.actor.role})${r.confirmed ? ` at ${r.confirmed}` : ''}.`], ...(r.evaluation.warnings.length ? { warnings: r.evaluation.warnings } : {}) } }
 }
 
 function requireOpenForSend(ctx: ServiceCtx, agent: SignedInAgent, id: string): ChangeRow {
@@ -1361,8 +1343,63 @@ export function undoChangeFor(ctx: ServiceCtx, agent: SignedInAgent, input: In<t
   if (agent.token.access !== 'draft') throw new AppError('forbidden', 'This token is read-only.')
   const r = undoChange(ctx, agent, input.change_id, { reason: input.reason, confirmUrls: confirmList(input.confirm_url) })
   // A change that only created pages needs no undo change: its pages are taken offline and the original is undone.
-  return { ...changeView(ctx, agent, r.undo ?? r.original), result: { undone: r.published, undo_goes_live: r.published, undo_sent_for_review: !r.published, original_change_id: input.change_id, pages_taken_offline: r.pagesTakenOffline } }
+  return { ...changeView(ctx, agent, r.undo ?? r.original), result: { undone: r.published, undo_goes_live: r.published, original_change_id: input.change_id, pages_taken_offline: r.pagesTakenOffline } }
 }
 
 export { agentChanges, notFound, getAt }
 export type { Path, Candidate }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The same actions as the builder (Spencer, 2 Dec 2026 03:08): these call the very service functions the builder routes
+// call, with the token's owner as the actor, so can() decides exactly as it does in the builder.
+
+function draftToken(agent: SignedInAgent) {
+  if (agent.token.access !== 'draft') throw new AppError('forbidden', 'This token is read-only.')
+}
+
+const fieldIssues = (e: z.ZodError) => e.issues.map((i) => ({ path: i.path.join('.'), message: i.message }))
+
+/** Take a live page offline: the builder's Unpublish (page.unpublish, publisher and up). */
+export function unpublishPageFor(ctx: ServiceCtx, agent: SignedInAgent, input: In<typeof S.unpublishPageInput>) {
+  draftToken(agent)
+  const r = unpublishPage(ctx, agent.actor, input.page_id)
+  return { page_id: input.page_id, result: { unpublished: true, job_id: r.jobId } }
+}
+
+/** Move a page to the bin: the builder's Delete (whoever can edit pages; it must be offline first). */
+export function deletePageFor(ctx: ServiceCtx, agent: SignedInAgent, input: In<typeof S.deletePageInput>) {
+  draftToken(agent)
+  binPage(ctx, agent.actor, input.page_id)
+  return { page_id: input.page_id, result: { deleted: true, in_bin: true, note: 'The page is in the bin. A person can restore it from the builder.' } }
+}
+
+export function getBrandFor(ctx: ServiceCtx) {
+  const b = getBrand(ctx)
+  return { brand: b.doc, revision: b.revision, live: b.pack.publishedVersionId !== null, contrast_checks: b.checks }
+}
+
+/** Change the brand and publish it, as the builder's Brand screen does (brand.edit, approver and up). */
+export function setBrandFor(ctx: ServiceCtx, agent: SignedInAgent, input: In<typeof S.setBrandInput>) {
+  draftToken(agent)
+  const cur = getBrand(ctx)
+  editBrand(ctx, agent.actor, cur.revision, { ...cur.doc, ...input.changes })
+  const r = publishBrand(ctx, agent.actor, { note: `By agent "${agent.token.name}": ${input.reason}`, via: 'agent' })
+  return { brand: getBrand(ctx).doc, result: { published: true, job_id: r.jobId } }
+}
+
+/** The settings an admin sees in the builder, without secrets (only whether each is set, never a value). */
+export function getSettingsFor(ctx: ServiceCtx, agent: SignedInAgent) {
+  if (!can(agent.actor, 'settings.manage')) throw new AppError('forbidden', `Your role (${agent.actor.role}) cannot see site settings. Ask an admin.`)
+  const s = getSettings(ctx)
+  return { name: s.name, primary_domain: s.primaryDomain, settings: s.settings }
+}
+
+/** Change site settings through the same updateSettings and the same patch schema as the builder (admins). */
+export function updateSettingsFor(ctx: ServiceCtx, agent: SignedInAgent, input: In<typeof S.updateSettingsInput>) {
+  draftToken(agent)
+  const parsed = settingsPatchSchema.safeParse(input.changes)
+  if (!parsed.success) throw new AppError('validation_failed', parsed.error.issues[0]?.message ?? 'Those settings are not valid.', fieldIssues(parsed.error))
+  updateSettings(ctx, agent.actor, parsed.data)
+  return { ...getSettingsFor(ctx, agent), result: { saved: Object.keys(parsed.data) } }
+}
+

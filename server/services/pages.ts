@@ -198,22 +198,6 @@ export interface OpsResult {
   reviewWithdrawn: boolean
 }
 
-/**
- * Editors may copy CSS only by duplicating the section it is already on.
- * Writing or clearing it any other way needs design.css (admin).
- */
-function assertMayWriteCss(actor: ActingAs, doc: PageDoc, ops: InternalOp[]) {
-  if (can(actor, 'design.css')) return
-  for (const op of ops) {
-    if (op.op === 'set_block_css') throw forbidden('Custom CSS changes need an admin.')
-    if (op.op !== 'add_block') continue
-    const css = op.block.css
-    if (typeof css !== 'string' || !css.trim()) continue
-    const source = op.afterBlockId ? doc.blocks.find((block) => block.id === op.afterBlockId) : undefined
-    if (source && source.css === css) continue
-    throw forbidden('Custom CSS changes need an admin.')
-  }
-}
 
 /**
  * Apply a batch of operations to a page's draft, all or nothing.
@@ -229,7 +213,6 @@ export function applyPageOps(ctx: ServiceCtx, actor: ActingAs, pageId: string, b
     const current = readDoc(ctx, page.draftVersionId!)
     const meta: PageMeta = { slug: page.slug, parentId: page.parentId }
     const conflictBody = () => ({ current: { revision: page.draftRevision, doc: current, meta } })
-    assertMayWriteCss(actor, current, ops)
 
     let result
     try {
@@ -374,11 +357,11 @@ export function restoreVersion(ctx: ServiceCtx, actor: ActingAs, pageId: string,
 
 /** Move a page to the bin. Live pages must be unpublished first. */
 export function binPage(ctx: ServiceCtx, actor: ActingAs, pageId: string) {
+  // Whoever can edit a page can delete it, anyone's (Spencer, 2 Dec 2026: "a publisher can create, edit, delete").
+  if (!can(actor, 'page.edit')) throw forbidden()
   const page = requirePage(ctx, pageId)
   if (page.isSystem) throw new AppError('invalid_state', "System pages can't be deleted.")
   if (page.publishedVersionId) throw new AppError('invalid_state', 'This page is live. Take it offline first.')
-  const own = page.createdBy === actor.id && !page.publishedVersionId && !page.wasUnpublished
-  if (!own && !can(actor, 'page.restoreFromBin')) throw forbidden('Only approvers can delete pages made by other people.')
   const children = ctx.db.select({ id: pages.id }).from(pages).where(and(eq(pages.parentId, pageId), isNull(pages.deletedAt))).all()
   if (children.length) throw new AppError('invalid_state', 'This page has pages inside it. Move or delete those first.')
   const linkedFrom = sitePartsLinkingTo(ctx, pageId)
@@ -411,7 +394,7 @@ export function listBin(ctx: ServiceCtx) {
  * it comes back at the top level with "-restored" on the slug, and the caller is told.
  */
 export function restoreFromBin(ctx: ServiceCtx, actor: ActingAs, pageId: string) {
-  if (actor.aiSessionId || !can(actor, 'page.restoreFromBin')) throw forbidden('Only approvers can restore pages from the bin.')
+  if (!can(actor, 'page.restoreFromBin')) throw forbidden('Your role cannot restore pages from the bin.')
   return inTx(ctx, () => {
     const page = ctx.db.select().from(pages).where(and(eq(pages.id, pageId), eq(pages.siteId, ctx.siteId))).get()
     if (!page || !page.deletedAt) throw notFound('That page in the bin')

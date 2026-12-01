@@ -1,25 +1,19 @@
-// An agent proposes a plugin. A person approves it. Rules and always-allow cannot install it.
+// An agent proposes a plugin. A person approves it.
 import { and, eq } from 'drizzle-orm'
-import type { AgentRule } from '../../../shared/agent/rules'
 import { newId } from '../../../shared/ids'
 import { ArchiveError, writeTarGz } from '../../../shared/plugins/archive'
 import { pluginProposals } from '../../db/schema'
 import { audit } from '../audit'
-import { tokenRules, type SignedInAgent } from '../agent/tokens'
 import { inTx, iso, type ServiceCtx } from '../context'
 import { AppError } from '../errors'
 import { preparePluginArchive } from './install'
+import type { SignedInAgent } from '../agent/tokens'
 
 const TEXT_ONLY = 'Upload this plugin from Settings, Plugins. The agent tool accepts text files only.'
-const NEXT_STEPS = 'Nothing is installed until a person approves it on Settings, Plugins. Rules and always-allow cannot install it.'
+const NEXT_STEPS = 'Nothing is installed until a person approves it on Settings, Plugins.'
 const MAX_BYTES = 512 * 1024
 const MAX_FILES = 32
 const TEXT_EXT = /\.(json|html|css|svg)$/
-
-function denyAllRule(rules: AgentRule[]): AgentRule | undefined {
-  const scoped = (rule: AgentRule) => !!(rule.targets.pageTemplates?.length || rule.targets.pagePaths?.length || rule.targets.siteParts?.length)
-  return rules.find((rule) => rule.result === 'deny' && rule.actions === '*' && !scoped(rule))
-}
 
 function packFiles(files: Record<string, string>): Buffer {
   const entries = Object.entries(files)
@@ -49,10 +43,6 @@ function packFiles(files: Record<string, string>): Buffer {
 
 export async function proposePlugin(ctx: ServiceCtx, agent: SignedInAgent, input: { files: Record<string, string>; reason: string }) {
   if (agent.token.access !== 'draft') throw new AppError('forbidden', 'This token is read-only. Ask the site owner for a token that can make drafts.')
-  const deny = denyAllRule(tokenRules(agent.token))
-  if (deny) {
-    throw new AppError('rule_denied', `Rule "${deny.label}" on this token does not allow a plugin proposal, so nothing was saved.`, undefined, { ruleId: deny.id })
-  }
   const archive = packFiles(input.files)
   const prepared = await preparePluginArchive(archive, null)
   const { manifest, hashed } = prepared

@@ -111,7 +111,7 @@ onMounted(load)
               <FwbTableCell>{{ timeAgo(item.createdAt) }}</FwbTableCell>
               <FwbTableCell>{{ kindLabel[item.kind] }}</FwbTableCell>
               <FwbTableCell>{{ item.state === 'live' ? 'Live' : item.state === 'superseded' ? 'Replaced' : item.state === 'building' ? 'Building' : 'Failed' }}</FwbTableCell>
-              <FwbTableCell class="text-sm text-gray-600 dark:text-gray-400">{{ item.error || item.reason || (item.reviewId ? 'From an approval' : '') }}</FwbTableCell>
+              <FwbTableCell class="text-sm text-gray-600 dark:text-gray-400">{{ item.error || item.reason || (item.reviewId ? 'Published by a person or agent' : '') }}</FwbTableCell>
               <FwbTableCell v-if="canRollback">
                 <FwbButton v-if="item.state !== 'live'" color="light" size="sm" @click="rollbackId = item.id">Roll back to this</FwbButton>
               </FwbTableCell>

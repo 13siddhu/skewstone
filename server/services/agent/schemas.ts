@@ -375,6 +375,27 @@ export const publishChangeInput = needsChange.extend({ confirm_url: confirmUrl }
 export const discardChangeInput = needsChange.strict()
 export const undoChangeInput = needsChange.extend({ reason, confirm_url: confirmUrl }).strict()
 
+// ---------------------------------------------------------------------------------------------------------------------
+// The same actions as the builder, for the same roles (2 Dec 2026: a token is its owner)
+
+const pageIdOnly = z.string().trim().min(1).max(80).meta({ description: 'The page id from list_pages or get_page.', examples: ['pg_01KABCDEFGHJKMNPQRSTVWXYZ0'] })
+export const unpublishPageInput = z.object({ page_id: pageIdOnly, reason }).strict()
+export const deletePageInput = z.object({ page_id: pageIdOnly, reason }).strict()
+export const getBrandInput = z.object({}).strict()
+export const setBrandInput = z
+  .object({
+    changes: z.record(z.string(), z.unknown()).meta({ description: 'The brand fields to change, as get_brand returns them: tokens (colours), fonts, logoMediaId, logoDarkMediaId, theme, menuStyle, customCss (site-wide CSS). Fields you leave out stay as they are.' }),
+    reason,
+  })
+  .strict()
+export const getSettingsInput = z.object({}).strict()
+export const updateSettingsInput = z
+  .object({
+    changes: z.record(z.string(), z.unknown()).meta({ description: 'The same site settings an admin can change in the builder (Settings): name, primaryDomain, titlePattern, allowedEmbedProviders, tracking, seo, ai, mail. No secrets, users, tokens, backups or operator actions.' }),
+    reason,
+  })
+  .strict()
+
 export type ActionName = (typeof AGENT_ACTIONS)[number]
 
 // ---------------------------------------------------------------------------------------------------------------------

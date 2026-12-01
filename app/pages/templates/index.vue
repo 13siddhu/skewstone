@@ -74,7 +74,7 @@ onMounted(load)
 
 <template>
   <div class="sb-page">
-    <UiPageHeader title="Page types" description="Rules for which sections a page may and must have. Changes go through approval before they apply to new and existing pages.">
+    <UiPageHeader title="Page types" description="Rules for which sections a page may and must have. Editors and above publish changes; they apply to new pages and to existing pages when next edited.">
       <FwbButton v-if="canEdit" @click="showNew = true"><span class="inline-flex items-center gap-1.5"><UiIcon name="plus" :size="16" /> New page type</span></FwbButton>
     </UiPageHeader>
     <FwbAlert v-if="error" type="danger" class="mb-4">{{ error }}</FwbAlert>

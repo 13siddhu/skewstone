@@ -1,4 +1,4 @@
-// Site parts (header, footer, menus, banner): drafts edited by hand, versions, submit for approval.
+// Site parts (header, footer, menus, banner): drafts edited by hand, versions, publish.
 // Approval and publishing go through the same reviews and publish job as pages.
 // See docs/04-gui.md#site-parts-menus and docs/14-api.md#site-parts-templates-brand.
 import { and, desc, eq, gt, inArray, ne } from 'drizzle-orm'
@@ -7,7 +7,7 @@ import { sameDraft } from '../../shared/clone'
 import type { FieldIssue } from '../../shared/issues'
 import { can } from '../../shared/roles'
 import { defaultSitePartDoc, migrateSitePartDoc, sitePartLinks, validateSitePartDoc, type SitePartDoc, type SitePartKind } from '../../shared/site-parts'
-import { canSubmit, restingState, type WorkflowState } from '../../shared/workflow'
+import { canPublish, restingState, type WorkflowState } from '../../shared/workflow'
 import { draftOps, pages, reviews, siteParts, versions } from '../db/schema'
 import { audit } from './audit'
 import { actorKey, inTx, iso, type ActingAs, type ServiceCtx } from './context'
@@ -53,7 +53,7 @@ export function createSitePart(ctx: ServiceCtx, kind: SitePartKind, key: string,
  * it is approved, so creating one never changes the published site.
  */
 export function addSitePart(ctx: ServiceCtx, actor: ActingAs, input: { kind: 'menu' | 'banner'; label: string }): { id: string; key: string } {
-  if (actor.aiSessionId || !can(actor, 'sitePart.edit')) throw forbidden('Only approvers and admins can add site parts.')
+  if (!can(actor, 'sitePart.edit')) throw forbidden('Only approvers and admins can add site parts.')
   const label = input.label.trim()
   if (!label) throw new AppError('validation_failed', 'Give it a name.', [{ path: 'label', message: 'Give it a name.' }])
   const taken = new Set(ctx.db.select({ key: siteParts.key, kind: siteParts.kind }).from(siteParts).where(eq(siteParts.siteId, ctx.siteId)).all().filter((p) => p.kind === input.kind).map((p) => p.key))
@@ -110,7 +110,7 @@ function withdrawPending(ctx: ServiceCtx, part: SitePartRow, actor: ActingAs): W
  * Conflict if someone else saved since baseRevision.
  */
 export function editSitePart(ctx: ServiceCtx, actor: ActingAs, id: string, baseRevision: number, doc: unknown) {
-  if (actor.aiSessionId || !can(actor, 'sitePart.edit')) throw forbidden('Only approvers and admins can change the header, footer and menus.')
+  if (!can(actor, 'sitePart.edit')) throw forbidden('Only approvers and admins can change the header, footer and menus.')
   return inTx(ctx, () => {
     const part = requireSitePart(ctx, id)
     if (part.workflowState === 'approved') throw new AppError('invalid_state', 'This is being published. Try again in a moment.')
@@ -156,16 +156,16 @@ export function listSitePartVersions(ctx: ServiceCtx, id: string) {
     .all()
 }
 
-/** Submit for approval. Another approver approves, unless self-approval is on (ADR 0005). */
-export function submitSitePart(ctx: ServiceCtx, actor: ActingAs, id: string, input: { note?: string; quiet?: boolean } = {}) {
-  if (actor.aiSessionId || !can(actor, 'sitePart.edit')) throw forbidden()
+/** Seal the draft for publishing (publish-now.ts queues the publish). */
+export function sealSitePartForPublish(ctx: ServiceCtx, actor: ActingAs, id: string) {
+  if (!can(actor, 'sitePart.edit')) throw forbidden()
   return inTx(ctx, () => {
     const part = requireSitePart(ctx, id)
-    if (!canSubmit(part.workflowState)) throw new AppError('invalid_state', part.workflowState === 'in_review' ? 'This is already waiting for approval.' : 'This is being published.')
-    if (part.draftVersionId === part.publishedVersionId) throw new AppError('invalid_state', 'There are no changes to submit.')
+    if (!canPublish(part.workflowState)) throw new AppError('invalid_state', 'This is being published. Try again in a moment.')
+    if (part.draftVersionId === part.publishedVersionId) throw new AppError('invalid_state', 'There are no changes to publish.')
     const doc = readSitePartDoc(ctx, part)
     const checks = sitePartChecks(ctx, part.kind, doc)
-    if (checks.blocking.length) throw new AppError('validation_failed', 'Fix these before submitting.', checks.blocking, { warnings: checks.warnings })
+    if (checks.blocking.length) throw new AppError('validation_failed', 'Fix these before publishing.', checks.blocking, { warnings: checks.warnings })
     const head = getVersionRow(ctx, part.draftVersionId!)
     const summary = part.publishedVersionId ? `Changed the ${part.label.toLowerCase()}` : `New ${part.label.toLowerCase()}`
     let versionId = head.id
@@ -174,15 +174,7 @@ export function submitSitePart(ctx: ServiceCtx, actor: ActingAs, id: string, inp
       versionId = insertVersion(ctx, 'site_part', id, doc, actor, 'submitted', true, summary)
       ctx.db.update(siteParts).set({ draftVersionId: versionId }).where(eq(siteParts.id, id)).run()
     }
-    const reviewId = newId('review', ctx.now().getTime())
-    ctx.db
-      .insert(reviews)
-      .values({ id: reviewId, siteId: ctx.siteId, targetType: 'site_part', targetId: id, versionId, state: 'pending', note: input.note ?? null, changeSummary: summary, submittedBy: actor.id, createdAt: iso(ctx) })
-      .run()
-    ctx.db.update(siteParts).set({ workflowState: 'in_review', updatedAt: iso(ctx) }).where(eq(siteParts.id, id)).run()
-    audit(ctx, actor, 'review.submitted', { type: 'site_part', id }, { reviewId, versionId })
-    if (!input.quiet) notify(ctx, usersWithRoles(ctx, ['approver', 'admin']).filter((u) => u !== actor.id), 'review_requested', `The ${part.label.toLowerCase()} is waiting for approval.`, { type: 'review', id: reviewId })
-    return { reviewId, versionId, summary, warnings: checks.warnings }
+    return { versionId, summary, warnings: checks.warnings }
   })
 }
 

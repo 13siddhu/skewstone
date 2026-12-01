@@ -18,7 +18,7 @@ import { createMediaRenditionsHandler, uploadMedia } from './media'
 import { applyPageOps, createPage } from './pages'
 import { createPublishHandler } from './publish'
 import { createFileReleaseWriter } from './release'
-import { approveReview, submitPage } from './reviews'
+import { publishPageNow } from './publish-now'
 import { STARTER_TEMPLATES } from './seed-data'
 import { updateSettings } from './settings'
 import { createEmbed, createSite } from './site'
@@ -53,14 +53,13 @@ export async function buildDemoGolden(demoRoot: string, opts: { readOnly?: boole
     {
       name: PANTRY,
       primaryDomain: 'demo.skewstone.com',
-      settings: { seo: { allowIndexing: false, robotsTxt: 'User-agent: *\nDisallow: /\n' }, workflow: { selfApproval: true } },
+      settings: { seo: { allowIndexing: false, robotsTxt: 'User-agent: *\nDisallow: /\n' } },
     },
   )
   const ctx: ServiceCtx = { db, siteId, registry, now }
   const { user } = createUser(ctx, { email: DEMO_EMAIL, name: 'Pantry team', role: 'admin', password: DEMO_PASSWORD })
   const actor: ActingAs = { id: user.id, role: user.role, isOperator: false }
   updateSettings(ctx, actor, {
-    workflow: { selfApproval: true },
     seo: { allowIndexing: false, robotsTxt: 'User-agent: *\nDisallow: /\n' },
   })
   for (const [key, rules] of Object.entries(STARTER_TEMPLATES)) createTemplate(ctx, key, rules, user.id)
@@ -131,8 +130,7 @@ export async function buildDemoGolden(demoRoot: string, opts: { readOnly?: boole
       spec.blocks.map((block) => ({ op: 'add_block' as const, block })),
     )
     if (edited.revision === page.draftRevision) throw new Error(`No blocks were added to ${spec.title}.`)
-    const submitted = submitPage(ctx, actor, page.id, { note: 'Demo snapshot' })
-    approveReview(ctx, actor, submitted.reviewId, { versionId: submitted.versionId })
+    publishPageNow(ctx, actor, page.id, { note: 'Demo snapshot' })
   }
   await drain(ctx, handlers)
   const home = db.select({ title: pages.title }).from(pages).where(eq(pages.slug, '')).get()

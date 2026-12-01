@@ -83,7 +83,6 @@ async function createPage() {
 const states = [
   { value: '', name: 'All' },
   { value: 'draft', name: 'Drafts' },
-  { value: 'in_review', name: 'Waiting for approval' },
   { value: 'published', name: 'Live' },
   { value: 'unpublished', name: 'Offline' },
 ]
@@ -101,7 +100,7 @@ function setState(value: string) {
 
 <template>
   <div class="sb-page">
-    <UiPageHeader title="Pages" description="Every page on the site. Changes go live after approval.">
+    <UiPageHeader title="Pages" description="Every page on the site. Whoever can edit a page publishes it.">
       <template v-if="canEdit">
         <FwbButton color="light" @click="navigateTo('/pages/new-assistant')">
           <span class="inline-flex items-center gap-2"><UiIcon name="sparkles" :size="16" /> New page with the assistant</span>

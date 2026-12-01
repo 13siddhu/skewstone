@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { api, ApiError } from '../../utils/api'
-import { canSubmit, statusLabel, type WorkflowState } from '#shared/workflow'
+import { canPublish, statusLabel, type WorkflowState } from '#shared/workflow'
 import { can } from '#shared/roles'
 import type { TemplateRules } from '#shared/templates'
 import { blockCatalog, blockLabel, setPluginCatalog, type CatalogItem, type PluginCatalogBlock } from '../../utils/block-fields'
@@ -48,7 +48,7 @@ let pending = false
 
 const edited = ref(false)
 const hasChanges = computed(() => edited.value || (!!pack.value && pack.value.draftVersionId !== pack.value.publishedVersionId))
-const canSubmitNow = computed(() => canEdit.value && pack.value && canSubmit(pack.value.workflowState) && hasChanges.value && saveStatus.value !== 'saving')
+const canSubmitNow = computed(() => canEdit.value && pack.value && canPublish(pack.value.workflowState) && hasChanges.value && saveStatus.value !== 'saving')
 
 function sampleProps(type: string): Record<string, unknown> {
   return { ...(catalog.value.find((block) => block.type === type)?.sample ?? {}) }
@@ -217,7 +217,6 @@ onBeforeUnmount(() => {
     </UiPageHeader>
     <FwbAlert v-if="error" type="danger" class="mb-4">{{ error }}</FwbAlert>
     <FwbAlert v-else-if="saved" type="success" class="mb-4">{{ saved }}</FwbAlert>
-    <p v-if="review && pack?.workflowState === 'in_review'" class="mb-4 text-sm text-gray-700 dark:text-gray-300">This is waiting for approval. Editing it will withdraw the review so it can be submitted again. <NuxtLink :to="`/approvals/${review.id}`">Open the review</NuxtLink>.</p>
     <p v-if="loading" class="text-gray-500 dark:text-gray-400">Loading…</p>
     <form v-else-if="doc" class="max-w-3xl space-y-8" @submit.prevent>
       <div class="max-w-md">
@@ -225,7 +224,7 @@ onBeforeUnmount(() => {
       </div>
       <section>
         <h2 class="mb-1 text-lg font-semibold text-gray-900 dark:text-gray-100">Allowed and required sections</h2>
-        <p class="mb-4 text-sm text-gray-600 dark:text-gray-400">Allowed sections can be added to a page of this type. Required sections must be present before the page can be submitted. A required Hero can also be a video hero.</p>
+        <p class="mb-4 text-sm text-gray-600 dark:text-gray-400">Allowed sections can be added to a page of this type. Required sections must be present before the page can be published. A required Hero can also be a video hero.</p>
         <div v-for="[category, blocks] in grouped" :key="category" class="mb-5">
           <h3 class="mb-2 text-sm font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">{{ category }}</h3>
           <div class="divide-y divide-gray-100 dark:divide-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800">

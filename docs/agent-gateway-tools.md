@@ -1121,19 +1121,20 @@ Kind: decide. REST: `POST /agent/v1/changes/{change_id}/publish`.
 | Field | Type | Required | Meaning |
 | --- | --- | --- | --- |
 | `change_id` | string (max 80 chars) | yes | The change to act on: the `change.id` returned by an edit tool. |
+| `confirm_url` | string (max 2048 chars) | no | The exact live address the person said yes to, for example "https://example.org/spring-appeal/". Needed to publish a page by your role (if_you_publish.confirm_url). Only send it after the person has confirmed that address. |
 
 ### Description sent to the AI
 
 ```text
-Make a change live NOW if a rule allows it; otherwise send it for approval. Evaluates the change against this token's rules. If a rule allows every part of it (and no safety floor applies) it is approved and published within seconds. If not, it is sent for approval exactly as request_publish does, and `result.published` is false. It never publishes part of a change.
+Make a change live NOW if a rule allows it; otherwise send it for approval. Evaluates the change against this token's rules. If a rule allows every part of it (and no safety floor applies) it is approved and published within seconds. A change to one page can also go live by the owner's role (get_site `you.role`, `you.can_update` has "pages") once the person has confirmed the exact live address: send it as `confirm_url` (`if_you_publish.confirm_url` says which). Without that, a publisher or editor token gets confirmation_required, and other tokens send it for approval exactly as request_publish does, with `result.published` false. It never publishes part of a change.
 Use when: The person told you to make it live, and preview_change says goes_live. An emergency edit like a 3am link takedown that the token's rules cover.
 Not when: The person has not seen or agreed to the change (unless they pre-authorised this kind of edit). You are unsure what the change does: preview_change first.
 First: preview_change and read `if_you_publish`.
 Effect: LIVE. If `result.published` is true the public site changes within seconds, the audit log records "approved by rule", and the owner is emailed. Check with get_change that status is "published". Undo with undo_change.
 Who: Draft tokens. Live only if a rule (or always-allow) says publish; otherwise sent to a person.
 Returns: The change reply (see REPLIES in the server instructions) plus `result` (what this call did). `result.published` (true = going live) and `result.sent_for_review`.
-Errors: rule_denied: A rule refuses this change. Do not retry. Discard it and tell the person. rate_limited: Too many publishes. Wait, or use request_publish.
-Example: {"change_id":"chg_01KABCDEFGHJKMNPQRSTVWXYZ0"}
+Errors: rule_denied: A rule refuses this change. Do not retry. Discard it and tell the person. rate_limited: Too many publishes. Wait, or use request_publish. confirmation_required: Publishing by role needs the person's yes to the exact address. Ask them, then send `confirm_url`.
+Example: {"change_id":"chg_01KABCDEFGHJKMNPQRSTVWXYZ0","confirm_url":"https://example.org/spring-appeal/"}
 ```
 
 ## discard_change
@@ -1249,7 +1250,7 @@ Example: {"files":{"plugin.json":"{\"id\":\"acme-note\"}","note.html":"<section>
 | --- | --- | --- | --- |
 | `validation_failed` | 400 | An input was missing, the wrong shape, or the edit would make a page or site part invalid. | Read `error.message` and `error.fields` (each has a `path` and a `message`). Fix exactly those inputs and call again. Nothing was changed. |
 | `unauthenticated` | 401 | The bearer token is missing, wrong, expired or revoked. | Do not retry. Tell the person the token is not valid and that the site owner must make a new one. |
-| `forbidden` | 403 | This token may not do that: it is read-only, or the call came from an address the token does not allow. | Do not retry. Tell the person what you were trying to do and that the site owner needs to give the token draft access. |
+| `forbidden` | 403 | This token may not do that: it is read-only, the person who owns it has a role that cannot change this (see get_site you.cannot_update), or the call came from an address the token does not allow. | Do not retry. Tell the person what you were trying to do and that the site owner needs to give the token draft access. |
 | `not_found` | 404 | The page, section, menu item or change does not exist (or belongs to another token). | Look the thing up again with list_pages, get_page, get_site_part or list_changes and use the exact id or address returned. |
 | `conflict` | 409 | Someone else changed the same draft a moment ago. | Call get_page (or get_site_part) again to see the current content, then redo your edit on top of it. |
 | `invalid_state` | 409 | The thing is in the wrong state for this: a page waiting for approval cannot be edited, a published change cannot be edited, an empty change cannot be published. | Read `error.message`; it says what state it is in. Usually: wait, or start a new change by leaving out change_id, or ask a person. |
@@ -1259,6 +1260,7 @@ Example: {"files":{"plugin.json":"{\"id\":\"acme-note\"}","note.html":"<section>
 | `agent_paused` | 403 | This token, or all agent access to the site, is paused. A token is paused by an admin or automatically after repeated blocked attempts. | Do not retry. Tell the person the agent is paused and an admin can resume it. |
 | `no_matches` | 422 | Nothing matched what you asked to change. | Use search_content or find_links to see how the text or link is really written (spelling, formatting splits, a different address) and call again. |
 | `match_count_mismatch` | 409 | The number of matches differs from `expected_matches`. Nothing was changed. | Look at `error.found` and `error.actual`. If the real number makes sense, tell the person and call again with expected_matches set to it. If it is a surprise, stop and ask. |
+| `confirmation_required` | 428 | publish_change would publish this page by the owner's role, and that needs the person to confirm the exact live address first. Nothing was published. | Show the person the page and the address in `error.confirm_url`. Ask them to say yes to that address. Only after they say yes, call publish_change again with `confirm_url` set to it. Never fill it in without their yes. Or use request_publish to send it to a person. |
 | `internal` | 500 | Something went wrong on the server. | Retry once after a few seconds. If it fails again, stop and tell the person; give them the time and what you were doing. |
 
 ## Recipes
@@ -1401,6 +1403,7 @@ GOAL: the change {change_id} is live if your rules allow it and the person wants
 2. Decide:
    - The person has not agreed yet: ask. Show them the summary. Wait for a yes.
    - outcome "goes_live" and the person said to publish: publish_change.
+   - "if_you_publish.confirm_url" is set: your role can publish this page. Show the person that exact address and ask them to confirm it. Only after they say yes: publish_change with confirm_url set to it. Never send it without their yes. Without it you get confirmation_required.
    - outcome "goes_to_review", or you are unsure, or the text is legal, medical or about money: request_publish with a note.
    - outcome "refused": discard_change and explain.
 3. publish_change returns "result.published". If true the site changes within seconds: call get_change until status is "published" (status "publishing" means in progress). If false it was sent for review instead: tell the person it is NOT live.

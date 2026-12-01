@@ -73,6 +73,9 @@
           "422": {
             "$ref": "#/components/responses/Error422"
           },
+          "428": {
+            "$ref": "#/components/responses/Error428"
+          },
           "429": {
             "$ref": "#/components/responses/Error429"
           },
@@ -126,6 +129,9 @@
           },
           "422": {
             "$ref": "#/components/responses/Error422"
+          },
+          "428": {
+            "$ref": "#/components/responses/Error428"
           },
           "429": {
             "$ref": "#/components/responses/Error429"
@@ -255,6 +261,9 @@
           "422": {
             "$ref": "#/components/responses/Error422"
           },
+          "428": {
+            "$ref": "#/components/responses/Error428"
+          },
           "429": {
             "$ref": "#/components/responses/Error429"
           },
@@ -339,6 +348,9 @@
           },
           "422": {
             "$ref": "#/components/responses/Error422"
+          },
+          "428": {
+            "$ref": "#/components/responses/Error428"
           },
           "429": {
             "$ref": "#/components/responses/Error429"
@@ -430,6 +442,9 @@
           "422": {
             "$ref": "#/components/responses/Error422"
           },
+          "428": {
+            "$ref": "#/components/responses/Error428"
+          },
           "429": {
             "$ref": "#/components/responses/Error429"
           },
@@ -484,6 +499,9 @@
           "422": {
             "$ref": "#/components/responses/Error422"
           },
+          "428": {
+            "$ref": "#/components/responses/Error428"
+          },
           "429": {
             "$ref": "#/components/responses/Error429"
           },
@@ -537,6 +555,9 @@
           },
           "422": {
             "$ref": "#/components/responses/Error422"
+          },
+          "428": {
+            "$ref": "#/components/responses/Error428"
           },
           "429": {
             "$ref": "#/components/responses/Error429"
@@ -622,6 +643,9 @@
           },
           "422": {
             "$ref": "#/components/responses/Error422"
+          },
+          "428": {
+            "$ref": "#/components/responses/Error428"
           },
           "429": {
             "$ref": "#/components/responses/Error429"
@@ -725,6 +749,9 @@
           "422": {
             "$ref": "#/components/responses/Error422"
           },
+          "428": {
+            "$ref": "#/components/responses/Error428"
+          },
           "429": {
             "$ref": "#/components/responses/Error429"
           },
@@ -814,6 +841,9 @@
           "422": {
             "$ref": "#/components/responses/Error422"
           },
+          "428": {
+            "$ref": "#/components/responses/Error428"
+          },
           "429": {
             "$ref": "#/components/responses/Error429"
           },
@@ -880,6 +910,9 @@
           "422": {
             "$ref": "#/components/responses/Error422"
           },
+          "428": {
+            "$ref": "#/components/responses/Error428"
+          },
           "429": {
             "$ref": "#/components/responses/Error429"
           },
@@ -945,6 +978,9 @@
           },
           "422": {
             "$ref": "#/components/responses/Error422"
+          },
+          "428": {
+            "$ref": "#/components/responses/Error428"
           },
           "429": {
             "$ref": "#/components/responses/Error429"
@@ -1104,6 +1140,9 @@
           "422": {
             "$ref": "#/components/responses/Error422"
           },
+          "428": {
+            "$ref": "#/components/responses/Error428"
+          },
           "429": {
             "$ref": "#/components/responses/Error429"
           },
@@ -1256,6 +1295,9 @@
           },
           "422": {
             "$ref": "#/components/responses/Error422"
+          },
+          "428": {
+            "$ref": "#/components/responses/Error428"
           },
           "429": {
             "$ref": "#/components/responses/Error429"
@@ -1415,6 +1457,9 @@
           },
           "422": {
             "$ref": "#/components/responses/Error422"
+          },
+          "428": {
+            "$ref": "#/components/responses/Error428"
           },
           "429": {
             "$ref": "#/components/responses/Error429"
@@ -1584,6 +1629,9 @@
           "422": {
             "$ref": "#/components/responses/Error422"
           },
+          "428": {
+            "$ref": "#/components/responses/Error428"
+          },
           "429": {
             "$ref": "#/components/responses/Error429"
           },
@@ -1739,6 +1787,9 @@
           "422": {
             "$ref": "#/components/responses/Error422"
           },
+          "428": {
+            "$ref": "#/components/responses/Error428"
+          },
           "429": {
             "$ref": "#/components/responses/Error429"
           },
@@ -1870,6 +1921,9 @@
           },
           "422": {
             "$ref": "#/components/responses/Error422"
+          },
+          "428": {
+            "$ref": "#/components/responses/Error428"
           },
           "429": {
             "$ref": "#/components/responses/Error429"
@@ -2062,6 +2116,9 @@
           "422": {
             "$ref": "#/components/responses/Error422"
           },
+          "428": {
+            "$ref": "#/components/responses/Error428"
+          },
           "429": {
             "$ref": "#/components/responses/Error429"
           },
@@ -2179,6 +2236,9 @@
           },
           "422": {
             "$ref": "#/components/responses/Error422"
+          },
+          "428": {
+            "$ref": "#/components/responses/Error428"
           },
           "429": {
             "$ref": "#/components/responses/Error429"
@@ -2306,6 +2366,9 @@
           },
           "422": {
             "$ref": "#/components/responses/Error422"
+          },
+          "428": {
+            "$ref": "#/components/responses/Error428"
           },
           "429": {
             "$ref": "#/components/responses/Error429"
@@ -2456,6 +2519,9 @@
           },
           "422": {
             "$ref": "#/components/responses/Error422"
+          },
+          "428": {
+            "$ref": "#/components/responses/Error428"
           },
           "429": {
             "$ref": "#/components/responses/Error429"
@@ -2651,6 +2717,9 @@
           },
           "422": {
             "$ref": "#/components/responses/Error422"
+          },
+          "428": {
+            "$ref": "#/components/responses/Error428"
           },
           "429": {
             "$ref": "#/components/responses/Error429"
@@ -2891,6 +2960,9 @@
           "422": {
             "$ref": "#/components/responses/Error422"
           },
+          "428": {
+            "$ref": "#/components/responses/Error428"
+          },
           "429": {
             "$ref": "#/components/responses/Error429"
           },
@@ -3003,6 +3075,9 @@
           },
           "422": {
             "$ref": "#/components/responses/Error422"
+          },
+          "428": {
+            "$ref": "#/components/responses/Error428"
           },
           "429": {
             "$ref": "#/components/responses/Error429"
@@ -3133,6 +3208,9 @@
           "422": {
             "$ref": "#/components/responses/Error422"
           },
+          "428": {
+            "$ref": "#/components/responses/Error428"
+          },
           "429": {
             "$ref": "#/components/responses/Error429"
           },
@@ -3250,6 +3328,9 @@
           },
           "422": {
             "$ref": "#/components/responses/Error422"
+          },
+          "428": {
+            "$ref": "#/components/responses/Error428"
           },
           "429": {
             "$ref": "#/components/responses/Error429"
@@ -3413,6 +3494,9 @@
           "422": {
             "$ref": "#/components/responses/Error422"
           },
+          "428": {
+            "$ref": "#/components/responses/Error428"
+          },
           "429": {
             "$ref": "#/components/responses/Error429"
           },
@@ -3569,6 +3653,9 @@
           "422": {
             "$ref": "#/components/responses/Error422"
           },
+          "428": {
+            "$ref": "#/components/responses/Error428"
+          },
           "429": {
             "$ref": "#/components/responses/Error429"
           },
@@ -3718,6 +3805,9 @@
           },
           "422": {
             "$ref": "#/components/responses/Error422"
+          },
+          "428": {
+            "$ref": "#/components/responses/Error428"
           },
           "429": {
             "$ref": "#/components/responses/Error429"
@@ -4016,6 +4106,9 @@
           "422": {
             "$ref": "#/components/responses/Error422"
           },
+          "428": {
+            "$ref": "#/components/responses/Error428"
+          },
           "429": {
             "$ref": "#/components/responses/Error429"
           },
@@ -4126,6 +4219,9 @@
           },
           "422": {
             "$ref": "#/components/responses/Error422"
+          },
+          "428": {
+            "$ref": "#/components/responses/Error428"
           },
           "429": {
             "$ref": "#/components/responses/Error429"
@@ -4243,6 +4339,9 @@
           "422": {
             "$ref": "#/components/responses/Error422"
           },
+          "428": {
+            "$ref": "#/components/responses/Error428"
+          },
           "429": {
             "$ref": "#/components/responses/Error429"
           },
@@ -4308,6 +4407,9 @@
           },
           "422": {
             "$ref": "#/components/responses/Error422"
+          },
+          "428": {
+            "$ref": "#/components/responses/Error428"
           },
           "429": {
             "$ref": "#/components/responses/Error429"
@@ -4420,6 +4522,9 @@
           "422": {
             "$ref": "#/components/responses/Error422"
           },
+          "428": {
+            "$ref": "#/components/responses/Error428"
+          },
           "429": {
             "$ref": "#/components/responses/Error429"
           },
@@ -4471,7 +4576,7 @@
       "post": {
         "operationId": "publish_change",
         "summary": "Make a change live NOW if a rule allows it; otherwise send it for approval.",
-        "description": "Make a change live NOW if a rule allows it; otherwise send it for approval. Evaluates the change against this token's rules. If a rule allows every part of it (and no safety floor applies) it is approved and published within seconds. If not, it is sent for approval exactly as request_publish does, and `result.published` is false. It never publishes part of a change.\nUse when: The person told you to make it live, and preview_change says goes_live. An emergency edit like a 3am link takedown that the token's rules cover.\nNot when: The person has not seen or agreed to the change (unless they pre-authorised this kind of edit). You are unsure what the change does: preview_change first.\nFirst: preview_change and read `if_you_publish`.\nEffect: LIVE. If `result.published` is true the public site changes within seconds, the audit log records \"approved by rule\", and the owner is emailed. Check with get_change that status is \"published\". Undo with undo_change.\nWho: Draft tokens. Live only if a rule (or always-allow) says publish; otherwise sent to a person.\nReturns: The change reply (see REPLIES in the server instructions) plus `result` (what this call did). `result.published` (true = going live) and `result.sent_for_review`.\nErrors: rule_denied: A rule refuses this change. Do not retry. Discard it and tell the person. rate_limited: Too many publishes. Wait, or use request_publish.\nExample: {\"change_id\":\"chg_01KABCDEFGHJKMNPQRSTVWXYZ0\"}",
+        "description": "Make a change live NOW if a rule allows it; otherwise send it for approval. Evaluates the change against this token's rules. If a rule allows every part of it (and no safety floor applies) it is approved and published within seconds. A change to one page can also go live by the owner's role (get_site `you.role`, `you.can_update` has \"pages\") once the person has confirmed the exact live address: send it as `confirm_url` (`if_you_publish.confirm_url` says which). Without that, a publisher or editor token gets confirmation_required, and other tokens send it for approval exactly as request_publish does, with `result.published` false. It never publishes part of a change.\nUse when: The person told you to make it live, and preview_change says goes_live. An emergency edit like a 3am link takedown that the token's rules cover.\nNot when: The person has not seen or agreed to the change (unless they pre-authorised this kind of edit). You are unsure what the change does: preview_change first.\nFirst: preview_change and read `if_you_publish`.\nEffect: LIVE. If `result.published` is true the public site changes within seconds, the audit log records \"approved by rule\", and the owner is emailed. Check with get_change that status is \"published\". Undo with undo_change.\nWho: Draft tokens. Live only if a rule (or always-allow) says publish; otherwise sent to a person.\nReturns: The change reply (see REPLIES in the server instructions) plus `result` (what this call did). `result.published` (true = going live) and `result.sent_for_review`.\nErrors: rule_denied: A rule refuses this change. Do not retry. Discard it and tell the person. rate_limited: Too many publishes. Wait, or use request_publish. confirmation_required: Publishing by role needs the person's yes to the exact address. Ask them, then send `confirm_url`.\nExample: {\"change_id\":\"chg_01KABCDEFGHJKMNPQRSTVWXYZ0\",\"confirm_url\":\"https://example.org/spring-appeal/\"}",
         "tags": [
           "Decide"
         ],
@@ -4510,6 +4615,9 @@
           "422": {
             "$ref": "#/components/responses/Error422"
           },
+          "428": {
+            "$ref": "#/components/responses/Error428"
+          },
           "429": {
             "$ref": "#/components/responses/Error429"
           },
@@ -4518,7 +4626,8 @@
           }
         },
         "x-example-input": {
-          "change_id": "chg_01KABCDEFGHJKMNPQRSTVWXYZ0"
+          "change_id": "chg_01KABCDEFGHJKMNPQRSTVWXYZ0",
+          "confirm_url": "https://example.org/spring-appeal/"
         },
         "parameters": [
           {
@@ -4537,12 +4646,19 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "properties": {},
+                "properties": {
+                  "confirm_url": {
+                    "description": "The exact live address the person said yes to, for example \"https://example.org/spring-appeal/\". Needed to publish a page by your role (if_you_publish.confirm_url). Only send it after the person has confirmed that address.",
+                    "type": "string",
+                    "maxLength": 2048
+                  }
+                },
                 "required": [],
                 "additionalProperties": false
               },
               "example": {
-                "change_id": "chg_01KABCDEFGHJKMNPQRSTVWXYZ0"
+                "change_id": "chg_01KABCDEFGHJKMNPQRSTVWXYZ0",
+                "confirm_url": "https://example.org/spring-appeal/"
               }
             }
           }
@@ -4591,6 +4707,9 @@
           },
           "422": {
             "$ref": "#/components/responses/Error422"
+          },
+          "428": {
+            "$ref": "#/components/responses/Error428"
           },
           "429": {
             "$ref": "#/components/responses/Error429"
@@ -4673,6 +4792,9 @@
           },
           "422": {
             "$ref": "#/components/responses/Error422"
+          },
+          "428": {
+            "$ref": "#/components/responses/Error428"
           },
           "429": {
             "$ref": "#/components/responses/Error429"
@@ -4770,6 +4892,9 @@
           "422": {
             "$ref": "#/components/responses/Error422"
           },
+          "428": {
+            "$ref": "#/components/responses/Error428"
+          },
           "429": {
             "$ref": "#/components/responses/Error429"
           },
@@ -4863,6 +4988,9 @@
           "422": {
             "$ref": "#/components/responses/Error422"
           },
+          "428": {
+            "$ref": "#/components/responses/Error428"
+          },
           "429": {
             "$ref": "#/components/responses/Error429"
           },
@@ -4955,7 +5083,7 @@
         }
       },
       "Error403": {
-        "description": "forbidden: This token may not do that: it is read-only, or the call came from an address the token does not allow. Do not retry. Tell the person what you were trying to do and that the site owner needs to give the token draft access.\n\nrule_denied: A rule on this token forbids this kind of change (or, for publish_change, forbids publishing it). A deny rule with actions \"*\" also refuses a personality proposal and a plugin proposal. Do not try to get around it by splitting the change or using another tool. Discard the change if you made one, and tell the person plainly what was refused and why. Repeated attempts pause the token.\n\nnever_list: You tried to touch something no agent may ever change: donation forms and embeds, form/data bindings, theme, settings other than a personality proposal, code. A plugin block that is not open to agents is the same refusal. Stop. Tell the person this needs doing by hand in the builder. A personality change is update_soul, and a person approves it. A plugin package is propose_plugin, and a person approves it. Repeated attempts pause the token.\n\nagent_paused: This token, or all agent access to the site, is paused. A token is paused by an admin or automatically after repeated blocked attempts. Do not retry. Tell the person the agent is paused and an admin can resume it.",
+        "description": "forbidden: This token may not do that: it is read-only, the person who owns it has a role that cannot change this (see get_site you.cannot_update), or the call came from an address the token does not allow. Do not retry. Tell the person what you were trying to do and that the site owner needs to give the token draft access.\n\nrule_denied: A rule on this token forbids this kind of change (or, for publish_change, forbids publishing it). A deny rule with actions \"*\" also refuses a personality proposal and a plugin proposal. Do not try to get around it by splitting the change or using another tool. Discard the change if you made one, and tell the person plainly what was refused and why. Repeated attempts pause the token.\n\nnever_list: You tried to touch something no agent may ever change: donation forms and embeds, form/data bindings, theme, settings other than a personality proposal, code. A plugin block that is not open to agents is the same refusal. Stop. Tell the person this needs doing by hand in the builder. A personality change is update_soul, and a person approves it. A plugin package is propose_plugin, and a person approves it. Repeated attempts pause the token.\n\nagent_paused: This token, or all agent access to the site, is paused. A token is paused by an admin or automatically after repeated blocked attempts. Do not retry. Tell the person the agent is paused and an admin can resume it.",
         "content": {
           "application/json": {
             "schema": {
@@ -4996,6 +5124,16 @@
       },
       "Error422": {
         "description": "no_matches: Nothing matched what you asked to change. Use search_content or find_links to see how the text or link is really written (spelling, formatting splits, a different address) and call again.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Error428": {
+        "description": "confirmation_required: publish_change would publish this page by the owner's role, and that needs the person to confirm the exact live address first. Nothing was published. Show the person the page and the address in `error.confirm_url`. Ask them to say yes to that address. Only after they say yes, call publish_change again with `confirm_url` set to it. Never fill it in without their yes. Or use request_publish to send it to a person.",
         "content": {
           "application/json": {
             "schema": {
@@ -5051,6 +5189,7 @@
                   "agent_paused",
                   "no_matches",
                   "match_count_mismatch",
+                  "confirmation_required",
                   "internal"
                 ],
                 "description": "What went wrong, in a form you can act on. See each response for what to do."

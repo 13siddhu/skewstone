@@ -30,15 +30,7 @@ function shot(name: string) {
 
 const mobile = { width: 375, height: 812 }
 
-async function navigate(page: Page, name: RegExp) {
-  await page.getByRole('button', { name: 'Open the menu' }).click()
-  const nav = page.getByRole('navigation', { name: 'Builder' })
-  await expect(nav).toBeInViewport()
-  await nav.getByRole('link', { name }).click()
-  await expect(nav).not.toBeInViewport()
-}
-
-async function visitReviewFlows(page: Page, scheme: 'light' | 'dark') {
+async function visitMobileFlows(page: Page, scheme: 'light' | 'dark') {
   // Phones get a top bar; the navigation opens as a sheet.
   await expect(page.getByRole('button', { name: 'Open the menu' })).toBeVisible()
   await assertNoHorizontalOverflow(page)
@@ -48,22 +40,15 @@ async function visitReviewFlows(page: Page, scheme: 'light' | 'dark') {
   const nav = page.getByRole('navigation', { name: 'Builder' })
   await expect(nav).toBeInViewport()
   await page.screenshot({ path: shot(`admin-mobile-nav-${scheme}.png`) })
-  await nav.getByRole('link', { name: /Approvals/ }).click()
+  await nav.getByRole('link', { name: /^Media$/ }).click()
   await expect(nav).not.toBeInViewport()
-  await expect(page.getByRole('heading', { name: 'Approvals' })).toBeVisible({ timeout: 20_000 })
+  await expect(page.getByRole('heading', { name: 'Media' })).toBeVisible({ timeout: 20_000 })
   await assertNoHorizontalOverflow(page)
-  await page.screenshot({ path: shot(`admin-mobile-approvals-${scheme}.png`), fullPage: true })
 
-  const reviewLink = page.locator('a[href^="/approvals/"]').first()
-  if (await reviewLink.count()) {
-    await reviewLink.click()
-    await expect(page.getByRole('heading', { name: /Review:/ })).toBeVisible({ timeout: 20_000 })
-    await assertNoHorizontalOverflow(page)
-    await page.screenshot({ path: shot(`admin-mobile-review-${scheme}.png`), fullPage: true })
-    await navigate(page, /Approvals/)
-  }
-
-  await navigate(page, /^Pages$/)
+  await page.getByRole('button', { name: 'Open the menu' }).click()
+  await expect(nav).toBeInViewport()
+  await nav.getByRole('link', { name: /^Pages$/ }).click()
+  await expect(nav).not.toBeInViewport()
   await expect(page.getByRole('heading', { name: 'Pages' })).toBeVisible({ timeout: 20_000 })
   const winter = page.getByRole('link', { name: 'Winter appeal' })
   await expect(winter).toBeVisible()
@@ -80,29 +65,21 @@ async function visitReviewFlows(page: Page, scheme: 'light' | 'dark') {
   await assertNoHorizontalOverflow(page)
   await page.screenshot({ path: shot(`admin-mobile-editor-${scheme}.png`), fullPage: true })
 
-  if (await page.getByRole('button', { name: 'Submit for approval' }).count()) {
-    await page.getByRole('button', { name: 'Submit for approval' }).click()
-    const issues = page.getByTestId('submit-issues')
-    if (await issues.isVisible().catch(() => false)) {
-      await assertNoHorizontalOverflow(page)
-      await page.screenshot({ path: shot(`admin-mobile-validation-${scheme}.png`), fullPage: true })
-    }
-  }
 }
 
-test.describe('admin mobile review flows', () => {
+test.describe('admin mobile flows', () => {
   test.use({ viewport: mobile })
 
   test('does not overflow at 375px in light appearance', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'light' })
     await signIn(page)
-    await visitReviewFlows(page, 'light')
+    await visitMobileFlows(page, 'light')
   })
 
   test('does not overflow at 375px in dark appearance', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'dark' })
     await signIn(page)
     await expect(page.locator('html')).toHaveClass(/dark/, { timeout: 10_000 })
-    await visitReviewFlows(page, 'dark')
+    await visitMobileFlows(page, 'dark')
   })
 })

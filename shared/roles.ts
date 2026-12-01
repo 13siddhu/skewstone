@@ -1,9 +1,10 @@
 // Roles and what each may do. Checked on the server for every route. See docs/04-gui.md#roles.
 
-export const ROLES = ['editor', 'approver', 'admin'] as const
+/** Lowest to highest. Each role has everything the one below has (Spencer, 1 Dec 2026 ladder). */
+export const ROLES = ['publisher', 'editor', 'approver', 'admin'] as const
 export type Role = (typeof ROLES)[number]
 
-const RANK: Record<Role, number> = { editor: 1, approver: 2, admin: 3 }
+const RANK: Record<Role, number> = { publisher: 1, editor: 2, approver: 3, admin: 4 }
 
 export interface Actor {
   id: string
@@ -17,21 +18,23 @@ export function atLeast(role: Role, min: Role): boolean {
 
 /** Minimum role per action. "operator" actions are allowed for operators (and listed admins). */
 const ACTIONS = {
-  'page.read': 'editor',
-  'page.edit': 'editor',
-  'page.submit': 'editor',
+  'page.read': 'publisher',
+  'page.edit': 'publisher',
+  'page.submit': 'publisher',
+  /** Publish a page they can edit with no second person (1 Dec 2026, 21:12). Only through the paths that check it. */
+  'page.publish': 'publisher',
   'page.unpublish': 'approver',
   'page.restoreFromBin': 'approver',
-  'media.upload': 'editor',
+  'media.upload': 'publisher',
   'media.delete': 'approver',
   'review.read': 'approver',
   'review.decide': 'approver',
   'sitePart.edit': 'approver',
-  'embed.read': 'editor',
+  'embed.read': 'publisher',
   'embed.manage': 'approver',
   'redirect.manage': 'approver',
   'release.read': 'approver',
-  'template.read': 'editor',
+  'template.read': 'publisher',
   'template.edit': 'admin',
   'brand.edit': 'admin',
   /** Custom CSS on a section or the brand. Admin only: roles are a ladder, not per-person grants. */

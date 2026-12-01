@@ -143,17 +143,30 @@ export function submitPage(ctx: ServiceCtx, actor: ActingAs, pageId: string, inp
   })
 }
 
+/**
+ * Who publishes their own pages without a second person, in the builder. Only the Publisher role for now: the ladder
+ * gives editors the same, but editors still go through review until that is decided (tests/workflow.test.ts).
+ */
+export function publishesOwnPages(actor: Pick<ActingAs, 'role' | 'isOperator'>): boolean {
+  return actor.role === 'publisher' && can(actor, 'page.publish')
+}
+
 export function approveReview(ctx: ServiceCtx, actor: ActingAs, reviewId: string, input: { versionId: string; overrideReason?: string }) {
   if (actor.aiSessionId) throw forbidden('The assistant cannot approve.')
-  if (!can(actor, 'review.decide')) throw forbidden()
+  const decides = can(actor, 'review.decide')
+  if (!decides && !publishesOwnPages(actor)) throw forbidden()
   return inTx(ctx, () => {
     const review = requireReview(ctx, reviewId)
+    // A publisher publishes their own page with no second person (1 Dec 2026, 21:12). Nothing else.
+    const ownPagePublish = !decides && review.targetType === 'page' && review.submittedBy === actor.id
+    if (!decides && !ownPagePublish) throw forbidden()
     if (review.state !== 'pending') throw new AppError('invalid_state', review.state === 'withdrawn' ? 'This changed after it was submitted. It needs submitting again.' : 'This review has already been decided.')
     if (input.versionId !== review.versionId) throw new AppError('invalid_state', "This isn't the version that was submitted. Reload the review.")
     const target = loadReviewTarget(ctx, review.targetType, review.targetId)
 
     const selfApproved = review.submittedBy === actor.id
-    if (selfApproved && !siteSettings(ctx).workflow.selfApproval) {
+    // The self-approval switch in Settings > Workflow still governs editors, approvers and admins.
+    if (selfApproved && !ownPagePublish && !siteSettings(ctx).workflow.selfApproval) {
       throw forbidden("You can't approve your own changes. Ask another approver, or an admin can turn on self-approval in Settings > Workflow.")
     }
 

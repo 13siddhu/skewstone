@@ -69,7 +69,7 @@ One shape for every error, written so the GUI can show `message` to a person as 
 | `GET /pages/:id/versions` | Editor+ | Version history (sealed versions and the latest autosave) |
 | `GET /pages/:id/versions/:versionId` | Editor+ | One version's document (migrated forward) |
 | `POST /pages/:id/versions/:versionId/restore` | Editor+ | Copy an old version into a new draft snapshot |
-| `POST /pages/:id/submit` | Editor+ | Submit for review: `{ note? }`. Seals a version and pins a review to it. Runs blocking checks first |
+| `POST /pages/:id/publish` | Publisher+ | Publish now, no second person: `{ address, note?, overrideReason? }`. `address` must be the page's address (path, or full URL on the site's domain), else 428 `confirmation_required`. Runs blocking checks first, seals a version and queues a publish |
 | `POST /pages/:id/unpublish` | Approver+ | Take offline: `{ redirectTo? }`. Queues a publish |
 | `DELETE /pages/:id` | Editor+ (own drafts), Approver+ | Move to the bin. Live pages must be unpublished first |
 | `GET /pages/bin` | Approver+ | Pages in the bin |
@@ -87,7 +87,7 @@ One shape for every error, written so the GUI can show `message` to a person as 
 
 ### Site parts, templates, brand
 
-Same pattern as pages: `GET /site-parts`, `GET /site-parts/:id`, `GET /site-parts/:id/versions`, `POST /site-parts/:id/ops`, `POST /site-parts/:id/submit` (edits and submit: approvers and admins). Site parts are small, so their one operation is `{ op: 'replace', doc }` with the whole document, checked against the schema for its kind (`shared/site-parts.ts`). Menu links point at page ids, so they follow page moves; a link to a page that no longer exists blocks the edit, and a link to a page that is not live yet is a warning. A page a menu links to can't be binned until the link is removed. Templates and the brand pack follow the same shape under `/templates` and `/brand` (admins only). `GET /brand`, `POST /brand/ops` (`{ op: 'replace', doc }`), `POST /brand/submit` and `GET /brand/versions` edit the one brand pack for the site: colours, fonts, logo, active theme, and the menu look (`simple`, `centred`, `mega`, `hamburger`). The menu look changes how the header presents the same menu tree, and the static renderer reads it from the published brand pack (falling back to the header's own style).
+Same pattern as pages: `GET /site-parts`, `GET /site-parts/:id`, `GET /site-parts/:id/versions`, `POST /site-parts/:id/ops`, `POST /site-parts/:id/publish` (edit and publish: approvers and admins, no second person). Site parts are small, so their one operation is `{ op: 'replace', doc }` with the whole document, checked against the schema for its kind (`shared/site-parts.ts`). Menu links point at page ids, so they follow page moves; a link to a page that no longer exists blocks the edit, and a link to a page that is not live yet is a warning. A page a menu links to can't be binned until the link is removed. Templates (editors and up) and the brand pack (approvers and up) follow the same shape under `/templates` and `/brand`. `GET /brand`, `POST /brand/ops` (`{ op: 'replace', doc }`), `POST /brand/publish` and `GET /brand/versions` edit the one brand pack for the site: colours, fonts, logo, active theme, and the menu look (`simple`, `centred`, `mega`, `hamburger`). The menu look changes how the header presents the same menu tree, and the static renderer reads it from the published brand pack (falling back to the header's own style).
 
 ### Media and embeds
 

@@ -17,7 +17,8 @@ import { authenticateAgent, createAgentToken } from '../server/services/agent/to
 import { editBrand, getBrand } from '../server/services/brand'
 import { applyPageOps, binPage, createPage, getPage, readDoc, requirePage, restoreFromBin } from '../server/services/pages'
 import { unpublishPage } from '../server/services/publish'
-import { enableAlwaysAllow } from '../server/services/agent/tokens'
+import * as tokensModule from '../server/services/agent/tokens'
+import { decideChange } from '../shared/agent/rules'
 import { OPERATIONS } from '../server/services/agent/operations'
 import { readSettings, siteSettingsSchema } from '../shared/settings'
 import { publishBrand, publishPage, publishSitePart, publishTemplate } from '../server/services/publish-now'
@@ -217,18 +218,18 @@ const withSlug = (call: (n: string, i: Record<string, unknown>) => any, slug: st
   call('create_page', { title: 'Spring appeal', page_type: 'standard', slug, sections: [text('Hi')], reason: REASON })
 
 describe('a page is not live until it has a public URL (one rule, every publish path)', () => {
-  it('always-allow cannot put a page live when its only address is a GUID; it can once the page has a public URL', async () => {
+  it("the owner's token cannot put a page live when its only address is a GUID; it can once the page has a public URL", async () => {
     const w = await site()
-    enableAlwaysAllow(w.ctx, w.admin, w.tokenId, { permanent: true, siteName: 'Test charity', password: PASSWORD_FOR_TESTS })
-    const call = asAgent(w, authenticateAgent(w.ctx, w.secret, null))
+    const call = asAgent(w, tokenFor(w, 'publisher'))
     const r = withSlug(call, UUID)
     expect(await code(() => call('publish_change', { change_id: r.change.id }))).toBe('validation_failed')
     expect(await code(() => call('publish_change', { change_id: r.change.id, confirm_url: `/${UUID}` }))).toBe('validation_failed')
     await drain(w)
     expect(isLive(w, r.change.targets[0].id)).toBe(false)
     call('set_page_details', { page_id: r.change.targets[0].id, slug: 'spring-appeal', change_id: r.change.id, reason: REASON })
-    // A public URL is set on the page: always-allow publishes it without a separate confirm_url.
-    expect(call('publish_change', { change_id: r.change.id }).result.published).toBe(true)
+    // A public URL is set: the owner path still wants the person's confirmed address, then it goes live.
+    expect(await code(() => call('publish_change', { change_id: r.change.id }))).toBe('confirmation_required')
+    expect(call('publish_change', { change_id: r.change.id, confirm_url: '/spring-appeal' }).result.published).toBe(true)
     await drain(w)
     expect(isLive(w, r.change.targets[0].id)).toBe(true)
   })
@@ -391,3 +392,26 @@ describe('the agent has full control for its role: branding and settings', () =>
     expect(await code(() => call('update_settings', { changes: { workflow: { selfApproval: true } }, reason: REASON }))).toBe('validation_failed')
   })
 })
+
+// Spencer, 2 Dec 2026 03:04 BKK, told what always-allow is: "i think that we can probably bin it."
+describe('always-allow is gone', () => {
+  it('no switch on the token, no admin route, no script command, no screen, no get_site field', async () => {
+    expect(Object.keys(tokensModule).filter((k) => /alwaysAllow/i.test(k))).toEqual([])
+    expect(Object.keys(agentTokens).filter((k) => /alwaysAllow/i.test(k))).toEqual([])
+    for (const f of ['server/api/v1/agent/tokens/[id]/always-allow.post.ts', 'server/api/v1/agent/tokens/[id]/always-allow.delete.ts', 'app/components/settings/agents/AlwaysAllowDialog.vue']) expect(existsSync(f), f).toBe(false)
+    expect((await import('node:fs')).readFileSync('scripts/agent-token.ts', 'utf8')).not.toMatch(/always-allow/)
+    const w = await site()
+    const cols = (w.ctx.db as any).$client.prepare('PRAGMA table_info(agent_tokens)').all().map((c: { name: string }) => c.name)
+    expect(cols.filter((c: string) => c.startsWith('always_allow'))).toEqual([])
+    const view = asAgent(w, tokenFor(w, 'publisher'))('get_site', {})
+    expect(JSON.stringify(view)).not.toMatch(/always.?allow/i)
+  })
+
+  it('the rules engine has no always-allow outcome: with no rule, nothing publishes by itself', () => {
+    const facts = { target: { type: 'page' as const, id: 'p', path: '/events', template: 'standard', label: 'Events', holdsMoney: false }, actions: ['edit_text' as const], stats: { sectionsTouched: 1, wordsChanged: 3, linksAdded: 0, linksRemoved: 0, newLinkDomains: [] }, floor: [], changeAgeHours: 0 }
+    const d = decideChange([facts as never], { rules: [], alwaysAllow: true, publishesLastHourByRule: {} } as never)
+    expect(d.outcome).not.toBe('publish')
+    expect('viaAlwaysAllow' in d).toBe(false)
+  })
+})
+

@@ -76,11 +76,9 @@ async function publishAPage(page: Page) {
   if (item.state === 'published' && !item.hasUnpublishedChanges) {
     if (publishedHomeHtml()) return
   }
-  const submitted = await apiJson(page, 'POST', `/api/v1/pages/${item.id}/submit`, {
-    overrideReason: 'Needed so the brand look can render on a live page.',
-  })
-  await apiJson(page, 'POST', `/api/v1/reviews/${submitted.reviewId}/approve`, {
-    versionId: submitted.versionId,
+  const full = await apiJson(page, 'GET', `/api/v1/pages/${item.id}`)
+  await apiJson(page, 'POST', `/api/v1/pages/${item.id}/publish`, {
+    address: (full.page as { path: string }).path,
     overrideReason: 'Needed so the brand look can render on a live page.',
   })
   await expect.poll(() => (publishedHomeHtml() ? 'ready' : 'missing'), { timeout: 60_000 }).toBe('ready')

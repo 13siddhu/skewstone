@@ -28,6 +28,10 @@ const assistant = useAssistant(() => props.editor)
 
 const submitting = ref(false)
 const submitError = ref('')
+// The address box is required: publishing sends it, and the API refuses unless it is where the page goes live (the same
+// rule an agent meets with confirm_url). It starts with the page's address so the person sees exactly where it goes.
+const address = ref(props.editor.path)
+watch(() => props.editor.path, (next) => (address.value = next))
 const submitIssues = ref<FieldIssue[]>([])
 // Problems from the submit check, plus any field the last save was turned down for.
 const shownIssues = computed(() => [...props.editor.saveIssues, ...submitIssues.value])
@@ -138,13 +142,17 @@ async function submit() {
   try {
     if (!(await props.editor.flushAll())) {
       submitError.value = props.editor.conflict
-        ? 'Sort out the conflict above before submitting, so the approver sees your latest changes.'
+        ? 'Sort out the conflict above before publishing, so your latest changes go live.'
         : props.editor.held.length
           ? 'Fix the fields marked in red first. What you typed there is kept, but it is not saved until it is valid.'
-          : 'Some changes are not saved yet, so they would not be in what the approver sees. Check your connection and try again.'
+          : 'Some changes are not saved yet, so they would not go live. Check your connection and try again.'
       return
     }
-    await api(`/pages/${props.editor.pageId}/submit`, { method: 'POST', body: {} })
+    if (!address.value.trim()) {
+      submitError.value = 'Fill in the address this page goes live at before publishing.'
+      return
+    }
+    await api(`/pages/${props.editor.pageId}/publish`, { method: 'POST', body: { address: address.value.trim() } })
     emit('submitted')
   } catch (error) {
     if (error instanceof ApiError) {
@@ -153,7 +161,7 @@ async function submit() {
       submitIssues.value = Array.isArray(fields) ? (fields as FieldIssue[]) : []
       if (submitIssues.value[0]) focusIssue(submitIssues.value[0]!)
     } else {
-      submitError.value = 'Could not submit this page.'
+      submitError.value = 'Could not publish this page.'
     }
   } finally {
     submitting.value = false
@@ -176,13 +184,18 @@ async function submit() {
           <button type="button" class="grid size-7 place-items-center rounded-md text-gray-600 hover:bg-white hover:text-gray-900 disabled:opacity-40 disabled:hover:bg-transparent dark:text-gray-400 dark:hover:bg-gray-950 dark:hover:text-white" aria-label="Undo" title="Undo" :disabled="!editor.undoStack.length" @click="editor.undo()"><UiIcon name="back" :size="15" /></button>
           <button type="button" class="grid size-7 place-items-center rounded-md text-gray-600 hover:bg-white hover:text-gray-900 disabled:opacity-40 disabled:hover:bg-transparent dark:text-gray-400 dark:hover:bg-gray-950 dark:hover:text-white" aria-label="Redo" title="Redo" :disabled="!editor.redoStack.length" @click="editor.redo()"><UiIcon name="next" :size="15" /></button>
         </div>
-        <FwbButton v-if="editor.canSubmit" size="sm" :disabled="submitting" @click="submit">
-          {{ submitting ? 'Submitting…' : 'Submit for approval' }}
-        </FwbButton>
+        <template v-if="editor.canSubmit">
+          <label class="sr-only" for="publish-address">Address it goes live at</label>
+          <input id="publish-address" v-model="address" required data-testid="publish-address" class="w-44 rounded-lg border border-gray-300 bg-white px-2 py-1 text-sm text-gray-900 dark:border-gray-700 dark:bg-gray-900 dark:text-white" placeholder="/page-address" aria-describedby="publish-address-help" />
+          <span id="publish-address-help" class="sr-only">Publishing puts the page live at this address. It must match the page's address.</span>
+          <FwbButton size="sm" :disabled="submitting || !address.trim()" data-testid="publish-page" @click="submit">
+            {{ submitting ? 'Publishing…' : 'Publish' }}
+          </FwbButton>
+        </template>
       </div>
     </header>
     <div v-if="submitError || editor.error || labelledIssues.length" class="border-b border-red-200 bg-red-50 px-4 py-3 text-sm text-red-950 dark:border-red-900 dark:bg-red-950 dark:text-red-50" data-testid="submit-issues">
-      <p class="m-0 font-medium">{{ submitError || editor.error || 'Fix these before submitting.' }}</p>
+      <p class="m-0 font-medium">{{ submitError || editor.error || 'Fix these before publishing.' }}</p>
       <ul v-if="labelledIssues.length" class="mt-2 mb-0 list-disc space-y-2 pl-5">
         <li v-for="(item, i) in labelledIssues" :key="`${item.issue.path}-${i}`">
           <button type="button" class="text-left underline decoration-red-400 underline-offset-2 hover:decoration-red-700" @click="focusIssue(item.issue)">

@@ -41,8 +41,7 @@ beforeAll(async () => {
   pageId = created.body.page.id
   const e = await admin.post(`/pages/${pageId}/ops`, { baseRevision: 0, ops: [{ op: 'set_seo', description: 'Our partners' }, { op: 'add_block', block: { type: 'RichText', props: { content: para('our partner') } } }] })
   expect(e.status).toBe(200)
-  const sub = await admin.post(`/pages/${pageId}/submit`, {})
-  const ok = await admin.post(`/reviews/${sub.body.reviewId}/approve`, { versionId: sub.body.versionId })
+  const ok = await admin.post(`/pages/${pageId}/publish`, { address: '/partners' })
   expect((await admin.job(ok.body.jobId)).state).toBe('done')
 })
 afterAll(async () => {
@@ -178,8 +177,7 @@ describe('removing a section that has custom CSS', () => {
     const quoteId = added.body.doc.blocks.find((b: { type: string }) => b.type === 'Quote').id as string
     const styled = await admin.post(`/pages/${id}/ops`, { baseRevision: added.body.revision, ops: [{ op: 'set_block_css', blockId: quoteId, css: sheet }] })
     expect(styled.status).toBe(200)
-    const sub = await admin.post(`/pages/${id}/submit`, {})
-    const ok = await admin.post(`/reviews/${sub.body.reviewId}/approve`, { versionId: sub.body.versionId })
+    const ok = await admin.post(`/pages/${id}/publish`, { address: (await admin.get(`/pages/${id}`)).body.page.path })
     expect((await admin.job(ok.body.jobId)).state).toBe('done')
     const publishedVersionId = (await admin.get(`/pages/${id}`)).body.page.publishedVersionId as string
 

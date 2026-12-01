@@ -177,8 +177,7 @@ test.describe('official plugin catalogue', () => {
     const doc = current.doc as { allowedBlocks: string[] }
     doc.allowedBlocks = [...doc.allowedBlocks, 'match-thermometer/Thermometer']
     await apiJson(page, base, 'POST', `/templates/${standard!.id}/ops`, { baseRevision: current.revision, ops: [{ op: 'replace', doc }] })
-    const submittedType = await apiJson(page, base, 'POST', `/templates/${standard!.id}/submit`, {})
-    const approvedType = await apiJson(page, base, 'POST', `/reviews/${submittedType.reviewId}/approve`, { versionId: submittedType.versionId })
+    const approvedType = await apiJson(page, base, 'POST', `/templates/${standard!.id}/publish`, {})
     await waitJob(page, base, String(approvedType.jobId))
 
     const created = await apiJson(page, base, 'POST', '/pages', { title: 'Match page', template: 'standard', slug: 'match-page' })
@@ -192,8 +191,7 @@ test.describe('official plugin catalogue', () => {
     await expect(page.getByTestId('save-status')).toHaveText('Saved', { timeout: 20_000 })
     await expect.poll(() => previewHtml(page), { timeout: 20_000 }).toContain('Match so far')
 
-    const submitted = await apiJson(page, base, 'POST', `/pages/${pageId}/submit`, {})
-    const approved = await apiJson(page, base, 'POST', `/reviews/${submitted.reviewId}/approve`, { versionId: submitted.versionId })
+    const approved = await apiJson(page, base, 'POST', `/pages/${pageId}/publish`, { address: '/match-page' })
     await waitJob(page, base, String(approved.jobId))
     const published = join(server.dir, 'current', 'match-page', 'index.html')
     await expect.poll(() => (existsSync(published) ? readFileSync(published, 'utf8') : ''), { timeout: 20_000 }).toContain('Match so far')

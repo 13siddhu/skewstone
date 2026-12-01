@@ -39,14 +39,14 @@ const stateClass = (state: string) => (state === 'pending' ? 'sb-status-in_revie
 
 <template>
   <div class="sb-page">
-    <UiPageHeader title="Approvals" description="Changes waiting for a second pair of eyes. Open one to see it on the real page, then publish it or send it back.">
+    <UiPageHeader title="Approvals" description="Custom CSS an AI agent wrote, waiting for a person. Everything else is published by whoever edits it. Open one to see it on the real page, then publish it or send it back.">
       <UiSegmented v-model="filter" label="Show" :options="[{ value: 'pending', label: 'Waiting' }, { value: 'all', label: 'All' }]" />
     </UiPageHeader>
     <FwbAlert v-if="error" type="danger" class="mb-4">{{ error }}</FwbAlert>
     <UiCardGrid v-if="loading">
       <div v-for="n in 3" :key="n" class="h-40 animate-pulse rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900" />
     </UiCardGrid>
-    <UiEmptyState v-else-if="!shown.length" icon="approvals" :title="filter === 'pending' ? 'Nothing waiting' : 'No reviews yet'" :description="filter === 'pending' ? 'When someone submits a page or a site part, it shows up here.' : 'Submitted changes and what happened to them will be listed here.'">
+    <UiEmptyState v-else-if="!shown.length" icon="approvals" :title="filter === 'pending' ? 'Nothing waiting' : 'No reviews yet'" :description="filter === 'pending' ? 'When an agent sends custom CSS for review, it shows up here.' : 'Submitted changes and what happened to them will be listed here.'">
       <FwbButton v-if="filter === 'pending'" color="light" @click="filter = 'all'">Show earlier reviews</FwbButton>
     </UiEmptyState>
     <UiCardGrid v-else>

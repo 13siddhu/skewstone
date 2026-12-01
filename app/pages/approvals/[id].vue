@@ -262,7 +262,7 @@ watch(id, load, { immediate: true })
         This changed after it was submitted. It needs submitting again before it can be approved.
       </FwbAlert>
       <p v-else-if="isOwn && isPending" class="m-0 border-b border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 px-4 py-2 text-sm text-gray-700 dark:text-gray-300">
-        You submitted this. If self-approval isn't on in Settings, another approver will need to approve it.
+        This came from your agent. If self-approval isn't on in Settings > Workflow, another person who can review custom CSS will need to approve it.
       </p>
 
       <div v-if="job || detail.review.state === 'approved' || detail.review.state === 'published' || detail.review.state === 'failed'" class="p-4">

@@ -189,15 +189,20 @@ describe('brand pack over HTTP', () => {
     const saved = await admin.post('/brand/ops', { baseRevision: current.body.revision, ops: [{ op: 'replace', doc }] })
     expect(saved.status).toBe(200)
     expect(saved.body.doc.menuStyle).toBe('hamburger')
-    const sub = await admin.post('/brand/submit', { note: 'New look' })
+    // Was submit -> in_review. Now the admin publishes the look alone; an editor cannot.
+    expect((await editor.post('/brand/publish', { note: 'New look' })).status).toBe(403)
+    const sub = await admin.post('/brand/publish', { note: 'New look' })
     expect(sub.status).toBe(200)
-    expect((await admin.get('/brand')).body.pack.workflowState).toBe('in_review')
+    await admin.job(sub.body.jobId)
+    expect((await admin.get('/brand')).body.pack.workflowState).toBe('published')
   })
 })
 
 
 describe('page types over HTTP', () => {
-  it('lets an admin change rules and forbids an editor', async () => {
+  // Was "lets an admin change rules and forbids an editor" (submit -> in_review). Editors edit, create and publish page
+  // types since 2 Dec 2026; publishers cannot (unit tests: usecase-can-or-cannot, templates).
+  it('lets an editor change, publish and create page types', async () => {
     const list = await admin.get('/templates')
     expect(list.status).toBe(200)
     const campaign = list.body.items.find((t: { key: string }) => t.key === 'campaign')
@@ -205,16 +210,16 @@ describe('page types over HTTP', () => {
     const current = await admin.get(`/templates/${campaign.id}`)
     expect(current.status).toBe(200)
     expect(current.body.doc.requiredBlocks).toContain('DonationEmbed')
-    expect((await editor.post(`/templates/${campaign.id}/ops`, { baseRevision: current.body.revision, ops: [{ op: 'replace', doc: current.body.doc }] })).status).toBe(403)
     const doc = { ...current.body.doc, requiredBlocks: ['Hero'] }
-    const saved = await admin.post(`/templates/${campaign.id}/ops`, { baseRevision: current.body.revision, ops: [{ op: 'replace', doc }] })
+    const saved = await editor.post(`/templates/${campaign.id}/ops`, { baseRevision: current.body.revision, ops: [{ op: 'replace', doc }] })
     expect(saved.status).toBe(200)
     expect(saved.body.doc.requiredBlocks).toEqual(['Hero'])
-    const sub = await admin.post(`/templates/${campaign.id}/submit`, { note: 'Relax the campaign rules' })
+    const sub = await editor.post(`/templates/${campaign.id}/publish`, { note: 'Relax the campaign rules' })
     expect(sub.status).toBe(200)
-    expect((await admin.get(`/templates/${campaign.id}`)).body.template.workflowState).toBe('in_review')
+    await editor.job(sub.body.jobId)
+    expect((await admin.get(`/templates/${campaign.id}`)).body.template.workflowState).toBe('published')
     const created = await admin.post('/templates', { key: 'briefing', rules: { label: 'Briefing', allowedBlocks: ['RichText'] } })
     expect(created.status).toBe(200)
-    expect((await editor.post('/templates', { key: 'other', rules: { label: 'Other', allowedBlocks: ['RichText'] } })).status).toBe(403)
+    expect((await editor.post('/templates', { key: 'other', rules: { label: 'Other', allowedBlocks: ['RichText'] } })).status).toBe(200)
   })
 })

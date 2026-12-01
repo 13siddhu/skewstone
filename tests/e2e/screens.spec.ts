@@ -155,8 +155,7 @@ test('settings, media library and inspector crop', async ({ page }) => {
     const blocks = ((added.doc as { blocks?: { id: string; type: string }[] } | undefined)?.blocks ?? [])
     const quote = blocks.find((block) => block.type === 'Quote')
     expect(quote?.id, 'quote section').toBeTruthy()
-    const submitted = await session('POST', `/api/v1/pages/${pageId}/submit`, { note: 'Publish a plain page so a CSS change can be reviewed against it.' })
-    await session('POST', `/api/v1/reviews/${String(submitted.reviewId)}/approve`, { versionId: submitted.versionId })
+    await session('POST', `/api/v1/pages/${pageId}/publish`, { address: `/css-review-${stamp}`, note: 'Publish a plain page so a CSS change can be reviewed against it.' })
     await expect.poll(async () => {
       const res = await page.request.get(`/api/v1/pages/${pageId}`, { headers: { Origin: origin, Accept: 'application/json' } })
       if (!res.ok()) return `http ${res.status()}`

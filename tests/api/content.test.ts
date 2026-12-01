@@ -39,16 +39,17 @@ describe('pages over HTTP', () => {
     const bad = await editor.post(`/pages/${id}/ops`, { baseRevision: e2.body.revision, ops: [{ op: 'add_block', block: { type: 'Script', props: {} } }] })
     expect(bad.status).toBe(400)
 
-    const sub = await editor.post(`/pages/${id}/submit`, { note: 'Ready' })
+    // Was: editor submits, approver approves (wrong version 409, editor approve 403). Since 2 Dec 2026 the editor
+    // publishes alone; the required address box must hold the page's address (same rule as the agent's confirm_url).
+    expect((await editor.post(`/pages/${id}/publish`, { note: 'Ready' })).status).toBe(428)
+    expect((await editor.post(`/pages/${id}/publish`, { address: '/somewhere-else' })).status).toBe(428)
+    expect((await editor.get(`/pages/${id}`)).body.page.publishedVersionId).toBeNull()
+    // The old submit route is gone (no review is made; unknown paths are not a JSON API answer).
+    expect((await editor.post(`/pages/${id}/submit`, {})).body?.reviewId).toBeUndefined()
+    const sub = await editor.post(`/pages/${id}/publish`, { address: '/winter-appeal', note: 'Ready' })
     expect(sub.status).toBe(200)
-    expect((await editor.get('/reviews')).body.items.map((r: { id: string }) => r.id)).toContain(sub.body.reviewId)
-
-    const wrong = await approver.post(`/reviews/${sub.body.reviewId}/approve`, { versionId: 'ver_wrong' })
-    expect(wrong.status).toBe(409)
-    expect((await editor.post(`/reviews/${sub.body.reviewId}/approve`, { versionId: sub.body.versionId })).status).toBe(403)
-    const ok = await approver.post(`/reviews/${sub.body.reviewId}/approve`, { versionId: sub.body.versionId })
-    expect(ok.status).toBe(200)
-    expect((await approver.job(ok.body.jobId)).state).toBe('done')
+    expect((await editor.job(sub.body.jobId)).state).toBe('done')
+    expect((await editor.get('/reviews')).body.items.filter((r: { state: string }) => r.state === 'pending')).toHaveLength(0)
     const live = await editor.get(`/pages/${id}`)
     expect(live.body.page.workflowState).toBe('published')
     expect(live.body.page.publishedVersionId).toBe(sub.body.versionId)
@@ -81,7 +82,9 @@ describe('pages over HTTP', () => {
 })
 
 describe('site parts over HTTP', () => {
-  it('admin edits the main menu, another approver approves it', async () => {
+  // Was "admin edits the main menu, another approver approves it" (admin self-approve 403). Now whoever can edit the
+  // menu publishes it alone; an editor cannot edit or publish it.
+  it('admin edits and publishes the main menu alone; an editor cannot', async () => {
     const parts = (await editor.get('/site-parts')).body.items as { id: string; key: string }[]
     const menu = parts.find((p) => p.key === 'main')!
     const doc = { schemaVersion: 1, items: [{ id: 'b_home0001', label: 'Home', target: { type: 'url', url: '/' } }] }
@@ -89,11 +92,10 @@ describe('site parts over HTTP', () => {
     const current = (await admin.get(`/site-parts/${menu.id}`)).body
     const e = await admin.post(`/site-parts/${menu.id}/ops`, { baseRevision: current.revision, ops: [{ op: 'replace', doc }] })
     expect(e.status).toBe(200)
-    const sub = await admin.post(`/site-parts/${menu.id}/submit`, {})
+    expect((await editor.post(`/site-parts/${menu.id}/publish`, {})).status).toBe(403)
+    const sub = await admin.post(`/site-parts/${menu.id}/publish`, {})
     expect(sub.status).toBe(200)
-    expect((await admin.post(`/reviews/${sub.body.reviewId}/approve`, { versionId: sub.body.versionId })).status).toBe(403)
-    const ok = await approver.post(`/reviews/${sub.body.reviewId}/approve`, { versionId: sub.body.versionId })
-    await approver.job(ok.body.jobId)
+    await admin.job(sub.body.jobId)
     expect((await admin.get(`/site-parts/${menu.id}`)).body.part.workflowState).toBe('published')
   })
 })

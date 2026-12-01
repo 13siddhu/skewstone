@@ -187,13 +187,13 @@ async function onSubmit() {
   saved.value = ''
   try {
     if (pending) await save()
-    await api(`/templates/${id.value}/submit`, { method: 'POST', body: submitNote.value.trim() ? { note: submitNote.value.trim() } : {} })
+    await api(`/templates/${id.value}/publish`, { method: 'POST', body: submitNote.value.trim() ? { note: submitNote.value.trim() } : {} })
     showSubmit.value = false
     submitNote.value = ''
-    saved.value = 'Submitted for approval.'
+    saved.value = 'Published. New pages of this type use these rules.'
     await load()
   } catch (err) {
-    error.value = err instanceof ApiError ? err.message : 'Could not submit this for approval.'
+    error.value = err instanceof ApiError ? err.message : 'Could not publish this.'
   } finally {
     submitting.value = false
   }
@@ -213,7 +213,7 @@ onBeforeUnmount(() => {
         <span v-if="pack" class="sb-status" :class="`sb-status-${pack.workflowState}`">{{ statusLabel(pack.workflowState, hasChanges) }}</span>
         <span v-if="saveStatus === 'saving'">Saving…</span><span v-else-if="saveStatus === 'saved'">Saved</span>
       </template>
-      <FwbButton v-if="canSubmitNow" :disabled="submitting" @click="showSubmit = true">Submit for approval</FwbButton>
+      <FwbButton v-if="canSubmitNow" :disabled="submitting" @click="showSubmit = true">Publish</FwbButton>
     </UiPageHeader>
     <FwbAlert v-if="error" type="danger" class="mb-4">{{ error }}</FwbAlert>
     <FwbAlert v-else-if="saved" type="success" class="mb-4">{{ saved }}</FwbAlert>
@@ -269,12 +269,12 @@ onBeforeUnmount(() => {
     </form>
     <div v-if="showSubmit" class="fixed inset-0 z-20 flex items-center justify-center bg-black/40 p-4">
       <div class="w-full max-w-md rounded-lg bg-white dark:bg-gray-800 p-5 shadow-lg">
-        <h2 class="mt-0 mb-2 text-lg font-semibold">Submit for approval</h2>
-        <p class="mb-4 text-sm text-gray-600 dark:text-gray-400">These rules will apply to pages of this type after an approver publishes them. Existing live pages are not re-rendered.</p>
-        <FwbInput v-model="submitNote" label="Note for the approver (optional)" />
+        <h2 class="mt-0 mb-2 text-lg font-semibold">Publish this page type</h2>
+        <p class="mb-4 text-sm text-gray-600 dark:text-gray-400">These rules apply to pages of this type as soon as you publish. Existing live pages are not re-rendered.</p>
+        <FwbInput v-model="submitNote" label="Note for the history (optional)" />
         <div class="mt-4 flex justify-end gap-2">
           <FwbButton color="light" :disabled="submitting" @click="showSubmit = false">Cancel</FwbButton>
-          <FwbButton :disabled="submitting" @click="onSubmit">{{ submitting ? 'Submitting…' : 'Submit' }}</FwbButton>
+          <FwbButton :disabled="submitting" @click="onSubmit">{{ submitting ? 'Publishing…' : 'Publish' }}</FwbButton>
         </div>
       </div>
     </div>

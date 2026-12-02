@@ -115,7 +115,19 @@ describe('media', () => {
     const sub = publishPage(s.ctx, s.admin2, page.id)
     await runJobsOnce(s.ctx, handlers)
     await expectCode(() => binMedia(s.ctx, s.admin2, media.id), 'invalid_state')
-    await expectCode(() => binMedia(s.ctx, s.editor, media.id), 'forbidden')
+    await expectCode(() => binMedia(s.ctx, s.editor, media.id), 'invalid_state')
+    await expectCode(() => binMedia(s.ctx, s.publisher, media.id), 'forbidden')
+  })
+})
+
+describe('who may bin media', () => {
+  it('lets an editor bin an unused photo; a publisher cannot', async () => {
+    const s = setup()
+    const dir = mkdtempSync(join(tmpdir(), 'sb-media-'))
+    const { media } = await uploadMedia(s.ctx, s.publisher, { filename: 'spare.jpg', data: await photo(320, 200), mediaDir: dir })
+    await expectCode(() => binMedia(s.ctx, s.publisher, media.id), 'forbidden')
+    binMedia(s.ctx, s.editor, media.id)
+    await expectCode(() => getMedia(s.ctx, media.id), 'not_found')
   })
 })
 

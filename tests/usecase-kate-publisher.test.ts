@@ -91,7 +91,7 @@ describe("Kate's AI token belongs to her account", () => {
     expect(site.you.acting_for_user_id).toBe(w.kate.id)
     expect(site.you.owner_role).toBe('publisher')
     expect(site.you.can_update).toEqual(expect.arrayContaining(['pages', 'unpublish_pages', 'delete_pages']))
-    expect(site.you.cannot_update).toEqual(expect.arrayContaining(['settings', 'menu', 'header', 'footer', 'branding', 'templates', 'plugins', 'plugin_settings', 'users']))
+    expect(site.you.cannot_update).toEqual(expect.arrayContaining(['settings', 'menu', 'header', 'footer', 'branding', 'templates', 'plugins', 'plugin_settings', 'users', 'embeds']))
     expect(site.you.can_update).not.toContain('menu')
   })
 

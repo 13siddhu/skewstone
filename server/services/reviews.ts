@@ -203,7 +203,7 @@ export function addReviewComment(ctx: ServiceCtx, actor: ActingAs, reviewId: str
   return { id }
 }
 
-/** Admins see every publish record; others only see what they published themselves. */
+/** Anyone with review.read (Editor and up) sees every publish record; others only see what they published themselves. */
 
 function namesById(ctx: ServiceCtx, ids: string[]): Map<string, string> {
   const unique = [...new Set(ids.filter(Boolean))]

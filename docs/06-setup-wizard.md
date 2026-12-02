@@ -28,7 +28,7 @@ These become design tokens (a Tailwind theme) used by every block.
 
 - Pick which page templates staff can use (for example Home, Standard, Campaign or donation, Story, News post, Event).
 - For each template, choose which blocks are allowed and any required blocks (a campaign page must include a donation embed, for example).
-- Register donation forms and other embeds (for example Virtuous form IDs) so editors and the agent can pick them by name rather than pasting code. After setup, admins can register more forms in **Forms and embeds**, but only from domains on the admin allow-list (Settings > Security).
+- Register donation forms and other embeds (for example Virtuous form IDs) so editors and the agent can pick them by name rather than pasting code. After setup, editors can register more forms in **Forms and embeds**, but only from domains on the allow-list in Settings > Security (Admin).
 
 ## Step 4: Integrations
 

@@ -201,7 +201,7 @@ describe('publish is the last gate', () => {
 })
 
 describe('publish records', () => {
-  it('lists every publish for an admin2, and only their own for an editor', () => {
+  it('lists every publish for an editor and an admin, and only their own for a publisher', () => {
     const s = setup()
     const mine = createPage(s.ctx, s.admin2, { title: 'Our team', template: 'standard' }).page
     applyPageOps(s.ctx, s.admin2, mine.id, 0, [{ op: 'set_seo', description: 'Meet the team' }])
@@ -210,7 +210,8 @@ describe('publish records', () => {
     applyPageOps(s.ctx, s.admin, page.id, 0, [{ op: 'set_seo', description: 'News from the spring' }])
     publishPage(s.ctx, s.admin, page.id)
     expect(listReviews(s.ctx, s.admin2)).toHaveLength(2)
-    expect(listReviews(s.ctx, s.editor)).toHaveLength(0)
+    expect(listReviews(s.ctx, s.editor).map((r) => r.title).sort()).toEqual(['Our team', 'Spring news'])
+    expect(listReviews(s.ctx, s.publisher)).toHaveLength(0)
     expect(listReviews(s.ctx, s.admin).map((r) => r.title).sort()).toEqual(['Our team', 'Spring news'])
   })
 })

@@ -5,9 +5,9 @@
 // AI assistant or an agent token. They all reach the same core services, which call `can` with the user's own actor.
 //
 // The ladder (Spencer, 2 Dec 2026; ADR 0005, 0007, docs/04-gui.md): Operator (the flag, god mode) > Admin > Editor >
-// Publisher. Editor = everything except settings (menus, brand, site parts, plugins including install, page types, and
-// content). Admin = all of that plus settings (users, domain, integrations, tokens, rollback, and the rest). Approver
-// is gone: migration 0010 made every approver an admin.
+// Publisher. Editor = everything except settings (menus, brand, site parts, plugins including install, page types,
+// forms and embeds, deleting media, publish history, and content). Admin = all of that plus settings (users, domain,
+// integrations, tokens, rollback, and the rest). Approver is gone: migration 0010 made every approver an admin.
 
 /** The content roles, a ladder. Each one is a person who works on the site. */
 export const ROLES = ['publisher', 'editor', 'admin'] as const
@@ -41,12 +41,12 @@ const ACTIONS = {
   /** Whoever can edit a page deletes it and restores it from the bin (Spencer, 2 Dec 2026). */
   'page.restoreFromBin': 'publisher',
   'media.upload': 'publisher',
-  'media.delete': 'admin',
+  'media.delete': 'editor',
   /** The publish log (who published what). */
-  'review.read': 'admin',
+  'review.read': 'editor',
   'sitePart.edit': 'editor',
   'embed.read': 'publisher',
-  'embed.manage': 'admin',
+  'embed.manage': 'editor',
   'redirect.manage': 'admin',
   'release.read': 'admin',
   'template.read': 'publisher',

@@ -84,7 +84,7 @@ async function gateSite() {
   const drain = async () => {
     for (let i = 0; i < 20; i++) if ((await runJobsOnce(w.ctx, handlers)) === 0) return
   }
-  // The site's existing donation form, added once by an admin under Forms and embeds.
+  // The site's existing donation form, added once under Forms and embeds.
   const form = createEmbed(w.ctx, w.admin2, { provider: 'virtuous', name: 'Winter appeal form', config: { formId: 'winter2026' } })
   const editor = addToken(w, { name: 'Kate assistant (editor)', access: 'draft', ownerUserId: w.editor.id }).agent
   const approver = addToken(w, { name: 'Priya assistant (admin)', access: 'draft', ownerUserId: w.admin2.id }).agent
@@ -144,7 +144,7 @@ describe('landing-page gate: a unique page, its template and its plugin, built f
     const g = await gateSite()
     const site = g.ed('get_site', {})
     expect(site.you.owner_role).toBe('editor')
-    expect(site.you.can_update).toEqual(expect.arrayContaining(['pages', 'templates', 'plugin_settings', 'plugins', 'branding', 'menu', 'header', 'footer']))
+    expect(site.you.can_update).toEqual(expect.arrayContaining(['pages', 'templates', 'plugin_settings', 'plugins', 'branding', 'menu', 'header', 'footer', 'embeds']))
     expect(site.you.cannot_update).toEqual(expect.arrayContaining(['settings', 'users']))
     expect(g.ed('get_brand', {}).doc).toBeTruthy()
 

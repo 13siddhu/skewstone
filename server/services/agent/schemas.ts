@@ -4,7 +4,7 @@
 import { z } from 'zod'
 import { AGENT_ACTIONS } from '../../../shared/agent/rules'
 import { SECTION_CSS_MAX_BYTES } from '../../../shared/css/limits'
-import { SITE_PART_KINDS, SOCIAL_NETWORKS } from '../../../shared/site-parts'
+import { HEADER_STYLES, HEADER_STYLE_HELP, SITE_PART_KINDS, SOCIAL_NETWORKS } from '../../../shared/site-parts'
 
 const id = (what: string, example: string) => z.string().trim().min(1).max(80).meta({ description: what, examples: [example] })
 
@@ -389,6 +389,7 @@ export const setFooterInput = z
       .optional()
       .meta({ description: 'The FULL list of social links, in order (it replaces the list). Read it first with get_site_part kind "footer" and send it back with your change. [] removes them all.' }),
     layout: z.enum(['simple', 'columns']).optional().meta({ description: '"simple" is the stacked footer. "columns" shows the logo, tagline, about text, a contact column and a links column. Leave out to keep the current layout.' }),
+    appearance: z.enum(['light', 'dark']).optional().meta({ description: '"light" is the footer on the page background. "dark" is the footer on the brand\'s dark ink colour with light text. Leave out to keep it.' }),
     tagline: z
       .object({ lead: z.string().trim().min(1).max(60).meta({ description: 'The first words of the tagline.' }), accent: z.string().trim().max(60).optional().meta({ description: 'Words shown in the accent colour after the lead.' }) })
       .strict()
@@ -414,6 +415,15 @@ const utilityLink = z
   })
   .strict()
 
+const headerButton = z
+  .object({
+    label: z.string().trim().min(1).max(30).meta({ description: 'The words on the button (1 to 30 characters), for example "Donate" or "Give food".' }),
+    url: z.string().trim().max(2048).optional().meta({ description: 'An address starting with https://, http://, mailto:, tel: or /.' }),
+    page_id: z.string().trim().max(80).optional().meta({ description: 'The id of a page on this site, instead of url. Use list_pages for ids.' }),
+    icon: z.enum(['heart']).nullable().optional().meta({ description: '"heart" draws a small heart before the words. null or left out: no heart.' }),
+  })
+  .strict()
+
 export const setHeaderInput = z
   .object({
     utility: z
@@ -421,16 +431,23 @@ export const setHeaderInput = z
       .optional()
       .meta({ description: 'The small link above the bar: { "label", "url" } or { "label", "page_id" }. Give url or page_id, not both. null removes the small link. It has no heart icon. Leave out to keep the current small link.' }),
     over_hero: z.boolean().optional().meta({ description: 'True: the header is see-through over a hero at the top of the page, and solid once the page is scrolled. False: the normal solid header. Leave out to keep the current setting. Without JavaScript the header stays solid either way.' }),
+    button: z
+      .union([headerButton, z.null()])
+      .optional()
+      .meta({ description: 'The header button (usually Donate or Give): { "label", "url" } or { "label", "page_id" }, optionally with icon "heart". It creates the button if there is none, or replaces its words, target and heart. null removes the button. Leave out to keep it.' }),
     icon: z
       .enum(['heart'])
       .nullable()
       .optional()
-      .meta({ description: '"heart" draws a small heart on the Donate button that is already on the header. null removes that heart. It does not create or remove the button, and it does not change the button\'s words or where it goes. If the header has no Donate button, the call fails and nothing is changed.' }),
+      .meta({ description: '"heart" draws a small heart on the header button. null removes that heart. Only the heart changes. If the header has no button (and you are not adding one with `button`), the call fails and nothing is changed.' }),
+    style: z.enum(HEADER_STYLES).optional().meta({ description: `The header layout: ${HEADER_STYLES.map((s) => `"${s}" (${HEADER_STYLE_HELP[s]})`).join(' ')} Leave out to keep it.` }),
+    appearance: z.enum(['light', 'dark']).optional().meta({ description: '"light" is the bar on the page background. "dark" is the bar on the brand\'s dark ink colour with light text. Leave out to keep it.' }),
+    menu_key: z.string().trim().min(1).max(40).optional().meta({ description: 'The key of an existing menu that the header shows. Use get_site_part with kind "menu" for the keys. Leave out to keep it.' }),
     change_id: changeId,
     reason,
   })
   .strict()
-  .refine((v) => [v.utility, v.over_hero, v.icon].some((x) => x !== undefined), { message: 'Give at least one thing to change.' })
+  .refine((v) => [v.utility, v.over_hero, v.icon, v.button, v.style, v.appearance, v.menu_key].some((x) => x !== undefined), { message: 'Give at least one thing to change.' })
 
 export const listMediaInput = z
   .object({

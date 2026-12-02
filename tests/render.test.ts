@@ -74,6 +74,9 @@ describe('public-site renderer', () => {
     expect(rendered.html).toContain('<style>' + THEME_CSS + '</style>')
     expect(rendered.html).toContain(STYLE_HASH)
     expect(rendered.csp).toContain(`style-src 'self' ${STYLE_HASH}`)
+    expect(rendered.csp).not.toContain('cdn.virtuoussoftware.com')
+    expect(rendered.csp).not.toContain('cdn.jsdelivr.net')
+    expect(rendered.csp).toContain("frame-src 'none'")
     expect(rendered.html).toContain('<h1>Keep them warm</h1>')
     expect(rendered.html).toContain('Every night this winter.')
     expect(rendered.html).toContain('They gave him a second chance.')
@@ -497,6 +500,16 @@ http {
     expect(rendered.html).not.toContain('bg-warm')
     expect(rendered.html).toContain('src="/embed.js"')
     expect(rendered.csp).toContain("script-src 'self' https://cdn.virtuoussoftware.com")
+    expect(rendered.csp).toContain('https://cdn.jsdelivr.net')
+    expect(rendered.csp).toContain("style-src 'self'")
+    expect(rendered.csp).toContain('https://cdn.virtuoussoftware.com')
+    expect(rendered.csp).toMatch(/style-src[^;]*https:\/\/cdn\.virtuoussoftware\.com/)
+    expect(rendered.csp).toMatch(/style-src[^;]*https:\/\/cdnjs\.cloudflare\.com/)
+    expect(rendered.csp).toMatch(/connect-src[^;]*https:\/\/forms\.virtuoussoftware\.com/)
+    expect(rendered.csp).toMatch(/frame-src[^;]*https:\/\/www\.google\.com/)
+    expect(rendered.csp).toMatch(/frame-src[^;]*https:\/\/js\.hcaptcha\.com/)
+    expect(rendered.csp).not.toContain("frame-src 'none'")
+    expect(rendered.csp).toMatch(/font-src[^;]*https:\/\/cdnjs\.cloudflare\.com/)
     expect(rendered.csp).not.toContain('unsafe-inline')
     expect(rendered.csp).not.toContain('unsafe-eval')
     expect(EMBED_JS).toContain('searchParams.set("amount"')
@@ -524,6 +537,17 @@ http {
     })
     expect(rupees.html).toContain('₹50')
     expect(rupees.html).toContain('₹500')
+    // The block can set the preview symbol to match the page, whatever the form's own setting.
+    const pounds = await renderPageHtml({
+      doc: { ...doc, blocks: doc.blocks.map((b) => (b.type === 'DonationEmbed' ? { ...b, props: { ...b.props, currency: '£' } } : b)) },
+      pageId: 'pg_give',
+      versionId: 'ver_1',
+      path: '/give',
+      site: site({ embeds: { emb_00000000000000000000000009: { id: 'emb_00000000000000000000000009', provider: 'virtuous', name: 'Demo form', config: { formId: 'example-form', currency: '₹' } } } }),
+    })
+    expect(pounds.html).toContain('>£50<')
+    expect(pounds.html).toContain('>£500<')
+    expect(pounds.html).not.toContain('₹50<')
     const messy = await renderPageHtml({
       doc,
       pageId: 'pg_give',

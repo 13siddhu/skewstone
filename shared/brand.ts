@@ -1,4 +1,5 @@
 // Brand pack: tokens, fonts, logo and the active theme. One per site. See docs/11-theming.md and docs/13-data-model.md.
+import { HOSTED_FONT_KEYS, HOSTED_FONT_MAX } from './fonts'
 import { z } from 'zod'
 import { cssCautionWarnings } from './css/cautions'
 import { CssRejected, cssIssueMessage, sanitizeCss } from './css/sanitize'
@@ -75,6 +76,8 @@ export const brandDocSchema = z
       .object({
         body: fontFamily.default('system-ui, "Segoe UI", Roboto, Helvetica, Arial, sans-serif'),
         heading: fontFamily.nullable().default(null),
+        /** Self-hosted fonts to load (shared/fonts.ts). Name them in body or heading, or use HOSTED_FONTS[key].stack. */
+        hosted: z.array(z.enum(HOSTED_FONT_KEYS)).max(HOSTED_FONT_MAX, { message: `Use at most ${HOSTED_FONT_MAX} hosted fonts.` }).optional(),
       })
       .strict()
       .default({ body: 'system-ui, "Segoe UI", Roboto, Helvetica, Arial, sans-serif', heading: null }),

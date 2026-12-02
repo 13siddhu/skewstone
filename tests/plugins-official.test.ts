@@ -59,6 +59,20 @@ afterEach(() => {
 })
 
 describe('official plugin sources', () => {
+  it('packs and renders every official plugin from the source tree', async () => {
+    const { readdirSync, statSync } = await import('node:fs')
+    const names = readdirSync(official).filter((name) => statSync(join(official, name)).isDirectory()).sort()
+    expect(names.length).toBeGreaterThanOrEqual(4)
+    expect(names).toEqual(expect.arrayContaining(['gift-tiers', 'match-thermometer', 'testimonials', 'team-grid']))
+    for (const name of names) {
+      const packed = packSource(join(official, name))
+      expect(packed.manifest.id).toBe(name)
+      expect(packed.manifest.blocks.length).toBeGreaterThan(0)
+      const drawn = await testRenderPlugin({ manifest: packed.manifest, files: packed.files })
+      expect(drawn.ok, name).toBe(true)
+    }
+  })
+
   it('renders the match thermometer and the gift tiers from the source tree', async () => {
     const match = packSource(join(official, 'match-thermometer'))
     const gift = packSource(join(official, 'gift-tiers'))
@@ -243,7 +257,7 @@ describe('pack and sign scripts', () => {
     const signed = runScript('plugin-sign.ts', [archive, '--out', `${archive}.sig`], childEnv({ SITEBUILDER_PLUGIN_SIGNING_KEY: keyFile }))
     expect(signed.status, signed.stderr).toBe(0)
     expect(signed.stdout).toContain('id: match-thermometer')
-    expect(signed.stdout).toContain('version: 1.0.0')
+    expect(signed.stdout).toContain('version: 1.1.0')
     expect(signed.stdout).toContain(`keyId: ${made.stdout.match(/keyId: ([0-9a-f]{16})/)?.[1]}`)
     expect(signed.stdout.includes('BEGIN')).toBe(false)
     expect(statSync(`${archive}.sig`).mode & 0o777).toBe(0o644)
@@ -253,7 +267,7 @@ describe('pack and sign scripts', () => {
     expect(existsSync(join(out, 'index.json'))).toBe(true)
     expect(existsSync(join(out, 'index.json.sig'))).toBe(true)
     expect(existsSync(join(out, 'index.html'))).toBe(true)
-    expect(existsSync(join(out, 'packages', 'gift-tiers', '1.0.0', 'gift-tiers-1.0.0.tar.gz'))).toBe(true)
+    expect(existsSync(join(out, 'packages', 'gift-tiers', '1.1.0', 'gift-tiers-1.1.0.tar.gz'))).toBe(true)
     const html = readFileSync(join(out, 'index.html'), 'utf8')
     expect(html).toContain('system-ui')
     expect(html).not.toContain('<script')

@@ -30,7 +30,8 @@
     "restore": "tsx scripts/restore.ts",
     "demo:golden": "tsx scripts/demo-golden.ts",
     "demo:sweep": "tsx scripts/demo-sweep.ts",
-    "install-site": "tsx scripts/install.ts"
+    "install-site": "tsx scripts/install.ts",
+    "fonts": "tsx scripts/fonts-gen.ts"
   },
   "dependencies": {
     "@codemirror/commands": "^6.11.1",

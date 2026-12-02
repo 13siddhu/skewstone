@@ -1,4 +1,5 @@
 // Public theme CSS. Used by the publish renderer and the editor canvas.
+import { hostedFontFaceCss, type HostedFontKey } from './fonts'
 
 export const DEFAULT_THEME_TOKENS = {
   ink: '#1f1b16',
@@ -534,8 +535,8 @@ export const DONATE_PREVIEW_CSS = `
 
 /** Build public CSS from a brand pack, keeping the default rules and swapping tokens and fonts.
  *  Replaces the whole :root block, including --highlight and the derived variables. */
-export function themeCssFromTokens(tokens: ThemeTokens, fonts?: { body: string; heading: string | null }): string {
-  let css = THEME_CSS.replace(/:root \{[^}]+\}/, rootBlock(tokens))
+export function themeCssFromTokens(tokens: ThemeTokens, fonts?: { body: string; heading: string | null; hosted?: readonly HostedFontKey[] }): string {
+  let css = hostedFontFaceCss(fonts?.hosted) + THEME_CSS.replace(/:root \{[^}]+\}/, rootBlock(tokens))
   if (fonts?.body) css = css.replace(/font-family: system-ui, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;/, `font-family: ${fonts.body};`)
   if (fonts?.heading) css += `\nh1, h2, h3, h4, .site-title, .hero h1 { font-family: ${fonts.heading}; }\n`
   return css

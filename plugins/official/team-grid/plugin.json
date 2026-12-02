@@ -1,0 +1,50 @@
+{
+  "id": "team-grid",
+  "name": "Team grid",
+  "version": "1.0.1",
+  "sitebuilder": ">=0.1.0 <0.2.0",
+  "permissions": ["blocks"],
+  "csp": { "img": [], "frame": [], "script": [], "connect": [], "font": [] },
+  "blocks": [
+    {
+      "type": "Team",
+      "v": 1,
+      "label": "Team grid",
+      "category": "Lists",
+      "props": {
+        "type": "object",
+        "fields": {
+          "heading": { "type": "string", "max": 80, "required": true },
+          "intro": { "type": "string", "max": 240, "required": true },
+          "people": {
+            "type": "list",
+            "max": 12,
+            "required": true,
+            "item": {
+              "type": "object",
+              "fields": {
+                "name": { "type": "string", "max": 40, "required": true },
+                "role": { "type": "string", "max": 80, "required": true },
+                "bio": { "type": "string", "max": 200, "required": true },
+                "photo": { "type": "image" }
+              }
+            }
+          }
+        }
+      },
+      "template": "team.html",
+      "css": "team.css",
+      "example": {
+        "heading": "The pantry team",
+        "intro": "Sample portraits for the demo. These are not real volunteers.",
+        "people": [
+          { "name": "Alex", "role": "Coordinator (sample)", "bio": "Opens the door on weekday afternoons and keeps the rota." },
+          { "name": "Sam", "role": "Volunteer (sample)", "bio": "Packs bags and restocks the shelves after a delivery." }
+        ]
+      },
+      "imageSlots": { "people.photo": { "width": 640, "height": 640 } },
+      "agent": { "writable": true, "describe": "A grid of people with names, roles, short bios and optional photos." }
+    }
+  ],
+  "head": []
+}

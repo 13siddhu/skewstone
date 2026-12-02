@@ -68,7 +68,7 @@ describe('no agent-only never-list', () => {
   it('refuses things the owner cannot do with forbidden, never never_list', async () => {
     const w = await world()
     const ed = addToken(w, { name: 'Ed', access: 'draft', ownerUserId: w.editor.id })
-    expect(await code(() => call(w, 'edit_brand', { set: { themeKey: 'x' }, reason: REASON }, ed.agent))).toBe('forbidden')
+    expect(await code(() => call(w, 'update_settings', { patch: { name: 'X' }, reason: REASON }, ed.agent))).toBe('forbidden')
   })
 
   it('says nothing about a never-list in the tool docs or the gateway guide', () => {

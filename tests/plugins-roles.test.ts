@@ -1,5 +1,5 @@
-// Plugin permissions (Spencer, 2 Dec 2026 08:48 BKK): editor and up change a plugin's settings and CSS (the same tier
-// as page types). Approver and up install, remove or update plugin code. One can(), the same for the GUI and tokens.
+// Plugin permissions (Spencer, 2 Dec 2026 18:34 BKK): editor and up change a plugin's settings and CSS, and install,
+// approve, turn on or off, and remove plugins. One can(), the same for the GUI and tokens.
 // The operator-only gates stay: a plugin that loads external addresses waits for an owner.
 import { readFileSync } from 'node:fs'
 import { eq } from 'drizzle-orm'
@@ -60,7 +60,7 @@ const who = (role: Role) => ({ role, isOperator: false })
 describe('the plugin role table', () => {
   it.each([
     ['publisher', { configure: false, install: false }],
-    ['editor', { configure: true, install: false }],
+    ['editor', { configure: true, install: true }],
     ['admin', { configure: true, install: true }],
   ] as const)('%s', (role, want) => {
     expect({ configure: can(who(role), 'plugin.configure'), install: can(who(role), 'plugin.install') }).toEqual(want)
@@ -101,28 +101,29 @@ describe('services follow the table', () => {
     expect(s.ctx.db.select().from(pluginSettings).where(eq(pluginSettings.pluginId, 'css-note')).get()?.css ?? null).toBeNull()
   })
 
-  it('an editor cannot install, approve, reject, turn on or off, uninstall or remove data; an approver can', async () => {
+  it('an editor can install, approve, turn on or off, uninstall and remove data; a publisher cannot', async () => {
     const s = setup()
-    expect(await code(() => installPluginArchive(s.ctx, s.editor, pack(manifest('ed-note')), null))).toBe('forbidden')
-    const row = await installPluginArchive(s.ctx, s.admin2, pack(manifest('ap-note')), null)
-    expect(await code(() => disablePlugin(s.ctx, s.editor, row.id))).toBe('forbidden')
-    await disablePlugin(s.ctx, s.admin2, row.id)
-    expect(await code(() => enablePlugin(s.ctx, s.editor, row.id))).toBe('forbidden')
-    await enablePlugin(s.ctx, s.admin2, row.id)
+    expect(await code(() => installPluginArchive(s.ctx, s.publisher, pack(manifest('ed-note')), null))).toBe('forbidden')
+    const row = await installPluginArchive(s.ctx, s.editor, pack(manifest('ap-note')), null)
+    expect(row.status).toBe('enabled')
+    expect(await code(() => disablePlugin(s.ctx, s.publisher, row.id))).toBe('forbidden')
+    await disablePlugin(s.ctx, s.editor, row.id)
+    expect(await code(() => enablePlugin(s.ctx, s.publisher, row.id))).toBe('forbidden')
+    await enablePlugin(s.ctx, s.editor, row.id)
     await savePluginSettings(s.ctx, s.editor, row.id, { tone: 'warm' })
-    expect(await code(() => uninstallPlugin(s.ctx, s.editor, row.id))).toBe('forbidden')
-    await uninstallPlugin(s.ctx, s.admin2, row.id)
-    expect(await code(() => removePluginData(s.ctx, s.editor, 'ap-note', 'remove plugin data'))).toBe('forbidden')
-    removePluginData(s.ctx, s.admin2, 'ap-note', 'remove plugin data')
+    expect(await code(() => uninstallPlugin(s.ctx, s.publisher, row.id))).toBe('forbidden')
+    await uninstallPlugin(s.ctx, s.editor, row.id)
+    expect(await code(() => removePluginData(s.ctx, s.publisher, 'ap-note', 'remove plugin data'))).toBe('forbidden')
+    removePluginData(s.ctx, s.editor, 'ap-note', 'remove plugin data')
 
     const id = newId('pluginProposal', s.ctx.now().getTime())
     const { token } = createAgentToken(s.ctx, s.admin, { name: 'Night editor', access: 'draft' })
     s.ctx.db.insert(pluginProposals).values({ id, siteId: s.ctx.siteId, tokenId: token.id, agentLabel: 'Night editor', status: 'pending', archive: pack(manifest('prop-note')), signature: null, contentHash: 'x', pluginId: 'prop-note', version: '1.0.0', reason: 'Please.', createdAt: s.ctx.now().toISOString() }).run()
-    expect(listPlugins(s.ctx, s.editor).proposals).toEqual([])
-    expect(listPlugins(s.ctx, s.admin2).proposals.map((p) => p.id)).toEqual([id])
-    expect(await code(() => approvePlugin(s.ctx, s.editor, id))).toBe('forbidden')
-    expect(await code(() => rejectPluginProposal(s.ctx, s.editor, id))).toBe('forbidden')
-    expect(await approvePlugin(s.ctx, s.admin2, id)).toMatchObject({ status: 'enabled', pluginId: 'prop-note' })
+    expect(await code(() => listPlugins(s.ctx, s.publisher))).toBe('forbidden')
+    expect(listPlugins(s.ctx, s.editor).proposals.map((p) => p.id)).toEqual([id])
+    expect(await code(() => approvePlugin(s.ctx, s.publisher, id))).toBe('forbidden')
+    expect(await code(() => rejectPluginProposal(s.ctx, s.publisher, id))).toBe('forbidden')
+    expect(await approvePlugin(s.ctx, s.editor, id)).toMatchObject({ status: 'enabled', pluginId: 'prop-note' })
   })
 
   it('a plugin that loads external addresses still waits for an owner (operator), even for an admin', async () => {
@@ -135,7 +136,7 @@ describe('services follow the table', () => {
 })
 
 describe('the GUI uses the same table', () => {
-  it('Settings shows Plugins to editors; install controls only to admins', () => {
+  it('Settings shows Plugins to editors, including install controls', () => {
     // settings-areas.ts imports a .vue type, so it is read as text here.
     expect(readFileSync(new URL('../app/utils/settings-areas.ts', import.meta.url), 'utf8')).toMatch(/to: '\/settings\/plugins'[^}]*need: 'plugin\.configure'/)
     const page = readFileSync(new URL('../app/pages/settings/plugins/index.vue', import.meta.url), 'utf8')

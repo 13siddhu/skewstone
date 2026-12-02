@@ -227,7 +227,7 @@ describe('install from the repository', () => {
     const s = setup()
     closers.push(s.sqlite)
     const { files } = built(key)
-    await expect(installFromRepository(s.ctx, s.editor, { id: 'match-thermometer', version: '1.1.0', repoUrl: BASE }, deps(files))).rejects.toMatchObject({ code: 'forbidden' })
+    await expect(installFromRepository(s.ctx, s.publisher, { id: 'match-thermometer', version: '1.1.0', repoUrl: BASE }, deps(files))).rejects.toMatchObject({ code: 'forbidden' })
     const installed = await installFromRepository(s.ctx, s.admin, { id: 'match-thermometer', version: '1.1.0', repoUrl: BASE }, deps(files))
     expect(installed).toMatchObject({ status: 'enabled', pluginId: 'match-thermometer', trust: 'official', version: '1.1.0' })
     const row = s.ctx.db.select().from(plugins).where(eq(plugins.pluginId, 'match-thermometer')).get()

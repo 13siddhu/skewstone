@@ -62,8 +62,8 @@ async function catchError(run: () => unknown): Promise<AppError> {
 
 describe('plugin install and boot', () => {
   it('installs an unsigned package for an admin and keeps a slash page that has no plugin', async () => {
-    const { ctx, admin, editor } = setup()
-    const denied = await catchError(() => installPluginArchive(ctx, editor, pack(manifest()), null))
+    const { ctx, admin, editor, publisher } = setup()
+    const denied = await catchError(() => installPluginArchive(ctx, publisher, pack(manifest()), null))
     expect(denied.code).toBe('forbidden')
 
     const slipped = gzipSync(encodeRawTar([{ name: Buffer.from('../x'), typeflag: 48, data: Buffer.from('x') }]))

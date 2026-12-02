@@ -100,3 +100,12 @@ Decided by Spencer (2 Dec 2026, 18:20 BKK). This supersedes the fourth amendment
 - **Section (component) CSS** follows `page.edit`. If you can edit the section, you can edit its CSS. Publishers and editors included, plus the assistant and an agent token acting as its owner.
 - **Brand (site-wide) CSS** follows `brand.edit`, which stays Admin. It is a field of the brand document, not a separate permission.
 - The `design.css` action is removed. Publishing CSS still needs only the right to edit the thing, as in the second amendment.
+
+## Amendment, 2 December 2026 (sixth): Editors do everything except settings
+
+Decided by Spencer (2 Dec 2026, 18:34 BKK).
+
+- **Editor** can do everything except settings: menus, header, footer and banner (`sitePart.edit`); Brand and Design, including site-wide CSS (`brand.edit`); plugins, including install, enable, disable, uninstall and remove data (`plugin.install` and `plugin.configure`); and page types (`template.edit`, already Editor).
+- **Admin** can do all of that plus settings (`settings.manage`, users, redirects, releases, emergency rollback, the audit log, site-wide assistant memory, backups and secrets).
+- **Operator** is unchanged: the flag is still god mode.
+- This supersedes the earlier "only Admin installs plugins" split (fourth amendment) and the fifth amendment's "brand CSS stays Admin". Brand CSS still follows `brand.edit`; that right is now Editor.

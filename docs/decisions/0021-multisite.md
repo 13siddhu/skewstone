@@ -104,7 +104,7 @@ Options and the honest trade-offs are below. The deciding points: the code alrea
 
 Spencer decided that plugins are unique to each site. The same plugin has to be installed separately on every site that wants it. There is no install-level shared plugin library, no per-site version pins against a shared library, and no cross-site upload permissions. Each site's admin installs its own, as today.
 
-- Plugin code stays in the site's database (`plugin_files`), with settings, CSS, on/off and proposals in the existing `plugin_*` tables. `plugin.install` (admin) and `plugin.configure` (editor) keep their current meaning. There is no `plugin.library` action. Origin confirmation by the operator stays as it is today.
+- Plugin code stays in the site's database (`plugin_files`), with settings, CSS, on/off and proposals in the existing `plugin_*` tables. `plugin.install` and `plugin.configure` are both Editor (Spencer, 2 Dec 2026, 18:34 BKK). There is no `plugin.library` action. Origin confirmation by the operator stays as it is today.
 - The work is to make the **process-wide block registry and plugin runtimes per site**, built only from that site's installed plugins, cached by site and a plugin-state version. Site A's plugins and blocks must never appear on or clash with site B's. Two versions of the same plugin, installed on different sites, must coexist in the same process.
 - Trade-offs, accepted: the same plugin is installed and updated separately on each site, and versions can drift apart. At a handful of sites that is fine. A later "copy plugin to another site" helper can be added if it gets annoying; it is out of scope here.
 
@@ -231,7 +231,7 @@ can(principal, site: { id: string; role: SiteRole | null }, action): boolean
 - A site **admin** still has `backups.manage` and `secrets.write` on their own site, as today, but cannot grant the operator flag.
 - **Only an existing operator can grant or revoke the platform operator flag.** `isOperator` comes out of the site user routes. A separate code fix for this grant hole is in progress on `fix/operator-and-cache-gaps`.
 - **All operator actions across sites are audit-logged** (actor, site, action, time). Site-scoped actions are written in that site's audit table; install-level events (site created, operator granted) stay in `install.db`.
-- `plugin.install` and `plugin.configure` keep their roles. There is no `plugin.library` action.
+- `plugin.install` and `plugin.configure` are both Editor (2 Dec 2026, 18:34 BKK). There is no `plugin.library` action.
 - New actions: `members.manage` (site admin, replaces `users.manage` for adding people to that site), `domains.manage` (site admin), `site.create` and `site.delete` (operator).
 - On migration, every existing `is_operator` user becomes a platform operator, and keeps their site membership and role.
 - Memberships are loaded per request (a short cache, invalidated on change). Deactivating an identity kills all its sessions. Removing a membership affects only that site.

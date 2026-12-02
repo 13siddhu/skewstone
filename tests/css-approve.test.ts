@@ -84,23 +84,23 @@ describe('custom CSS: one rule at edit time, the same for everyone', () => {
     const second = publishPage(s.ctx, s.admin2, pageId)
   })
 
-  it('brand customCss follows brand.edit: an editor is refused, an admin can write and publish it', async () => {
+  it('brand customCss follows brand.edit: a publisher is refused, an editor can write and publish it', async () => {
     const s = setup()
     const colour = { ...defaultBrandDoc(), tokens: { ...defaultBrandDoc().tokens, accent: '#123456' } }
     const sheet = `a { color: red } /* ${MARKER} */`
-    expect(code(() => editBrand(s.ctx, s.editor, 0, { ...colour, customCss: sheet }))).toBe('forbidden')
-    expect(message(() => editBrand(s.ctx, s.editor, 0, { ...colour, customCss: sheet }))).toMatch(/brand and design/)
-    const saved = editBrand(s.ctx, s.admin, 0, colour)
-    expect(code(() => publishBrand(s.ctx, s.editor))).toBe('forbidden')
-    publishBrand(s.ctx, s.admin)
+    expect(code(() => editBrand(s.ctx, s.publisher, 0, { ...colour, customCss: sheet }))).toBe('forbidden')
+    expect(message(() => editBrand(s.ctx, s.publisher, 0, { ...colour, customCss: sheet }))).toMatch(/brand and design/)
+    const saved = editBrand(s.ctx, s.editor, 0, colour)
+    expect(code(() => publishBrand(s.ctx, s.publisher))).toBe('forbidden')
+    publishBrand(s.ctx, s.editor)
     while (await runJobsOnce(s.ctx, handlers)) {}
     const colourPurge = s.ctx.db.select().from(jobs).where(eq(jobs.kind, 'purge_cache')).all().at(-1)
     expect((colourPurge?.payload as { tags?: string[] } | undefined)?.tags).toEqual(['shell'])
 
-    const withCss = editBrand(s.ctx, s.admin, saved.revision, { ...colour, customCss: sheet })
+    const withCss = editBrand(s.ctx, s.editor, saved.revision, { ...colour, customCss: sheet })
     expect(withCss.doc.customCss).toContain('color: red')
-    expect(code(() => publishBrand(s.ctx, s.editor))).toBe('forbidden')
-    expect(code(() => publishBrand(s.ctx, s.admin))).toBe('ok')
+    expect(code(() => publishBrand(s.ctx, s.publisher))).toBe('forbidden')
+    expect(code(() => publishBrand(s.ctx, s.editor))).toBe('ok')
     while (await runJobsOnce(s.ctx, handlers)) {}
     const cssPurge = s.ctx.db.select().from(jobs).where(eq(jobs.kind, 'purge_cache')).all().at(-1)
     expect((cssPurge?.payload as { tags?: string[] } | undefined)?.tags).toEqual(['shell'])

@@ -19,12 +19,12 @@ function code(fn: () => unknown): string {
 
 
 describe('brand pack', () => {
-  it('creates a default pack, lets an admin edit and submit, and forbids editors', () => {
+  it('creates a default pack, lets an editor edit and submit, and forbids publishers', () => {
     const s = setup()
     const first = getBrand(s.ctx)
     expect(first.doc.tokens.accent).toBe('#b5471d')
     expect(first.revision).toBe(0)
-    expect(code(() => editBrand(s.ctx, s.editor, 0, defaultBrandDoc()))).toBe('forbidden')
+    expect(code(() => editBrand(s.ctx, s.publisher, 0, defaultBrandDoc()))).toBe('forbidden')
     const next = { ...defaultBrandDoc(), menuStyle: 'mega' as const, tokens: { ...defaultBrandDoc().tokens, accent: '#113399' } }
     const saved = editBrand(s.ctx, s.admin, 0, next)
     expect(saved.revision).toBe(1)

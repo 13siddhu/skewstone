@@ -127,10 +127,10 @@ describe('an admin owner', () => {
 })
 
 describe('the owner\'s role is the limit', () => {
-  it('an owner who was made an editor is refused every management tool, by the same check the builder uses', async () => {
+  it('an owner who was made an editor is refused settings tools, by the same check the builder uses', async () => {
     const w = await world()
     const agent = demote(w, 'editor')
-    for (const [tool, input] of [['update_settings', { patch: { name: 'X' } }], ['invite_user', { email: 'a@example.org', name: 'A', role: 'editor' }], ['edit_brand', { set: { themeKey: 'x' } }], ['update_soul', { text: 'x' }], ['create_redirect', { from_path: '/a', to_path: '/b' }]] as const) {
+    for (const [tool, input] of [['update_settings', { patch: { name: 'X' } }], ['invite_user', { email: 'a@example.org', name: 'A', role: 'editor' }], ['update_soul', { text: 'x' }], ['create_redirect', { from_path: '/a', to_path: '/b' }]] as const) {
       expect(await code(() => call(w, tool, input as Record<string, unknown>, agent)), tool).toBe('forbidden')
     }
     expect(w.ctx.db.select().from(sites).where(eq(sites.id, w.ctx.siteId)).get()!.name).toBe('Test charity')

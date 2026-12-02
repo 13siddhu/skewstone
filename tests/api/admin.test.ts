@@ -176,24 +176,24 @@ describe('assistant sessions over HTTP', () => {
     expect(m.body.error.code).toBe('ai_unavailable')
     expect((await admin2.post(`/ai/sessions/${s.body.session.id}/cancel`)).status).toBe(404)
     expect((await editor.post(`/ai/sessions/${s.body.session.id}/cancel`)).body.session.state).toBe('ended')
-    expect((await editor.post('/ai/sessions', { taskType: 'brand_design', targetId: 'brd_x' })).status).toBe(403)
+    expect((await publisher.post('/ai/sessions', { taskType: 'brand_design', targetId: 'brd_x' })).status).toBe(403)
   })
 })
 
 
 describe('brand pack over HTTP', () => {
-  it('lets an admin change the menu look and colours, and forbids an editor', async () => {
-    const current = await admin.get('/brand')
+  it('lets an editor change the menu look and colours, and forbids a publisher', async () => {
+    const current = await editor.get('/brand')
     expect(current.status).toBe(200)
     expect(current.body.doc.menuStyle).toBe('simple')
-    expect((await editor.post('/brand/ops', { baseRevision: current.body.revision, ops: [{ op: 'replace', doc: current.body.doc }] })).status).toBe(403)
+    expect((await publisher.post('/brand/ops', { baseRevision: current.body.revision, ops: [{ op: 'replace', doc: current.body.doc }] })).status).toBe(403)
     const doc = { ...current.body.doc, menuStyle: 'hamburger', tokens: { ...current.body.doc.tokens, accent: '#113399' } }
-    const saved = await admin.post('/brand/ops', { baseRevision: current.body.revision, ops: [{ op: 'replace', doc }] })
+    const saved = await editor.post('/brand/ops', { baseRevision: current.body.revision, ops: [{ op: 'replace', doc }] })
     expect(saved.status).toBe(200)
     expect(saved.body.doc.menuStyle).toBe('hamburger')
-    const sub = await admin.post('/brand/submit', { note: 'New look' })
+    const sub = await editor.post('/brand/submit', { note: 'New look' })
     expect(sub.status).toBe(200)
-    expect((await admin.get('/brand')).body.pack.workflowState).toBe('approved')
+    expect((await editor.get('/brand')).body.pack.workflowState).toBe('approved')
   })
 })
 

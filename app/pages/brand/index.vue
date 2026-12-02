@@ -329,7 +329,7 @@ onBeforeUnmount(() => {
             <li v-for="(issue, i) in contrastWarnings" :key="i">{{ issue.message }}</li>
           </ul>
         </section>
-        <p v-if="!canEdit" class="text-sm text-gray-500 dark:text-gray-400">Only admins can change the brand and design.</p>
+        <p v-if="!canEdit" class="text-sm text-gray-500 dark:text-gray-400">You cannot change the brand and design.</p>
       </div>
       <div class="lg:sticky lg:top-6 lg:self-start">
         <p class="mb-2 text-sm font-medium text-gray-800 dark:text-gray-200">Preview</p>

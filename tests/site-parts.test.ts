@@ -51,7 +51,7 @@ describe('site parts', () => {
     const draftPage = createPage(s.ctx, s.editor, { title: 'Volunteer', template: 'standard' }).page
     const before = currentRelease(s.ctx)!
 
-    expect(code(() => editSitePart(s.ctx, s.editor, menuId, 0, defaultSitePartDoc('menu')))).toBe('forbidden')
+    expect(code(() => editSitePart(s.ctx, s.publisher, menuId, 0, defaultSitePartDoc('menu')))).toBe('forbidden')
     const doc = {
       schemaVersion: 1,
       items: [

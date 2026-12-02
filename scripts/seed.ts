@@ -65,14 +65,17 @@ for (const [kind, key, label, live] of STARTER_PARTS) {
   }
 }
 
-if (!listEmbeds(ctx).some((e) => e.provider === 'virtuous')) {
-  createEmbed(ctx, actor, { provider: 'virtuous', name: 'Example donation form', config: { formId: 'example-form' } })
-  log('added sample Virtuous embed')
+// A fresh install starts with a draft home page (slug "" is /), not a stray "About us" (gap list G9, 2 Dec 2026).
+// It is a draft with no sections: the first person or agent fills it and publishes. Existing sites are left alone.
+if (!db.select({ id: pages.id }).from(pages).where(eq(pages.slug, '')).get()) {
+  createPage(ctx, actor, { title: 'Home', template: 'home', slug: '' })
+  log('added draft Home page')
 }
 
-if (!db.select({ id: pages.id }).from(pages).where(eq(pages.slug, 'about-us')).get()) {
-  createPage(ctx, actor, { title: 'About us', template: 'standard', slug: 'about-us' })
-  log('added sample page About us')
+// The sample donation form is sample content, so it comes with the other samples only.
+if (process.env.SEED_SAMPLE_PAGES === '1' && !listEmbeds(ctx).some((e) => e.provider === 'virtuous')) {
+  createEmbed(ctx, actor, { provider: 'virtuous', name: 'Example donation form', config: { formId: 'example-form' } })
+  log('added sample Virtuous embed')
 }
 if (process.env.SEED_SAMPLE_PAGES === '1' && !db.select({ id: pages.id }).from(pages).where(eq(pages.slug, 'winter-appeal')).get()) {
   const { page } = createPage(ctx, actor, { title: 'Winter appeal', template: 'campaign', slug: 'winter-appeal' })

@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-11-17
+- **Superseded in part (2 Dec 2026, proposed):** "One site per install" and the operator flag on a user row are replaced by [ADR 0021](0021-multisite.md). The Compose install and Cloudflare Access decisions stand.
 
 ## Context
 

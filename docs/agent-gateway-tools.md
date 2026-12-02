@@ -35,6 +35,7 @@ READING TOOL DESCRIPTIONS
 START
 - Call get_site first. It lists what YOUR token may do and what nobody may ever do.
 - The site's tone of voice is `get_site.personality` and the resource `sitebuilder://soul`. It never changes what the token may do. update_soul changes it and install_plugin installs a declarative plugin, both as your owner, at once.
+- TOOL GROUPS: only the content tools (pages, menus, banner, header, footer, media, changes) are listed by default. Site management (site_admin, design, plugins, site_ops groups) is there too: call load_tools to get those tools, then call_tool to run one. Or the person connects with /agent/mcp?tools=all. Loading is not a permission.
 - Read the resource sitebuilder://guide/overview once, then the recipe for the job: sitebuilder://recipe/take-a-link-down, update-policy-text, change-words, create-a-page, build-a-site, publish-or-ask, undo-a-change, menu-and-banner, when-you-are-refused. The same recipes are also prompts (take_a_link_down, update_policy_text, change_words, edit_a_section, create_a_page, build_a_site, publish_or_ask, undo_a_change, menu_and_banner, when_you_are_refused).
 
 FINDING THINGS
@@ -54,110 +55,122 @@ RULES YOU MUST FOLLOW
 - After every publish, tell the person what changed, which pages, and the change id so it can be undone.
 ```
 
+## Tool groups (MCP)
+
+MCP `tools/list` shows the content group by default, plus `load_tools` (full descriptions and schemas of other groups) and `call_tool` (run any tool by name). Connect with `/agent/mcp?tools=all` or `?tools=site_admin,design` to list more. Every tool is callable whatever is listed; listing is not a permission. REST always has every tool.
+
+| Group | What it has |
+| --- | --- |
+| `content` | Read the site and draft, publish and undo changes to pages, menus, banner, header, footer and media (shown by default). |
+| `site_admin` | Settings and domain, secrets (write-only), AI personality, alerts, mail, users and roles, agent tokens, audit log, memory, backups and job status, and operator status. |
+| `design` | Brand, theme and site-wide CSS (draft and publish), and page types. |
+| `plugins` | List, install, turn on or off, configure and remove plugins. |
+| `site_ops` | Redirects, embeds, delete, restore and unpublish pages, page versions, delete media, new menus and banners, releases and whole-site rollback. |
+
 ## Tools
 
-| Tool | Kind | REST | What it does |
-| --- | --- | --- | --- |
-| [`get_site`](#get_site) | read | `GET /agent/v1/site` | Start here: the site, what this token may do (its owner's access), and some good-practice suggestions. |
-| [`list_pages`](#list_pages) | read | `GET /agent/v1/pages` | List the pages of the site, with their address, type and state. |
-| [`get_page`](#get_page) | read | `GET /agent/v1/page` | Read one page: every section with its id, text, rich text as markdown and links. |
-| [`get_site_part`](#get_site_part) | read | `GET /agent/v1/site-part` | Read the header, footer, a menu, or the banner. |
-| [`list_components`](#list_components) | read | `GET /agent/v1/components` | The section types a page can be built from, with guidance and the exact props of each. |
-| [`list_page_types`](#list_page_types) | read | `GET /agent/v1/page-types` | The page types (templates) and which sections each allows or requires. |
-| [`search_content`](#search_content) | read | `GET /agent/v1/search` | Find words anywhere on the site: every page, the header, footer, menus and banner. |
-| [`find_links`](#find_links) | read | `GET /agent/v1/links` | Find every link to an address across the whole site, including buttons, menus and the footer. |
-| [`list_changes`](#list_changes) | read | `GET /agent/v1/changes` | Your recent changes and their state. |
-| [`get_change`](#get_change) | read | `GET /agent/v1/changes/{change_id}` | One change: its state and what it does. |
-| [`preview_change`](#preview_change) | read | `GET /agent/v1/changes/{change_id}/preview` | Show exactly what an open change would do, and whether a rule would refuse it. Changes nothing. |
-| [`edit_text`](#edit_text) | draft | `POST /agent/v1/edits/text` | Replace words on one page, or everywhere on the site. |
-| [`remove_link`](#remove_link) | draft | `POST /agent/v1/edits/remove-link` | Take a link down: remove every link to an address on a page or the whole site. |
-| [`replace_link`](#replace_link) | draft | `POST /agent/v1/edits/replace-link` | Point every link to one address at a different address. |
-| [`insert_rich_text`](#insert_rich_text) | draft | `POST /agent/v1/edits/insert-rich-text` | Add paragraphs, headings or lists to a text section, written in simple markdown. |
-| [`edit_component`](#edit_component) | draft | `POST /agent/v1/edits/component` | Change props of one section, for example a heading, button or list of cards. |
-| [`set_block_css`](#set_block_css) | draft | `POST /agent/v1/edits/block-css` | Set or clear the custom CSS on one section. |
-| [`add_component`](#add_component) | draft | `POST /agent/v1/edits/add-component` | Add a section to a page. |
-| [`remove_component`](#remove_component) | draft | `POST /agent/v1/edits/remove-component` | Remove one section from a page. |
-| [`move_component`](#move_component) | draft | `POST /agent/v1/edits/move-component` | Move a section up or down a page. |
-| [`set_page_details`](#set_page_details) | draft | `POST /agent/v1/edits/page-details` | Change a page's title, address, or search-engine title and description. |
-| [`create_page`](#create_page) | draft | `POST /agent/v1/edits/create-page` | Create a new page as a draft. |
-| [`create_pages`](#create_pages) | draft | `POST /agent/v1/edits/create-pages` | Build several new pages (and menu entries) as one draft change. |
-| [`remove_menu_item`](#remove_menu_item) | draft | `POST /agent/v1/edits/menu/remove-item` | Remove an item from a menu. |
-| [`add_menu_item`](#add_menu_item) | draft | `POST /agent/v1/edits/menu/add-item` | Add an item to a menu. |
-| [`rename_menu_item`](#rename_menu_item) | draft | `POST /agent/v1/edits/menu/rename-item` | Change the words on a menu item. |
-| [`set_menu_item_tile`](#set_menu_item_tile) | draft | `POST /agent/v1/edits/menu/set-tile` | Set or clear a photo tile on a mega-menu sub-item. |
-| [`set_banner`](#set_banner) | draft | `POST /agent/v1/edits/banner` | Show, change or hide the site-wide banner. |
-| [`set_header`](#set_header) | draft | `POST /agent/v1/edits/header` | Change the header small link, see-through setting, or the heart on the existing Donate button. |
-| [`set_footer`](#set_footer) | draft | `POST /agent/v1/edits/footer` | Change the footer words, contact, social links, tagline, layout, menus or charity number. |
-| [`list_media`](#list_media) | read | `GET /agent/v1/media` | List photos and videos in the media library, newest first. |
-| [`import_media`](#import_media) | draft | `POST /agent/v1/media/imports` | Import a photo into the media library from a public address (runs in the background). |
-| [`get_media_import`](#get_media_import) | read | `GET /agent/v1/media/imports/{import_id}` | See whether a photo import has finished, and get its media_id. |
-| [`set_alt_text`](#set_alt_text) | draft | `POST /agent/v1/media/{media_id}/alt` | Set the alt text of a photo in the library (or mark it decorative). |
-| [`publish_change`](#publish_change) | decide | `POST /agent/v1/changes/{change_id}/publish` | Make a change live NOW, as the person you act for. |
-| [`discard_change`](#discard_change) | decide | `POST /agent/v1/changes/{change_id}/discard` | Throw away an open change you do not want. Live pages are untouched. |
-| [`undo_change`](#undo_change) | decide | `POST /agent/v1/changes/{change_id}/undo` | Undo a change that went live: restore the earlier content as a new change. |
-| [`get_settings`](#get_settings) | read | `GET /agent/v1/manage/settings` | Read the site settings: name, domain, tracking, SEO, AI and mail setup. |
-| [`update_settings`](#update_settings) | manage | `POST /agent/v1/manage/settings/update` | Change site settings: name, public domain, title pattern, tracking, SEO, AI, mail. |
-| [`write_secret`](#write_secret) | manage | `POST /agent/v1/manage/secrets` | Store an API key or secret (write-only). It can never be read back. |
-| [`update_soul`](#update_soul) | manage | `POST /agent/v1/soul` | Change the AI personality (tone of voice) the builder assistant uses. |
-| [`set_agent_alerts`](#set_agent_alerts) | manage | `POST /agent/v1/manage/agent-alerts` | Set where agent alerts (published, blocked, paused) are sent. |
-| [`send_test_email`](#send_test_email) | manage | `POST /agent/v1/manage/mail/test` | Send a test email through the site's mail setup. |
-| [`test_ai_connection`](#test_ai_connection) | manage | `POST /agent/v1/manage/ai/test` | Check that the AI provider settings work. |
-| [`start_google_mail_connect`](#start_google_mail_connect) | manage | `POST /agent/v1/manage/mail/google/start` | Start connecting Google Workspace for mail. Returns a sign-in link for a person to open. |
-| [`disconnect_google_mail`](#disconnect_google_mail) | manage | `POST /agent/v1/manage/mail/google/disconnect` | Disconnect the Google Workspace mail connection. |
-| [`disconnect_xai_login`](#disconnect_xai_login) | manage | `POST /agent/v1/manage/ai/xai/disconnect` | Disconnect the xAI sign-in used by the builder assistant. |
-| [`list_users`](#list_users) | read | `GET /agent/v1/manage/users` | List the people who can sign in, with their role and status. |
-| [`invite_user`](#invite_user) | manage | `POST /agent/v1/manage/users/invite` | Invite a person and give them a role. They get an invite email. |
-| [`update_user`](#update_user) | manage | `POST /agent/v1/manage/users/update` | Change a user's role, operator flag or active status. |
-| [`list_tokens`](#list_tokens) | read | `GET /agent/v1/manage/tokens` | List the agent tokens: name, access, rules, status. Never the secrets. |
-| [`update_token`](#update_token) | manage | `POST /agent/v1/manage/tokens/update` | Change another agent token: name, access, deny rules, limits, expiry, pause or resume. |
-| [`revoke_token`](#revoke_token) | manage | `POST /agent/v1/manage/tokens/revoke` | Revoke an agent token for good. Revoking your own ends this connection. |
-| [`set_agents_paused`](#set_agents_paused) | manage | `POST /agent/v1/manage/agents/pause` | Pause or resume every agent token at once (the kill switch). |
-| [`get_brand`](#get_brand) | read | `GET /agent/v1/manage/brand` | Read the brand draft: colours, fonts, logo, theme and site-wide CSS. |
-| [`edit_brand`](#edit_brand) | manage | `POST /agent/v1/manage/brand/edit` | Change the brand draft: colours, fonts, logo, theme, site-wide CSS. |
-| [`publish_brand`](#publish_brand) | manage | `POST /agent/v1/manage/brand/publish` | Publish the brand draft, putting the new look live. |
-| [`list_brand_versions`](#list_brand_versions) | read | `GET /agent/v1/manage/brand/versions` | List earlier saved versions of the brand. |
-| [`get_page_type`](#get_page_type) | read | `GET /agent/v1/manage/page-types/get` | Read a page type's rules: which sections it allows, requires and orders. |
-| [`define_page_type`](#define_page_type) | manage | `POST /agent/v1/manage/page-types/create` | Create a new page type (template) as a draft. |
-| [`update_page_type`](#update_page_type) | manage | `POST /agent/v1/manage/page-types/update` | Change a page type's rules (draft). |
-| [`make_page_type_live`](#make_page_type_live) | manage | `POST /agent/v1/manage/page-types/publish` | Publish a page type draft. |
-| [`list_plugins`](#list_plugins) | read | `GET /agent/v1/manage/plugins` | List installed plugins, their trust label, settings and any waiting proposals. |
-| [`list_plugin_repository`](#list_plugin_repository) | read | `GET /agent/v1/manage/plugins/repository` | List the plugins offered by the official plugin repository. |
-| [`install_plugin`](#install_plugin) | manage | `POST /agent/v1/manage/plugins/install` | Install a declarative plugin from text files, as a self-installed plugin. |
-| [`install_plugin_from_repository`](#install_plugin_from_repository) | manage | `POST /agent/v1/manage/plugins/install-from-repository` | Install a plugin from the signed plugin repository. |
-| [`set_plugin_enabled`](#set_plugin_enabled) | manage | `POST /agent/v1/manage/plugins/enabled` | Turn a plugin on or off. |
-| [`remove_plugin`](#remove_plugin) | manage | `POST /agent/v1/manage/plugins/remove` | Uninstall a plugin. Its stored settings are kept until removed. |
-| [`save_plugin_settings`](#save_plugin_settings) | manage | `POST /agent/v1/manage/plugins/settings` | Save a plugin's settings. |
-| [`remove_plugin_data`](#remove_plugin_data) | manage | `POST /agent/v1/manage/plugins/remove-data` | Delete the leftover data of an uninstalled plugin. |
-| [`decide_plugin`](#decide_plugin) | manage | `POST /agent/v1/manage/plugins/decide` | Approve or reject a waiting plugin: an old proposal, or a plugin that asks for outside origins. |
-| [`list_redirects`](#list_redirects) | read | `GET /agent/v1/manage/redirects` | List the site's redirects. |
-| [`create_redirect`](#create_redirect) | manage | `POST /agent/v1/manage/redirects/create` | Add a redirect from an old address to a new one. |
-| [`delete_redirect`](#delete_redirect) | manage | `POST /agent/v1/manage/redirects/delete` | Delete a redirect. |
-| [`list_embeds`](#list_embeds) | read | `GET /agent/v1/manage/embeds` | List registered donation forms and embeds. |
-| [`create_embed`](#create_embed) | manage | `POST /agent/v1/manage/embeds/create` | Register a donation form or embed (Virtuous, YouTube, Tally, Google Forms). |
-| [`delete_page`](#delete_page) | manage | `POST /agent/v1/manage/pages/delete` | Move a page to the bin (taking it offline if it was live). |
-| [`list_deleted_pages`](#list_deleted_pages) | read | `GET /agent/v1/manage/pages/deleted` | List pages in the bin. |
-| [`restore_deleted_page`](#restore_deleted_page) | manage | `POST /agent/v1/manage/pages/restore` | Bring a page back from the bin as a draft. |
-| [`unpublish_page`](#unpublish_page) | manage | `POST /agent/v1/manage/pages/unpublish` | Take a live page offline, optionally forwarding its address. |
-| [`list_page_versions`](#list_page_versions) | read | `GET /agent/v1/manage/pages/versions` | List the saved versions of a page. |
-| [`restore_page_version`](#restore_page_version) | manage | `POST /agent/v1/manage/pages/restore-version` | Restore an older version of a page as the new draft. |
-| [`delete_media`](#delete_media) | manage | `POST /agent/v1/manage/media/delete` | Move a photo to the media bin. |
-| [`add_site_part`](#add_site_part) | manage | `POST /agent/v1/manage/site-parts/add` | Add a new menu or top banner (a draft until edited and published). |
-| [`list_releases`](#list_releases) | read | `GET /agent/v1/manage/releases` | List recent site releases (what has been live). |
-| [`rollback_site`](#rollback_site) | manage | `POST /agent/v1/manage/releases/rollback` | Roll the whole live site back to an earlier release. |
-| [`read_audit_log`](#read_audit_log) | read | `GET /agent/v1/manage/audit` | Read the audit log: who changed what, and whether a person, the assistant or a token did. |
-| [`list_memory`](#list_memory) | read | `GET /agent/v1/manage/memory` | List the assistant's saved memory (site and the owner's own). |
-| [`add_memory`](#add_memory) | manage | `POST /agent/v1/manage/memory/add` | Save a short note in the assistant's memory. |
-| [`delete_memory`](#delete_memory) | manage | `POST /agent/v1/manage/memory/delete` | Delete a memory note. |
-| [`get_system_status`](#get_system_status) | read | `GET /agent/v1/manage/system` | Operator only: server version, disk, database, last publish, last backup and job queue. |
-| [`list_backups`](#list_backups) | read | `GET /agent/v1/manage/backups` | List backup jobs and the stored backup files. |
-| [`create_backup`](#create_backup) | manage | `POST /agent/v1/manage/backups/create` | Start a backup now. |
-| [`get_job`](#get_job) | read | `GET /agent/v1/manage/job` | Check a background job (a backup, a publish, an email). |
+| Tool | Group | Kind | REST | What it does |
+| --- | --- | --- | --- | --- |
+| [`get_site`](#get_site) | content | read | `GET /agent/v1/site` | Start here: the site, what this token may do (its owner's access), and some good-practice suggestions. |
+| [`list_pages`](#list_pages) | content | read | `GET /agent/v1/pages` | List the pages of the site, with their address, type and state. |
+| [`get_page`](#get_page) | content | read | `GET /agent/v1/page` | Read one page: every section with its id, text, rich text as markdown and links. |
+| [`get_site_part`](#get_site_part) | content | read | `GET /agent/v1/site-part` | Read the header, footer, a menu, or the banner. |
+| [`list_components`](#list_components) | content | read | `GET /agent/v1/components` | The section types a page can be built from, with guidance and the exact props of each. |
+| [`list_page_types`](#list_page_types) | content | read | `GET /agent/v1/page-types` | The page types (templates) and which sections each allows or requires. |
+| [`search_content`](#search_content) | content | read | `GET /agent/v1/search` | Find words anywhere on the site: every page, the header, footer, menus and banner. |
+| [`find_links`](#find_links) | content | read | `GET /agent/v1/links` | Find every link to an address across the whole site, including buttons, menus and the footer. |
+| [`list_changes`](#list_changes) | content | read | `GET /agent/v1/changes` | Your recent changes and their state. |
+| [`get_change`](#get_change) | content | read | `GET /agent/v1/changes/{change_id}` | One change: its state and what it does. |
+| [`preview_change`](#preview_change) | content | read | `GET /agent/v1/changes/{change_id}/preview` | Show exactly what an open change would do, and whether a rule would refuse it. Changes nothing. |
+| [`edit_text`](#edit_text) | content | draft | `POST /agent/v1/edits/text` | Replace words on one page, or everywhere on the site. |
+| [`remove_link`](#remove_link) | content | draft | `POST /agent/v1/edits/remove-link` | Take a link down: remove every link to an address on a page or the whole site. |
+| [`replace_link`](#replace_link) | content | draft | `POST /agent/v1/edits/replace-link` | Point every link to one address at a different address. |
+| [`insert_rich_text`](#insert_rich_text) | content | draft | `POST /agent/v1/edits/insert-rich-text` | Add paragraphs, headings or lists to a text section, written in simple markdown. |
+| [`edit_component`](#edit_component) | content | draft | `POST /agent/v1/edits/component` | Change props of one section, for example a heading, button or list of cards. |
+| [`set_block_css`](#set_block_css) | content | draft | `POST /agent/v1/edits/block-css` | Set or clear the custom CSS on one section. |
+| [`add_component`](#add_component) | content | draft | `POST /agent/v1/edits/add-component` | Add a section to a page. |
+| [`remove_component`](#remove_component) | content | draft | `POST /agent/v1/edits/remove-component` | Remove one section from a page. |
+| [`move_component`](#move_component) | content | draft | `POST /agent/v1/edits/move-component` | Move a section up or down a page. |
+| [`set_page_details`](#set_page_details) | content | draft | `POST /agent/v1/edits/page-details` | Change a page's title, address, or search-engine title and description. |
+| [`create_page`](#create_page) | content | draft | `POST /agent/v1/edits/create-page` | Create a new page as a draft. |
+| [`create_pages`](#create_pages) | content | draft | `POST /agent/v1/edits/create-pages` | Build several new pages (and menu entries) as one draft change. |
+| [`remove_menu_item`](#remove_menu_item) | content | draft | `POST /agent/v1/edits/menu/remove-item` | Remove an item from a menu. |
+| [`add_menu_item`](#add_menu_item) | content | draft | `POST /agent/v1/edits/menu/add-item` | Add an item to a menu. |
+| [`rename_menu_item`](#rename_menu_item) | content | draft | `POST /agent/v1/edits/menu/rename-item` | Change the words on a menu item. |
+| [`set_menu_item_tile`](#set_menu_item_tile) | content | draft | `POST /agent/v1/edits/menu/set-tile` | Set or clear a photo tile on a mega-menu sub-item. |
+| [`set_banner`](#set_banner) | content | draft | `POST /agent/v1/edits/banner` | Show, change or hide the site-wide banner. |
+| [`set_header`](#set_header) | content | draft | `POST /agent/v1/edits/header` | Change the header small link, see-through setting, or the heart on the existing Donate button. |
+| [`set_footer`](#set_footer) | content | draft | `POST /agent/v1/edits/footer` | Change the footer words, contact, social links, tagline, layout, menus or charity number. |
+| [`list_media`](#list_media) | content | read | `GET /agent/v1/media` | List photos and videos in the media library, newest first. |
+| [`import_media`](#import_media) | content | draft | `POST /agent/v1/media/imports` | Import a photo into the media library from a public address (runs in the background). |
+| [`get_media_import`](#get_media_import) | content | read | `GET /agent/v1/media/imports/{import_id}` | See whether a photo import has finished, and get its media_id. |
+| [`set_alt_text`](#set_alt_text) | content | draft | `POST /agent/v1/media/{media_id}/alt` | Set the alt text of a photo in the library (or mark it decorative). |
+| [`publish_change`](#publish_change) | content | decide | `POST /agent/v1/changes/{change_id}/publish` | Make a change live NOW, as the person you act for. |
+| [`discard_change`](#discard_change) | content | decide | `POST /agent/v1/changes/{change_id}/discard` | Throw away an open change you do not want. Live pages are untouched. |
+| [`undo_change`](#undo_change) | content | decide | `POST /agent/v1/changes/{change_id}/undo` | Undo a change that went live: restore the earlier content as a new change. |
+| [`get_settings`](#get_settings) | site_admin | read | `GET /agent/v1/manage/settings` | Read the site settings: name, domain, tracking, SEO, AI and mail setup. |
+| [`update_settings`](#update_settings) | site_admin | manage | `POST /agent/v1/manage/settings/update` | Change site settings: name, public domain, title pattern, tracking, SEO, AI, mail. |
+| [`write_secret`](#write_secret) | site_admin | manage | `POST /agent/v1/manage/secrets` | Store an API key or secret (write-only). It can never be read back. |
+| [`update_soul`](#update_soul) | site_admin | manage | `POST /agent/v1/soul` | Change the AI personality (tone of voice) the builder assistant uses. |
+| [`set_agent_alerts`](#set_agent_alerts) | site_admin | manage | `POST /agent/v1/manage/agent-alerts` | Set where agent alerts (published, blocked, paused) are sent. |
+| [`send_test_email`](#send_test_email) | site_admin | manage | `POST /agent/v1/manage/mail/test` | Send a test email through the site's mail setup. |
+| [`test_ai_connection`](#test_ai_connection) | site_admin | manage | `POST /agent/v1/manage/ai/test` | Check that the AI provider settings work. |
+| [`start_google_mail_connect`](#start_google_mail_connect) | site_admin | manage | `POST /agent/v1/manage/mail/google/start` | Start connecting Google Workspace for mail. Returns a sign-in link for a person to open. |
+| [`disconnect_google_mail`](#disconnect_google_mail) | site_admin | manage | `POST /agent/v1/manage/mail/google/disconnect` | Disconnect the Google Workspace mail connection. |
+| [`disconnect_xai_login`](#disconnect_xai_login) | site_admin | manage | `POST /agent/v1/manage/ai/xai/disconnect` | Disconnect the xAI sign-in used by the builder assistant. |
+| [`list_users`](#list_users) | site_admin | read | `GET /agent/v1/manage/users` | List the people who can sign in, with their role and status. |
+| [`invite_user`](#invite_user) | site_admin | manage | `POST /agent/v1/manage/users/invite` | Invite a person and give them a role. They get an invite email. |
+| [`update_user`](#update_user) | site_admin | manage | `POST /agent/v1/manage/users/update` | Change a user's role, operator flag or active status. |
+| [`list_tokens`](#list_tokens) | site_admin | read | `GET /agent/v1/manage/tokens` | List the agent tokens: name, access, rules, status. Never the secrets. |
+| [`update_token`](#update_token) | site_admin | manage | `POST /agent/v1/manage/tokens/update` | Change another agent token: name, access, deny rules, limits, expiry, pause or resume. |
+| [`revoke_token`](#revoke_token) | site_admin | manage | `POST /agent/v1/manage/tokens/revoke` | Revoke an agent token for good. Revoking your own ends this connection. |
+| [`set_agents_paused`](#set_agents_paused) | site_admin | manage | `POST /agent/v1/manage/agents/pause` | Pause or resume every agent token at once (the kill switch). |
+| [`get_brand`](#get_brand) | design | read | `GET /agent/v1/manage/brand` | Read the brand draft: colours, fonts, logo, theme and site-wide CSS. |
+| [`edit_brand`](#edit_brand) | design | manage | `POST /agent/v1/manage/brand/edit` | Change the brand draft: colours, fonts, logo, theme, site-wide CSS. |
+| [`publish_brand`](#publish_brand) | design | manage | `POST /agent/v1/manage/brand/publish` | Publish the brand draft, putting the new look live. |
+| [`list_brand_versions`](#list_brand_versions) | design | read | `GET /agent/v1/manage/brand/versions` | List earlier saved versions of the brand. |
+| [`get_page_type`](#get_page_type) | design | read | `GET /agent/v1/manage/page-types/get` | Read a page type's rules: which sections it allows, requires and orders. |
+| [`define_page_type`](#define_page_type) | design | manage | `POST /agent/v1/manage/page-types/create` | Create a new page type (template) as a draft. |
+| [`update_page_type`](#update_page_type) | design | manage | `POST /agent/v1/manage/page-types/update` | Change a page type's rules (draft). |
+| [`make_page_type_live`](#make_page_type_live) | design | manage | `POST /agent/v1/manage/page-types/publish` | Publish a page type draft. |
+| [`list_plugins`](#list_plugins) | plugins | read | `GET /agent/v1/manage/plugins` | List installed plugins, their trust label, settings and any waiting proposals. |
+| [`list_plugin_repository`](#list_plugin_repository) | plugins | read | `GET /agent/v1/manage/plugins/repository` | List the plugins offered by the official plugin repository. |
+| [`install_plugin`](#install_plugin) | plugins | manage | `POST /agent/v1/manage/plugins/install` | Install a declarative plugin from text files, as a self-installed plugin. |
+| [`install_plugin_from_repository`](#install_plugin_from_repository) | plugins | manage | `POST /agent/v1/manage/plugins/install-from-repository` | Install a plugin from the signed plugin repository. |
+| [`set_plugin_enabled`](#set_plugin_enabled) | plugins | manage | `POST /agent/v1/manage/plugins/enabled` | Turn a plugin on or off. |
+| [`remove_plugin`](#remove_plugin) | plugins | manage | `POST /agent/v1/manage/plugins/remove` | Uninstall a plugin. Its stored settings are kept until removed. |
+| [`save_plugin_settings`](#save_plugin_settings) | plugins | manage | `POST /agent/v1/manage/plugins/settings` | Save a plugin's settings. |
+| [`remove_plugin_data`](#remove_plugin_data) | plugins | manage | `POST /agent/v1/manage/plugins/remove-data` | Delete the leftover data of an uninstalled plugin. |
+| [`decide_plugin`](#decide_plugin) | plugins | manage | `POST /agent/v1/manage/plugins/decide` | Approve or reject a waiting plugin: an old proposal, or a plugin that asks for outside origins. |
+| [`list_redirects`](#list_redirects) | site_ops | read | `GET /agent/v1/manage/redirects` | List the site's redirects. |
+| [`create_redirect`](#create_redirect) | site_ops | manage | `POST /agent/v1/manage/redirects/create` | Add a redirect from an old address to a new one. |
+| [`delete_redirect`](#delete_redirect) | site_ops | manage | `POST /agent/v1/manage/redirects/delete` | Delete a redirect. |
+| [`list_embeds`](#list_embeds) | site_ops | read | `GET /agent/v1/manage/embeds` | List registered donation forms and embeds. |
+| [`create_embed`](#create_embed) | site_ops | manage | `POST /agent/v1/manage/embeds/create` | Register a donation form or embed (Virtuous, YouTube, Tally, Google Forms). |
+| [`delete_page`](#delete_page) | site_ops | manage | `POST /agent/v1/manage/pages/delete` | Move a page to the bin (taking it offline if it was live). |
+| [`list_deleted_pages`](#list_deleted_pages) | site_ops | read | `GET /agent/v1/manage/pages/deleted` | List pages in the bin. |
+| [`restore_deleted_page`](#restore_deleted_page) | site_ops | manage | `POST /agent/v1/manage/pages/restore` | Bring a page back from the bin as a draft. |
+| [`unpublish_page`](#unpublish_page) | site_ops | manage | `POST /agent/v1/manage/pages/unpublish` | Take a live page offline, optionally forwarding its address. |
+| [`list_page_versions`](#list_page_versions) | site_ops | read | `GET /agent/v1/manage/pages/versions` | List the saved versions of a page. |
+| [`restore_page_version`](#restore_page_version) | site_ops | manage | `POST /agent/v1/manage/pages/restore-version` | Restore an older version of a page as the new draft. |
+| [`delete_media`](#delete_media) | site_ops | manage | `POST /agent/v1/manage/media/delete` | Move a photo to the media bin. |
+| [`add_site_part`](#add_site_part) | site_ops | manage | `POST /agent/v1/manage/site-parts/add` | Add a new menu or top banner (a draft until edited and published). |
+| [`list_releases`](#list_releases) | site_ops | read | `GET /agent/v1/manage/releases` | List recent site releases (what has been live). |
+| [`rollback_site`](#rollback_site) | site_ops | manage | `POST /agent/v1/manage/releases/rollback` | Roll the whole live site back to an earlier release. |
+| [`read_audit_log`](#read_audit_log) | site_admin | read | `GET /agent/v1/manage/audit` | Read the audit log: who changed what, and whether a person, the assistant or a token did. |
+| [`list_memory`](#list_memory) | site_admin | read | `GET /agent/v1/manage/memory` | List the assistant's saved memory (site and the owner's own). |
+| [`add_memory`](#add_memory) | site_admin | manage | `POST /agent/v1/manage/memory/add` | Save a short note in the assistant's memory. |
+| [`delete_memory`](#delete_memory) | site_admin | manage | `POST /agent/v1/manage/memory/delete` | Delete a memory note. |
+| [`get_system_status`](#get_system_status) | site_admin | read | `GET /agent/v1/manage/system` | Operator only: server version, disk, database, last publish, last backup and job queue. |
+| [`list_backups`](#list_backups) | site_admin | read | `GET /agent/v1/manage/backups` | List backup jobs and the stored backup files. |
+| [`create_backup`](#create_backup) | site_admin | manage | `POST /agent/v1/manage/backups/create` | Start a backup now. |
+| [`get_job`](#get_job) | site_admin | read | `GET /agent/v1/manage/job` | Check a background job (a backup, a publish, an email). |
 
 ## get_site
 
 **Start here: the site, what this token may do (its owner's access), and some good-practice suggestions.**
 
-Kind: read. REST: `GET /agent/v1/site`.
+Group: content. Kind: read. REST: `GET /agent/v1/site`.
 
 ### Inputs
 
@@ -179,7 +192,7 @@ Example: {}
 
 **List the pages of the site, with their address, type and state.**
 
-Kind: read. REST: `GET /agent/v1/pages`.
+Group: content. Kind: read. REST: `GET /agent/v1/pages`.
 
 ### Inputs
 
@@ -207,7 +220,7 @@ Example: {"query":"privacy"}
 
 **Read one page: every section with its id, text, rich text as markdown and links.**
 
-Kind: read. REST: `GET /agent/v1/page`.
+Group: content. Kind: read. REST: `GET /agent/v1/page`.
 
 ### Inputs
 
@@ -234,7 +247,7 @@ Example: {"path":"/privacy"}
 
 **Read the header, footer, a menu, or the banner.**
 
-Kind: read. REST: `GET /agent/v1/site-part`.
+Group: content. Kind: read. REST: `GET /agent/v1/site-part`.
 
 ### Inputs
 
@@ -259,7 +272,7 @@ Example: {"kind":"menu"}
 
 **The section types a page can be built from, with guidance and the exact props of each.**
 
-Kind: read. REST: `GET /agent/v1/components`.
+Group: content. Kind: read. REST: `GET /agent/v1/components`.
 
 ### Inputs
 
@@ -281,7 +294,7 @@ Example: {}
 
 **The page types (templates) and which sections each allows or requires.**
 
-Kind: read. REST: `GET /agent/v1/page-types`.
+Group: content. Kind: read. REST: `GET /agent/v1/page-types`.
 
 ### Inputs
 
@@ -303,7 +316,7 @@ Example: {}
 
 **Find words anywhere on the site: every page, the header, footer, menus and banner.**
 
-Kind: read. REST: `GET /agent/v1/search`.
+Group: content. Kind: read. REST: `GET /agent/v1/search`.
 
 ### Inputs
 
@@ -328,7 +341,7 @@ Example: {"query":"bank holiday"}
 
 **Find every link to an address across the whole site, including buttons, menus and the footer.**
 
-Kind: read. REST: `GET /agent/v1/links`.
+Group: content. Kind: read. REST: `GET /agent/v1/links`.
 
 ### Inputs
 
@@ -354,7 +367,7 @@ Example: {"url":"https://old-partner.example.org/","match":"domain"}
 
 **Your recent changes and their state.**
 
-Kind: read. REST: `GET /agent/v1/changes`.
+Group: content. Kind: read. REST: `GET /agent/v1/changes`.
 
 ### Inputs
 
@@ -379,7 +392,7 @@ Example: {"status":"open"}
 
 **One change: its state and what it does.**
 
-Kind: read. REST: `GET /agent/v1/changes/{change_id}`.
+Group: content. Kind: read. REST: `GET /agent/v1/changes/{change_id}`.
 
 ### Inputs
 
@@ -404,7 +417,7 @@ Example: {"change_id":"chg_01KABCDEFGHJKMNPQRSTVWXYZ0"}
 
 **Show exactly what an open change would do, and whether a rule would refuse it. Changes nothing.**
 
-Kind: read. REST: `GET /agent/v1/changes/{change_id}/preview`.
+Group: content. Kind: read. REST: `GET /agent/v1/changes/{change_id}/preview`.
 
 ### Inputs
 
@@ -429,7 +442,7 @@ Example: {"change_id":"chg_01KABCDEFGHJKMNPQRSTVWXYZ0"}
 
 **Replace words on one page, or everywhere on the site.**
 
-Kind: draft. REST: `POST /agent/v1/edits/text`.
+Group: content. Kind: draft. REST: `POST /agent/v1/edits/text`.
 
 ### Inputs
 
@@ -465,7 +478,7 @@ Example: {"find":"0161 496 0000","replace":"0161 496 0123","everywhere":true,"ex
 
 **Take a link down: remove every link to an address on a page or the whole site.**
 
-Kind: draft. REST: `POST /agent/v1/edits/remove-link`.
+Group: content. Kind: draft. REST: `POST /agent/v1/edits/remove-link`.
 
 ### Inputs
 
@@ -500,7 +513,7 @@ Example: {"url":"https://old-partner.example.org/","match":"domain","everywhere"
 
 **Point every link to one address at a different address.**
 
-Kind: draft. REST: `POST /agent/v1/edits/replace-link`.
+Group: content. Kind: draft. REST: `POST /agent/v1/edits/replace-link`.
 
 ### Inputs
 
@@ -534,7 +547,7 @@ Example: {"url":"https://old.example.org/donate","new_url":"https://new.example.
 
 **Add paragraphs, headings or lists to a text section, written in simple markdown.**
 
-Kind: draft. REST: `POST /agent/v1/edits/insert-rich-text`.
+Group: content. Kind: draft. REST: `POST /agent/v1/edits/insert-rich-text`.
 
 ### Inputs
 
@@ -566,7 +579,7 @@ Example: {"path":"/privacy","block_id":"b_k3j9x2ab","markdown":"## Analytics\n\n
 
 **Change props of one section, for example a heading, button or list of cards.**
 
-Kind: draft. REST: `POST /agent/v1/edits/component`.
+Group: content. Kind: draft. REST: `POST /agent/v1/edits/component`.
 
 ### Inputs
 
@@ -598,7 +611,7 @@ Example: {"page_id":"pg_01KABCDEFGHJKMNPQRSTVWXYZ0","block_id":"b_k3j9x2ab","pro
 
 **Set or clear the custom CSS on one section.**
 
-Kind: draft. REST: `POST /agent/v1/edits/block-css`.
+Group: content. Kind: draft. REST: `POST /agent/v1/edits/block-css`.
 
 ### Inputs
 
@@ -629,7 +642,7 @@ Example: {"page_id":"pg_01KABCDEFGHJKMNPQRSTVWXYZ0","block_id":"b_k3j9x2ab","css
 
 **Add a section to a page.**
 
-Kind: draft. REST: `POST /agent/v1/edits/add-component`.
+Group: content. Kind: draft. REST: `POST /agent/v1/edits/add-component`.
 
 ### Inputs
 
@@ -661,7 +674,7 @@ Example: {"path":"/about","type":"RichText","props":{"content":{"type":"doc","co
 
 **Remove one section from a page.**
 
-Kind: draft. REST: `POST /agent/v1/edits/remove-component`.
+Group: content. Kind: draft. REST: `POST /agent/v1/edits/remove-component`.
 
 ### Inputs
 
@@ -690,7 +703,7 @@ Example: {"path":"/events","block_id":"b_k3j9x2ab","reason":"The event is cancel
 
 **Move a section up or down a page.**
 
-Kind: draft. REST: `POST /agent/v1/edits/move-component`.
+Group: content. Kind: draft. REST: `POST /agent/v1/edits/move-component`.
 
 ### Inputs
 
@@ -720,7 +733,7 @@ Example: {"path":"/about","block_id":"b_k3j9x2ab","to_index":0,"reason":"The own
 
 **Change a page's title, address, or search-engine title and description.**
 
-Kind: draft. REST: `POST /agent/v1/edits/page-details`.
+Group: content. Kind: draft. REST: `POST /agent/v1/edits/page-details`.
 
 ### Inputs
 
@@ -753,7 +766,7 @@ Example: {"path":"/privacy","seo_description":"How we look after your informatio
 
 **Create a new page as a draft.**
 
-Kind: draft. REST: `POST /agent/v1/edits/create-page`.
+Group: content. Kind: draft. REST: `POST /agent/v1/edits/create-page`.
 
 ### Inputs
 
@@ -784,7 +797,7 @@ Example: {"title":"Our volunteers","page_type":"standard","sections":[{"type":"R
 
 **Build several new pages (and menu entries) as one draft change.**
 
-Kind: draft. REST: `POST /agent/v1/edits/create-pages`.
+Group: content. Kind: draft. REST: `POST /agent/v1/edits/create-pages`.
 
 ### Inputs
 
@@ -812,7 +825,7 @@ Example: {"pages":[{"ref":"about","title":"About us","page_type":"standard","men
 
 **Remove an item from a menu.**
 
-Kind: draft. REST: `POST /agent/v1/edits/menu/remove-item`.
+Group: content. Kind: draft. REST: `POST /agent/v1/edits/menu/remove-item`.
 
 ### Inputs
 
@@ -842,7 +855,7 @@ Example: {"label":"Shop","reason":"The shop has closed."}
 
 **Add an item to a menu.**
 
-Kind: draft. REST: `POST /agent/v1/edits/menu/add-item`.
+Group: content. Kind: draft. REST: `POST /agent/v1/edits/menu/add-item`.
 
 ### Inputs
 
@@ -874,7 +887,7 @@ Example: {"label":"Volunteers","url":"/volunteers","reason":"The owner asked for
 
 **Change the words on a menu item.**
 
-Kind: draft. REST: `POST /agent/v1/edits/menu/rename-item`.
+Group: content. Kind: draft. REST: `POST /agent/v1/edits/menu/rename-item`.
 
 ### Inputs
 
@@ -904,7 +917,7 @@ Example: {"label":"Donate","new_label":"Give","reason":"The owner prefers \"Give
 
 **Set or clear a photo tile on a mega-menu sub-item.**
 
-Kind: draft. REST: `POST /agent/v1/edits/menu/set-tile`.
+Group: content. Kind: draft. REST: `POST /agent/v1/edits/menu/set-tile`.
 
 ### Inputs
 
@@ -935,7 +948,7 @@ Example: {"item_id":"b_tile0001","featured":true,"image":{"media_id":"med_01KABC
 
 **Show, change or hide the site-wide banner.**
 
-Kind: draft. REST: `POST /agent/v1/edits/banner`.
+Group: content. Kind: draft. REST: `POST /agent/v1/edits/banner`.
 
 ### Inputs
 
@@ -965,7 +978,7 @@ Example: {"enabled":true,"message":"Our shop is closed on Monday for the bank ho
 
 **Change the header small link, see-through setting, or the heart on the existing Donate button.**
 
-Kind: draft. REST: `POST /agent/v1/edits/header`.
+Group: content. Kind: draft. REST: `POST /agent/v1/edits/header`.
 
 ### Inputs
 
@@ -994,7 +1007,7 @@ Example: {"utility":{"label":"Report an animal","url":"/report"},"reason":"The o
 
 **Change the footer words, contact, social links, tagline, layout, menus or charity number.**
 
-Kind: draft. REST: `POST /agent/v1/edits/footer`.
+Group: content. Kind: draft. REST: `POST /agent/v1/edits/footer`.
 
 ### Inputs
 
@@ -1031,7 +1044,7 @@ Example: {"contact":{"phone":"+91 98290 00000"},"reason":"The owner gave the new
 
 **List photos and videos in the media library, newest first.**
 
-Kind: read. REST: `GET /agent/v1/media`.
+Group: content. Kind: read. REST: `GET /agent/v1/media`.
 
 ### Inputs
 
@@ -1058,7 +1071,7 @@ Example: {"search":"dog"}
 
 **Import a photo into the media library from a public address (runs in the background).**
 
-Kind: draft. REST: `POST /agent/v1/media/imports`.
+Group: content. Kind: draft. REST: `POST /agent/v1/media/imports`.
 
 ### Inputs
 
@@ -1088,7 +1101,7 @@ Example: {"url":"https://example.org/photos/rescued-dog.jpg","alt":"A brown stre
 
 **See whether a photo import has finished, and get its media_id.**
 
-Kind: read. REST: `GET /agent/v1/media/imports/{import_id}`.
+Group: content. Kind: read. REST: `GET /agent/v1/media/imports/{import_id}`.
 
 ### Inputs
 
@@ -1113,7 +1126,7 @@ Example: {"import_id":"job_01KABCDEFGHJKMNPQRSTVWXYZ0"}
 
 **Set the alt text of a photo in the library (or mark it decorative).**
 
-Kind: draft. REST: `POST /agent/v1/media/{media_id}/alt`.
+Group: content. Kind: draft. REST: `POST /agent/v1/media/{media_id}/alt`.
 
 ### Inputs
 
@@ -1141,7 +1154,7 @@ Example: {"media_id":"med_01KABCDEFGHJKMNPQRSTVWXYZ0","alt":"Volunteers lifting 
 
 **Make a change live NOW, as the person you act for.**
 
-Kind: decide. REST: `POST /agent/v1/changes/{change_id}/publish`.
+Group: content. Kind: decide. REST: `POST /agent/v1/changes/{change_id}/publish`.
 
 ### Inputs
 
@@ -1168,7 +1181,7 @@ Example: {"change_id":"chg_01KABCDEFGHJKMNPQRSTVWXYZ0"}
 
 **Throw away an open change you do not want. Live pages are untouched.**
 
-Kind: decide. REST: `POST /agent/v1/changes/{change_id}/discard`.
+Group: content. Kind: decide. REST: `POST /agent/v1/changes/{change_id}/discard`.
 
 ### Inputs
 
@@ -1194,7 +1207,7 @@ Example: {"change_id":"chg_01KABCDEFGHJKMNPQRSTVWXYZ0"}
 
 **Undo a change that went live: restore the earlier content as a new change.**
 
-Kind: decide. REST: `POST /agent/v1/changes/{change_id}/undo`.
+Group: content. Kind: decide. REST: `POST /agent/v1/changes/{change_id}/undo`.
 
 ### Inputs
 
@@ -1221,7 +1234,7 @@ Example: {"change_id":"chg_01KABCDEFGHJKMNPQRSTVWXYZ0","reason":"The owner said 
 
 **Read the site settings: name, domain, tracking, SEO, AI and mail setup.**
 
-Kind: read. REST: `GET /agent/v1/manage/settings`.
+Group: site_admin. Kind: read. REST: `GET /agent/v1/manage/settings`.
 
 ### Inputs
 
@@ -1243,7 +1256,7 @@ Example: {}
 
 **Change site settings: name, public domain, title pattern, tracking, SEO, AI, mail.**
 
-Kind: manage. REST: `POST /agent/v1/manage/settings/update`.
+Group: site_admin. Kind: manage. REST: `POST /agent/v1/manage/settings/update`.
 
 ### Inputs
 
@@ -1268,7 +1281,7 @@ Example: {"patch":{"seo":{"allowIndexing":true}},"reason":"The owner asked to le
 
 **Store an API key or secret (write-only). It can never be read back.**
 
-Kind: manage. REST: `POST /agent/v1/manage/secrets`.
+Group: site_admin. Kind: manage. REST: `POST /agent/v1/manage/secrets`.
 
 ### Inputs
 
@@ -1294,7 +1307,7 @@ Example: {"name":"cloudflare_token","value":"<the key the person gave you>","rea
 
 **Change the AI personality (tone of voice) the builder assistant uses.**
 
-Kind: manage. REST: `POST /agent/v1/soul`.
+Group: site_admin. Kind: manage. REST: `POST /agent/v1/soul`.
 
 ### Inputs
 
@@ -1320,7 +1333,7 @@ Example: {"text":"Be warm and brief. Use British spelling.","reason":"The owner 
 
 **Set where agent alerts (published, blocked, paused) are sent.**
 
-Kind: manage. REST: `POST /agent/v1/manage/agent-alerts`.
+Group: site_admin. Kind: manage. REST: `POST /agent/v1/manage/agent-alerts`.
 
 ### Inputs
 
@@ -1347,7 +1360,7 @@ Example: {"url":"https://hooks.example.org/agents","events":["published","blocke
 
 **Send a test email through the site's mail setup.**
 
-Kind: manage. REST: `POST /agent/v1/manage/mail/test`.
+Group: site_admin. Kind: manage. REST: `POST /agent/v1/manage/mail/test`.
 
 ### Inputs
 
@@ -1372,7 +1385,7 @@ Example: {"reason":"The owner asked to check that mail works."}
 
 **Check that the AI provider settings work.**
 
-Kind: manage. REST: `POST /agent/v1/manage/ai/test`.
+Group: site_admin. Kind: manage. REST: `POST /agent/v1/manage/ai/test`.
 
 ### Inputs
 
@@ -1396,7 +1409,7 @@ Example: {"reason":"The owner just added the AI key."}
 
 **Start connecting Google Workspace for mail. Returns a sign-in link for a person to open.**
 
-Kind: manage. REST: `POST /agent/v1/manage/mail/google/start`.
+Group: site_admin. Kind: manage. REST: `POST /agent/v1/manage/mail/google/start`.
 
 ### Inputs
 
@@ -1420,7 +1433,7 @@ Example: {"reason":"The owner asked to connect Google mail."}
 
 **Disconnect the Google Workspace mail connection.**
 
-Kind: manage. REST: `POST /agent/v1/manage/mail/google/disconnect`.
+Group: site_admin. Kind: manage. REST: `POST /agent/v1/manage/mail/google/disconnect`.
 
 ### Inputs
 
@@ -1444,7 +1457,7 @@ Example: {"reason":"The owner is changing mail provider."}
 
 **Disconnect the xAI sign-in used by the builder assistant.**
 
-Kind: manage. REST: `POST /agent/v1/manage/ai/xai/disconnect`.
+Group: site_admin. Kind: manage. REST: `POST /agent/v1/manage/ai/xai/disconnect`.
 
 ### Inputs
 
@@ -1468,7 +1481,7 @@ Example: {"reason":"The owner asked to disconnect xAI."}
 
 **List the people who can sign in, with their role and status.**
 
-Kind: read. REST: `GET /agent/v1/manage/users`.
+Group: site_admin. Kind: read. REST: `GET /agent/v1/manage/users`.
 
 ### Inputs
 
@@ -1490,7 +1503,7 @@ Example: {}
 
 **Invite a person and give them a role. They get an invite email.**
 
-Kind: manage. REST: `POST /agent/v1/manage/users/invite`.
+Group: site_admin. Kind: manage. REST: `POST /agent/v1/manage/users/invite`.
 
 ### Inputs
 
@@ -1518,7 +1531,7 @@ Example: {"email":"sam@example.org","name":"Sam Lee","role":"editor","reason":"T
 
 **Change a user's role, operator flag or active status.**
 
-Kind: manage. REST: `POST /agent/v1/manage/users/update`.
+Group: site_admin. Kind: manage. REST: `POST /agent/v1/manage/users/update`.
 
 ### Inputs
 
@@ -1546,7 +1559,7 @@ Example: {"user_id":"usr_01K...","role":"approver","reason":"The owner asked to 
 
 **List the agent tokens: name, access, rules, status. Never the secrets.**
 
-Kind: read. REST: `GET /agent/v1/manage/tokens`.
+Group: site_admin. Kind: read. REST: `GET /agent/v1/manage/tokens`.
 
 ### Inputs
 
@@ -1568,7 +1581,7 @@ Example: {}
 
 **Change another agent token: name, access, deny rules, limits, expiry, pause or resume.**
 
-Kind: manage. REST: `POST /agent/v1/manage/tokens/update`.
+Group: site_admin. Kind: manage. REST: `POST /agent/v1/manage/tokens/update`.
 
 ### Inputs
 
@@ -1600,7 +1613,7 @@ Example: {"token_id":"agt_01K...","status":"paused","reason":"The owner asked to
 
 **Revoke an agent token for good. Revoking your own ends this connection.**
 
-Kind: manage. REST: `POST /agent/v1/manage/tokens/revoke`.
+Group: site_admin. Kind: manage. REST: `POST /agent/v1/manage/tokens/revoke`.
 
 ### Inputs
 
@@ -1625,7 +1638,7 @@ Example: {"token_id":"agt_01K...","reason":"The owner lost the laptop that held 
 
 **Pause or resume every agent token at once (the kill switch).**
 
-Kind: manage. REST: `POST /agent/v1/manage/agents/pause`.
+Group: site_admin. Kind: manage. REST: `POST /agent/v1/manage/agents/pause`.
 
 ### Inputs
 
@@ -1650,7 +1663,7 @@ Example: {"paused":true,"reason":"The owner asked to stop all agents."}
 
 **Read the brand draft: colours, fonts, logo, theme and site-wide CSS.**
 
-Kind: read. REST: `GET /agent/v1/manage/brand`.
+Group: design. Kind: read. REST: `GET /agent/v1/manage/brand`.
 
 ### Inputs
 
@@ -1672,7 +1685,7 @@ Example: {}
 
 **Change the brand draft: colours, fonts, logo, theme, site-wide CSS.**
 
-Kind: manage. REST: `POST /agent/v1/manage/brand/edit`.
+Group: design. Kind: manage. REST: `POST /agent/v1/manage/brand/edit`.
 
 ### Inputs
 
@@ -1698,7 +1711,7 @@ Example: {"set":{"customCss":".site-footer { padding-block: 3rem; }"},"reason":"
 
 **Publish the brand draft, putting the new look live.**
 
-Kind: manage. REST: `POST /agent/v1/manage/brand/publish`.
+Group: design. Kind: manage. REST: `POST /agent/v1/manage/brand/publish`.
 
 ### Inputs
 
@@ -1723,7 +1736,7 @@ Example: {"reason":"The owner approved the new colours."}
 
 **List earlier saved versions of the brand.**
 
-Kind: read. REST: `GET /agent/v1/manage/brand/versions`.
+Group: design. Kind: read. REST: `GET /agent/v1/manage/brand/versions`.
 
 ### Inputs
 
@@ -1745,7 +1758,7 @@ Example: {}
 
 **Read a page type's rules: which sections it allows, requires and orders.**
 
-Kind: read. REST: `GET /agent/v1/manage/page-types/get`.
+Group: design. Kind: read. REST: `GET /agent/v1/manage/page-types/get`.
 
 ### Inputs
 
@@ -1770,7 +1783,7 @@ Example: {"key":"campaign"}
 
 **Create a new page type (template) as a draft.**
 
-Kind: manage. REST: `POST /agent/v1/manage/page-types/create`.
+Group: design. Kind: manage. REST: `POST /agent/v1/manage/page-types/create`.
 
 ### Inputs
 
@@ -1796,7 +1809,7 @@ Example: {"key":"event","rules":{"label":"Event","allowedBlocks":["Hero","RichTe
 
 **Change a page type's rules (draft).**
 
-Kind: manage. REST: `POST /agent/v1/manage/page-types/update`.
+Group: design. Kind: manage. REST: `POST /agent/v1/manage/page-types/update`.
 
 ### Inputs
 
@@ -1824,7 +1837,7 @@ Example: {"key":"campaign","set":{"label":"Campaign page"},"reason":"The owner a
 
 **Publish a page type draft.**
 
-Kind: manage. REST: `POST /agent/v1/manage/page-types/publish`.
+Group: design. Kind: manage. REST: `POST /agent/v1/manage/page-types/publish`.
 
 ### Inputs
 
@@ -1851,7 +1864,7 @@ Example: {"key":"campaign","reason":"The owner approved the new rules."}
 
 **List installed plugins, their trust label, settings and any waiting proposals.**
 
-Kind: read. REST: `GET /agent/v1/manage/plugins`.
+Group: plugins. Kind: read. REST: `GET /agent/v1/manage/plugins`.
 
 ### Inputs
 
@@ -1873,7 +1886,7 @@ Example: {}
 
 **List the plugins offered by the official plugin repository.**
 
-Kind: read. REST: `GET /agent/v1/manage/plugins/repository`.
+Group: plugins. Kind: read. REST: `GET /agent/v1/manage/plugins/repository`.
 
 ### Inputs
 
@@ -1897,7 +1910,7 @@ Example: {}
 
 **Install a declarative plugin from text files, as a self-installed plugin.**
 
-Kind: manage. REST: `POST /agent/v1/manage/plugins/install`.
+Group: plugins. Kind: manage. REST: `POST /agent/v1/manage/plugins/install`.
 
 ### Inputs
 
@@ -1922,7 +1935,7 @@ Example: {"files":{"plugin.json":"{\"id\":\"acme-note\"}","note.html":"<section>
 
 **Install a plugin from the signed plugin repository.**
 
-Kind: manage. REST: `POST /agent/v1/manage/plugins/install-from-repository`.
+Group: plugins. Kind: manage. REST: `POST /agent/v1/manage/plugins/install-from-repository`.
 
 ### Inputs
 
@@ -1949,7 +1962,7 @@ Example: {"plugin_id":"faq-accordion","version":"1.0.0","reason":"The owner chos
 
 **Turn a plugin on or off.**
 
-Kind: manage. REST: `POST /agent/v1/manage/plugins/enabled`.
+Group: plugins. Kind: manage. REST: `POST /agent/v1/manage/plugins/enabled`.
 
 ### Inputs
 
@@ -1975,7 +1988,7 @@ Example: {"plugin_id":"faq-accordion","enabled":false,"reason":"The owner asked 
 
 **Uninstall a plugin. Its stored settings are kept until removed.**
 
-Kind: manage. REST: `POST /agent/v1/manage/plugins/remove`.
+Group: plugins. Kind: manage. REST: `POST /agent/v1/manage/plugins/remove`.
 
 ### Inputs
 
@@ -2000,7 +2013,7 @@ Example: {"plugin_id":"faq-accordion","reason":"The owner no longer uses it."}
 
 **Save a plugin's settings.**
 
-Kind: manage. REST: `POST /agent/v1/manage/plugins/settings`.
+Group: plugins. Kind: manage. REST: `POST /agent/v1/manage/plugins/settings`.
 
 ### Inputs
 
@@ -2026,7 +2039,7 @@ Example: {"plugin_id":"acme-note","settings":{"greeting":"Hello"},"reason":"The 
 
 **Delete the leftover data of an uninstalled plugin.**
 
-Kind: manage. REST: `POST /agent/v1/manage/plugins/remove-data`.
+Group: plugins. Kind: manage. REST: `POST /agent/v1/manage/plugins/remove-data`.
 
 ### Inputs
 
@@ -2052,7 +2065,7 @@ Example: {"plugin_id":"acme-note","confirm":"remove plugin data","reason":"The o
 
 **Approve or reject a waiting plugin: an old proposal, or a plugin that asks for outside origins.**
 
-Kind: manage. REST: `POST /agent/v1/manage/plugins/decide`.
+Group: plugins. Kind: manage. REST: `POST /agent/v1/manage/plugins/decide`.
 
 ### Inputs
 
@@ -2078,7 +2091,7 @@ Example: {"id":"acme-note","decision":"approve","reason":"The owner reviewed the
 
 **List the site's redirects.**
 
-Kind: read. REST: `GET /agent/v1/manage/redirects`.
+Group: site_ops. Kind: read. REST: `GET /agent/v1/manage/redirects`.
 
 ### Inputs
 
@@ -2100,7 +2113,7 @@ Example: {}
 
 **Add a redirect from an old address to a new one.**
 
-Kind: manage. REST: `POST /agent/v1/manage/redirects/create`.
+Group: site_ops. Kind: manage. REST: `POST /agent/v1/manage/redirects/create`.
 
 ### Inputs
 
@@ -2127,7 +2140,7 @@ Example: {"from_path":"/old","to_path":"/new","reason":"The owner renamed the pa
 
 **Delete a redirect.**
 
-Kind: manage. REST: `POST /agent/v1/manage/redirects/delete`.
+Group: site_ops. Kind: manage. REST: `POST /agent/v1/manage/redirects/delete`.
 
 ### Inputs
 
@@ -2152,7 +2165,7 @@ Example: {"redirect_id":"rdr_01K...","reason":"The owner asked to remove it."}
 
 **List registered donation forms and embeds.**
 
-Kind: read. REST: `GET /agent/v1/manage/embeds`.
+Group: site_ops. Kind: read. REST: `GET /agent/v1/manage/embeds`.
 
 ### Inputs
 
@@ -2174,7 +2187,7 @@ Example: {}
 
 **Register a donation form or embed (Virtuous, YouTube, Tally, Google Forms).**
 
-Kind: manage. REST: `POST /agent/v1/manage/embeds/create`.
+Group: site_ops. Kind: manage. REST: `POST /agent/v1/manage/embeds/create`.
 
 ### Inputs
 
@@ -2201,7 +2214,7 @@ Example: {"provider":"tally","name":"Volunteer form","config":{"formId":"abc123"
 
 **Move a page to the bin (taking it offline if it was live).**
 
-Kind: manage. REST: `POST /agent/v1/manage/pages/delete`.
+Group: site_ops. Kind: manage. REST: `POST /agent/v1/manage/pages/delete`.
 
 ### Inputs
 
@@ -2227,7 +2240,7 @@ Example: {"path":"/old-event","reason":"The owner asked to delete the old event 
 
 **List pages in the bin.**
 
-Kind: read. REST: `GET /agent/v1/manage/pages/deleted`.
+Group: site_ops. Kind: read. REST: `GET /agent/v1/manage/pages/deleted`.
 
 ### Inputs
 
@@ -2249,7 +2262,7 @@ Example: {}
 
 **Bring a page back from the bin as a draft.**
 
-Kind: manage. REST: `POST /agent/v1/manage/pages/restore`.
+Group: site_ops. Kind: manage. REST: `POST /agent/v1/manage/pages/restore`.
 
 ### Inputs
 
@@ -2274,7 +2287,7 @@ Example: {"page_id":"pg_01K...","reason":"The owner asked to restore it."}
 
 **Take a live page offline, optionally forwarding its address.**
 
-Kind: manage. REST: `POST /agent/v1/manage/pages/unpublish`.
+Group: site_ops. Kind: manage. REST: `POST /agent/v1/manage/pages/unpublish`.
 
 ### Inputs
 
@@ -2301,7 +2314,7 @@ Example: {"path":"/summer-sale","reason":"The sale is over."}
 
 **List the saved versions of a page.**
 
-Kind: read. REST: `GET /agent/v1/manage/pages/versions`.
+Group: site_ops. Kind: read. REST: `GET /agent/v1/manage/pages/versions`.
 
 ### Inputs
 
@@ -2326,7 +2339,7 @@ Example: {"path":"/about"}
 
 **Restore an older version of a page as the new draft.**
 
-Kind: manage. REST: `POST /agent/v1/manage/pages/restore-version`.
+Group: site_ops. Kind: manage. REST: `POST /agent/v1/manage/pages/restore-version`.
 
 ### Inputs
 
@@ -2353,7 +2366,7 @@ Example: {"path":"/about","version_id":"ver_01K...","reason":"The owner preferre
 
 **Move a photo to the media bin.**
 
-Kind: manage. REST: `POST /agent/v1/manage/media/delete`.
+Group: site_ops. Kind: manage. REST: `POST /agent/v1/manage/media/delete`.
 
 ### Inputs
 
@@ -2378,7 +2391,7 @@ Example: {"media_id":"med_01K...","reason":"The owner asked to delete it."}
 
 **Add a new menu or top banner (a draft until edited and published).**
 
-Kind: manage. REST: `POST /agent/v1/manage/site-parts/add`.
+Group: site_ops. Kind: manage. REST: `POST /agent/v1/manage/site-parts/add`.
 
 ### Inputs
 
@@ -2404,7 +2417,7 @@ Example: {"kind":"banner","label":"Appeal banner","reason":"The owner wants a ba
 
 **List recent site releases (what has been live).**
 
-Kind: read. REST: `GET /agent/v1/manage/releases`.
+Group: site_ops. Kind: read. REST: `GET /agent/v1/manage/releases`.
 
 ### Inputs
 
@@ -2426,7 +2439,7 @@ Example: {}
 
 **Roll the whole live site back to an earlier release.**
 
-Kind: manage. REST: `POST /agent/v1/manage/releases/rollback`.
+Group: site_ops. Kind: manage. REST: `POST /agent/v1/manage/releases/rollback`.
 
 ### Inputs
 
@@ -2451,7 +2464,7 @@ Example: {"release_id":"rel_01K...","reason":"The owner asked to roll back after
 
 **Read the audit log: who changed what, and whether a person, the assistant or a token did.**
 
-Kind: read. REST: `GET /agent/v1/manage/audit`.
+Group: site_admin. Kind: read. REST: `GET /agent/v1/manage/audit`.
 
 ### Inputs
 
@@ -2479,7 +2492,7 @@ Example: {"target_type":"page","page_size":10}
 
 **List the assistant's saved memory (site and the owner's own).**
 
-Kind: read. REST: `GET /agent/v1/manage/memory`.
+Group: site_admin. Kind: read. REST: `GET /agent/v1/manage/memory`.
 
 ### Inputs
 
@@ -2501,7 +2514,7 @@ Example: {}
 
 **Save a short note in the assistant's memory.**
 
-Kind: manage. REST: `POST /agent/v1/manage/memory/add`.
+Group: site_admin. Kind: manage. REST: `POST /agent/v1/manage/memory/add`.
 
 ### Inputs
 
@@ -2527,7 +2540,7 @@ Example: {"scope":"site","text":"We say \"supporters\", not \"donors\".","reason
 
 **Delete a memory note.**
 
-Kind: manage. REST: `POST /agent/v1/manage/memory/delete`.
+Group: site_admin. Kind: manage. REST: `POST /agent/v1/manage/memory/delete`.
 
 ### Inputs
 
@@ -2552,7 +2565,7 @@ Example: {"memory_id":"mem_01K...","reason":"The owner asked to forget it."}
 
 **Operator only: server version, disk, database, last publish, last backup and job queue.**
 
-Kind: read. REST: `GET /agent/v1/manage/system`.
+Group: site_admin. Kind: read. REST: `GET /agent/v1/manage/system`.
 
 ### Inputs
 
@@ -2574,7 +2587,7 @@ Example: {}
 
 **List backup jobs and the stored backup files.**
 
-Kind: read. REST: `GET /agent/v1/manage/backups`.
+Group: site_admin. Kind: read. REST: `GET /agent/v1/manage/backups`.
 
 ### Inputs
 
@@ -2596,7 +2609,7 @@ Example: {}
 
 **Start a backup now.**
 
-Kind: manage. REST: `POST /agent/v1/manage/backups/create`.
+Group: site_admin. Kind: manage. REST: `POST /agent/v1/manage/backups/create`.
 
 ### Inputs
 
@@ -2620,7 +2633,7 @@ Example: {"reason":"The owner wants a backup before the rebrand."}
 
 **Check a background job (a backup, a publish, an email).**
 
-Kind: read. REST: `GET /agent/v1/manage/job`.
+Group: site_admin. Kind: read. REST: `GET /agent/v1/manage/job`.
 
 ### Inputs
 

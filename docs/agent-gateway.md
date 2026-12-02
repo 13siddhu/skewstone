@@ -159,6 +159,24 @@ curl -s -X POST https://builder.example.org/agent/v1/edits/remove-link -H "Autho
   -d '{"url":"https://old-partner.example.org/","match":"domain","everywhere":true,"expected_matches":5,"reason":"Owner asked at 3am to take the old partner down."}'
 ```
 
+### Tool groups
+
+To keep a model's context small, MCP `tools/list` shows only the **content** tools by default: reading the site, drafting, publishing and undoing changes to pages, menus, banner, header, footer and media. That is about 35k tokens instead of about 62k for every tool (measured at 3 characters a token, the cautious figure in `shared/agent/context-budget.ts`). The site-management tools are in four more groups:
+
+| Group | What it has |
+| --- | --- |
+| `site_admin` | Settings and domain, secrets (write-only), AI personality, alerts, mail, users and roles, tokens, audit log, memory, backups, job status, operator status |
+| `design` | Brand, theme and site-wide CSS, page types |
+| `plugins` | Install, enable, configure and remove plugins |
+| `site_ops` | Redirects, embeds, deleting and restoring pages, versions, media deletes, new menus and banners, releases and rollback |
+
+Two ways to get them:
+
+- **In the address.** Connect with `https://<host>/agent/mcp?tools=all`, or name groups: `?tools=site_admin,design`. Content is always included. Use this for an agent whose job is site administration.
+- **On request.** With some groups hidden the list also has `load_tools` (no arguments: the groups and their tool names; with `groups`: the full description and schema of each tool) and `call_tool` (run any tool by name with its arguments). Clients that let a model call a tool by name can call it directly too.
+
+Listing is not a permission. A hidden tool is callable, and a listed one still checks the owner's access, deny rules and rate limits. REST and the OpenAPI file always have every tool.
+
 ### What the AI is told
 
 On connect the MCP server sends instructions, and offers:

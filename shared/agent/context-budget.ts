@@ -19,7 +19,7 @@ export const CHARS_PER_TOKEN = 3
 export const AGENT_BUDGET_TOKENS = {
   /** MCP initialize instructions. Also capped by strict clients (SERVER_INSTRUCTIONS_ESSENTIALS_MAX_CHARS). */
   serverInstructions: 4_000,
-  /** The whole tools/list reply: every name, description, input schema and annotation. */
+  /** The whole tools/list reply with every group shown (?tools=all): every name, description, input schema and annotation. */
   toolList: 66_000,
   /** Every guide and recipe resource, including the full instructions (prompts reuse the recipe text). */
   guides: 18_000,
@@ -32,6 +32,12 @@ export const AGENT_BUDGET_TOKENS = {
   /** Unallocated, so one item can grow without re-planning. */
   headroom: 6_000,
 } as const
+
+/**
+ * The tools/list reply a client gets by default (the content group plus load_tools and call_tool). Part of toolList,
+ * not extra. Tool groups (shared/agent/toolsets.ts, 2 Dec 2026) keep the common case at about half the full list.
+ */
+export const DEFAULT_TOOL_LIST_TOKENS = 40_000
 
 export const budgetChars = (tokens: number) => tokens * CHARS_PER_TOKEN
 

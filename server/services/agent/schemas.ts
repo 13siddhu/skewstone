@@ -191,7 +191,7 @@ export const setBlockCssInput = z
     ...pageRef,
     block_id: z.string().trim().min(1).max(40).meta({ description: 'The section: its `block_id` from get_page.', examples: ['b_k3j9x2ab'] }),
     css: z.string().max(SECTION_CSS_MAX_BYTES).meta({
-      description: 'The custom CSS for this section. Blank removes it. It is checked on save and, once a person publishes, scoped to this section. Site-wide CSS has no agent tool.',
+      description: 'The custom CSS for this section. Blank removes it. It is checked on save and, once published, scoped to this section. Site-wide CSS is the brand\'s customCss (edit_brand).',
       examples: ['a { text-underline-offset: 0.15em; }'],
     }),
     change_id: changeId,
@@ -248,7 +248,7 @@ export const createPageInput = z
   .object({
     title: z.string().trim().min(1).max(120).meta({ description: 'The page title (1 to 120 characters).', examples: ['Our volunteers'] }),
     page_type: z.string().trim().min(1).max(60).meta({ description: 'The page type key, from list_page_types.', examples: ['standard'] }),
-    slug: z.string().trim().max(80).optional().meta({ description: 'The address ending, for example "volunteers". Default: made from the title.' }),
+    slug: z.string().trim().max(80).optional().meta({ description: 'The address ending, for example "volunteers". "" (empty) makes the home page (/). Default: made from the title.' }),
     parent_path: z.string().trim().max(300).optional().meta({ description: 'The address of the page this one sits under, for example "/about". Leave out for the top level.' }),
     sections: z
       .array(z.object({ type: z.string().trim().min(1).max(60), props: z.record(z.string(), z.unknown()).default({}) }).strict())
@@ -273,7 +273,7 @@ export const createPagesInput = z
             ref: z.string().trim().regex(/^[a-z0-9_-]{1,30}$/).optional().meta({ description: 'A short name you invent for this page (lowercase letters, digits, - and _), so a later page can say parent_ref: "<this ref>". Not shown on the site.', examples: ['about'] }),
             title: z.string().trim().min(1).max(120).meta({ description: 'The page title (1 to 120 characters).', examples: ['Our volunteers'] }),
             page_type: z.string().trim().min(1).max(60).meta({ description: 'The page type key, from list_page_types.', examples: ['standard'] }),
-            slug: z.string().trim().max(80).optional().meta({ description: 'The address ending, for example "volunteers". Default: made from the title.' }),
+            slug: z.string().trim().max(80).optional().meta({ description: 'The address ending, for example "volunteers". "" (empty) makes the home page (/). Default: made from the title.' }),
             parent_path: z.string().trim().max(300).optional().meta({ description: 'The address of an EXISTING page this one sits under, for example "/about". Give this or parent_ref, not both.' }),
             parent_ref: z.string().trim().max(30).optional().meta({ description: 'The `ref` of another page in THIS call that this one sits under. The parent must come earlier in the list. Give this or parent_path, not both.' }),
             sections: z.array(newPageSection).max(30).default([]).meta({ description: 'The sections to start the page with, in order, each { "type", "props" } as for add_component.' }),
@@ -360,8 +360,10 @@ export const setBannerInput = z
 // Decide
 
 const needsChange = z.object({ change_id: id('The change to act on: the `change.id` returned by an edit tool.', 'chg_01KABCDEFGHJKMNPQRSTVWXYZ0') })
-export const publishChangeInput = needsChange.extend({ note: z.string().trim().max(500).optional().meta({ description: 'A short note for the record, saying what this publish is for.' }) }).strict()
-export const discardChangeInput = needsChange.strict()
+// reason is optional here (the edits already carry one), but accepted like on every other write tool.
+const optionalReason = reason.optional()
+export const publishChangeInput = needsChange.extend({ note: z.string().trim().max(500).optional().meta({ description: 'A short note for the record, saying what this publish is for.' }), reason: optionalReason }).strict()
+export const discardChangeInput = needsChange.extend({ reason: optionalReason }).strict()
 export const undoChangeInput = needsChange.extend({ reason }).strict()
 
 export type ActionName = (typeof AGENT_ACTIONS)[number]

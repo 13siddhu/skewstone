@@ -115,24 +115,21 @@ describe('draft first, live only when the person publishes', () => {
   })
 })
 
-describe('the never-list and the floor', () => {
-  it('refuses donation forms, embeds and bound props, and says it is final', async () => {
+describe('the floor (no never-list since 2 Dec 2026)', () => {
+  it('does not fence off donation forms, embeds or bound props: the owner decides', async () => {
     const w = await world()
-    expect(await code(() => call(w, 'add_component', { path: '/events', type: 'DonationEmbed', props: { embed: EMB }, reason: REASON }))).toBe('never_list')
-    expect(await code(() => call(w, 'add_component', { path: '/events', type: 'Embed', props: {}, reason: REASON }))).toBe('never_list')
-    expect(await code(() => call(w, 'create_page', { title: 'X', page_type: 'standard', sections: [{ type: 'DonationEmbed', props: { embed: EMB } }], reason: REASON }))).toBe('never_list')
-    const hero = readDoc(w.ctx, requirePage(w.ctx, w.pageId).draftVersionId!).blocks.find((b) => b.type === 'Hero')!
-    expect(await code(() => call(w, 'edit_component', { page_id: w.pageId, block_id: hero.id, props: { campaignId: 'c1' }, reason: REASON }))).toBe('never_list')
-    expect(await code(() => call(w, 'edit_component', { page_id: w.pageId, block_id: hero.id, props: {}, unset: ['source'], reason: REASON }))).toBe('never_list')
-    expect(draft(w)).toBe(JSON.stringify(readDoc(w.ctx, requirePage(w.ctx, w.pageId).draftVersionId!)))
+    call(w, 'add_component', { path: '/events', type: 'DonationEmbed', props: { embed: EMB }, reason: REASON })
+    expect(readDoc(w.ctx, requirePage(w.ctx, w.pageId).draftVersionId!).blocks.some((b) => b.type === 'DonationEmbed')).toBe(true)
+    call(w, 'create_page', { title: 'X', page_type: 'standard', sections: [{ type: 'DonationEmbed', props: { embed: EMB } }], reason: REASON })
   })
 
   it('pauses the token after three blocked attempts in ten minutes, and tells the owner', async () => {
     const w = await world()
-    for (let i = 0; i < 3; i++) expect(await code(() => call(w, 'add_component', { path: '/events', type: 'Embed', props: {}, reason: REASON }))).toBe('never_list')
+    const ed = addToken(w, { name: 'Editor token', access: 'draft', ownerUserId: w.editor.id })
+    for (let i = 0; i < 3; i++) expect(await code(() => call(w, 'set_brand', { changes: { fonts: {} }, reason: REASON }, ed.agent))).toBe('forbidden')
     expect(w.ctx.db.select().from(agentCalls).all().filter((c) => c.kind === 'violation')).toHaveLength(3)
-    expect(w.ctx.db.select().from(agentTokens).where(eq(agentTokens.id, w.tokenId)).get()!.status).toBe('paused')
-    expect(await code(() => authenticateAgent(w.ctx, w.secret, null))).toBe('agent_paused')
+    expect(w.ctx.db.select().from(agentTokens).where(eq(agentTokens.id, ed.id)).get()!.status).toBe('paused')
+    expect(await code(() => authenticateAgent(w.ctx, ed.secret, null))).toBe('agent_paused')
     const actions = w.ctx.db.select().from(auditEvents).all().map((e) => e.action)
     expect(actions).toContain('agent.token.auto_paused')
     expect(actions.filter((a) => a === 'agent.call.blocked')).toHaveLength(3)

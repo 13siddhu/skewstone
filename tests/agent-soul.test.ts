@@ -75,8 +75,8 @@ describe('proposing a personality', () => {
     expect(site.soul_proposal).toEqual(getSite(w.ctx, w.agent).soul_proposal)
     expect(site.soul_proposal).toMatchObject({ proposal_id: r.proposal_id, status: 'pending', stale: false, limit: SOUL_CHAR_LIMIT })
     expect(JSON.stringify(site)).not.toContain(MARKER)
-    expect(site.never_list.meaning).toContain('update_soul')
-    expect(site.never_list.meaning).toContain('a person must approve')
+    expect(site.agents_cannot.meaning).toContain('update_soul')
+    expect(site.agents_cannot.meaning).toContain('a person must approve')
     expect(getSite(w.ctx, w.agent).soul_proposal).not.toHaveProperty('text')
   })
 

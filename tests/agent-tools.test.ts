@@ -14,17 +14,17 @@ const draftDoc = (w: World, id = w.pageId) => readDoc(w.ctx, requirePage(w.ctx, 
 const blockOf = (w: World, type: string) => draftDoc(w).blocks.find((b) => b.type === type)!
 
 describe('reading', () => {
-  it('describes the site, what the token may do, and the never-list', async () => {
+  it('describes the site, what the token may do, and what agents cannot do', async () => {
     const w = await world()
     const r = call(w, 'get_site', {})
     expect(r.site.name).toBe('Test charity')
     expect(r.you).toMatchObject({ token_name: 'Claude at 3am', access: 'draft', can_publish_pages: true })
     expect(r.personality).toContain('Write in plain English, with British spelling.')
     expect(r.personality).not.toContain('<!--')
-    expect(r.never_list.sections_that_cannot_be_touched).toEqual(['DonationEmbed', 'Embed'])
-    expect(r.never_list.also).toContain('Raw HTML, scripts, tracking')
-    expect(r.never_list.also.join(' ')).not.toContain('Raw HTML, CSS')
-    expect(r.never_list.also.join(' ')).toContain('Users, tokens, secrets, backups')
+    expect(r).not.toHaveProperty('never_list')
+    expect(r.agents_cannot.also).toContain('Raw HTML, scripts, tracking')
+    expect(r.agents_cannot.also.join(' ')).not.toContain('Raw HTML, CSS')
+    expect(r.agents_cannot.also.join(' ')).toContain('Users, tokens, secrets, backups')
     expect(r.actions.edit_css).toBe('Change custom CSS on a section.')
     expect(r.actions.remove_link).toBeTruthy()
     expect(JSON.stringify(r)).not.toContain(w.secret)
@@ -51,7 +51,7 @@ describe('reading', () => {
     expect(menu.document.items).toHaveLength(2)
     expect(menu.links[0].kind).toBe('menu_target')
     const comps = call(w, 'list_components', {}).components
-    expect(comps.find((c: any) => c.type === 'DonationEmbed').agent_access).toBe('never')
+    expect(comps.find((c: any) => c.type === 'DonationEmbed').agent_access).toBe('ok')
     expect(comps.find((c: any) => c.type === 'ImpactTiers').agent_access).toBe('draft_only')
     expect(comps.find((c: any) => c.type === 'RichText')).toMatchObject({ agent_access: 'ok' })
     expect(comps.find((c: any) => c.type === 'RichText').props_schema).toBeTruthy()

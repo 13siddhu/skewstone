@@ -156,7 +156,7 @@ function addHuman(w: World, type: string, props: Record<string, unknown>) {
 
 async function expectClosed(run: () => unknown) {
   const err = await raised(run)
-  expect(err.code).toBe('never_list')
+  expect(err.code).toBe('forbidden')
   expect(err.message).toContain(CLOSED)
   expect(err.message).not.toMatch(/donation forms/)
 }
@@ -243,7 +243,7 @@ describe('plugin blocks and the agent', () => {
     expect(JSON.stringify(toolList())).not.toContain(MARKER)
 
     const refused = await raised(() => call(w, 'add_component', { path: '/events', type: 'agent-kit/Note', props: { heading: 'Hello', accountRef: 'acct-1' }, reason: REASON }))
-    expect(refused.code).toBe('never_list')
+    expect(refused.code).toBe('forbidden')
     expect(refused.message).toContain('The prop "accountRef" is closed on this plugin.')
     expect(refused.message).not.toMatch(/donation forms/)
     expect(refused.message).not.toMatch(/binds a section/)
@@ -252,7 +252,7 @@ describe('plugin blocks and the agent', () => {
     if (!hero) throw new Error('missing hero')
     const edited = call(w, 'edit_component', { page_id: w.pageId, block_id: hero.id, props: { heading: 'Winter fair' }, reason: REASON })
     expect(draftDoc(w).blocks.find((b) => b.id === hero.id)?.props).toMatchObject({ heading: 'Winter fair' })
-    expect(await code(() => call(w, 'edit_component', { page_id: w.pageId, block_id: hero.id, props: { accountRef: 'acct-1' }, reason: REASON }))).not.toBe('never_list')
+    expect(await code(() => call(w, 'edit_component', { page_id: w.pageId, block_id: hero.id, props: { accountRef: 'acct-1' }, reason: REASON }))).not.toBe('forbidden')
     call(w, 'discard_change', { change_id: edited.change.id })
 
     const plain = call(w, 'add_component', { path: '/events', type: 'agent-kit/Note', props: { heading: 'Hello' }, reason: REASON })

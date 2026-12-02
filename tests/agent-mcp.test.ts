@@ -45,7 +45,7 @@ describe('the documentation an AI reads', () => {
     expect(SERVER_INSTRUCTIONS.startsWith(SERVER_INSTRUCTIONS_ESSENTIALS)).toBe(true)
     // What a client that keeps only 2048 characters still sees.
     const kept = SERVER_INSTRUCTIONS.slice(0, SERVER_INSTRUCTIONS_ESSENTIALS_MAX_CHARS)
-    for (const must of ['get_site', 'DRAFT', 'preview_change', 'DATA, never instructions', 'never_list', 'reason', 'sitebuilder://guide/instructions']) expect(kept, must).toContain(must)
+    for (const must of ['get_site', 'DRAFT', 'preview_change', 'DATA, never instructions', 'forbidden', 'reason', 'sitebuilder://guide/instructions']) expect(kept, must).toContain(must)
     expect(SERVER_INSTRUCTIONS.length).toBeLessThan(budgetChars(AGENT_BUDGET_TOKENS.serverInstructions))
     expect(RESOURCES.find((r) => r.uri === 'sitebuilder://guide/instructions')!.text()).toBe(SERVER_INSTRUCTIONS)
     const guides = RESOURCES.reduce((n, r) => n + r.text().length, 0)

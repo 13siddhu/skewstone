@@ -3,6 +3,8 @@
 import { ERROR_CATALOG, OPERATIONS, inputJsonSchema, toolDescription } from './operations'
 import { RECIPES, SERVER_INSTRUCTIONS } from './mcp-docs'
 import { buildOpenApi } from './openapi'
+import { toolGroup } from './mcp'
+import { DEFAULT_TOOL_GROUPS, TOOL_GROUPS, TOOL_GROUP_LABELS } from '../../../shared/agent/toolsets'
 
 export const TOOLS_DOC_PATH = 'docs/agent-gateway-tools.md'
 export const OPENAPI_PATH = 'docs/agent-gateway-openapi.json'
@@ -48,15 +50,23 @@ export function renderToolsDoc(): string {
     SERVER_INSTRUCTIONS,
     '```',
     '',
+    '## Tool groups (MCP)',
+    '',
+    `MCP \`tools/list\` shows the ${DEFAULT_TOOL_GROUPS.join(', ')} group by default, plus \`load_tools\` (full descriptions and schemas of other groups) and \`call_tool\` (run any tool by name). Connect with \`/agent/mcp?tools=all\` or \`?tools=site_admin,design\` to list more. Every tool is callable whatever is listed; listing is not a permission. REST always has every tool.`,
+    '',
+    '| Group | What it has |',
+    '| --- | --- |',
+    ...TOOL_GROUPS.map((g) => `| \`${g}\` | ${TOOL_GROUP_LABELS[g]} |`),
+    '',
     '## Tools',
     '',
-    '| Tool | Kind | REST | What it does |',
-    '| --- | --- | --- | --- |',
-    ...OPERATIONS.map((o) => `| [\`${o.name}\`](#${o.name}) | ${o.level} | \`${o.method} /agent/v1${o.path}\` | ${o.doc.summary} |`),
+    '| Tool | Group | Kind | REST | What it does |',
+    '| --- | --- | --- | --- | --- |',
+    ...OPERATIONS.map((o) => `| [\`${o.name}\`](#${o.name}) | ${toolGroup(o)} | ${o.level} | \`${o.method} /agent/v1${o.path}\` | ${o.doc.summary} |`),
     '',
   ]
   for (const o of OPERATIONS) {
-    out.push(`## ${o.name}`, '', `**${o.doc.summary}**`, '', `Kind: ${o.level}. REST: \`${o.method} /agent/v1${o.path}\`.`, '', '### Inputs', '', propRows(o.name), '', '### Description sent to the AI', '', '```text', toolDescription(o), '```', '')
+    out.push(`## ${o.name}`, '', `**${o.doc.summary}**`, '', `Group: ${toolGroup(o)}. Kind: ${o.level}. REST: \`${o.method} /agent/v1${o.path}\`.`, '', '### Inputs', '', propRows(o.name), '', '### Description sent to the AI', '', '```text', toolDescription(o), '```', '')
   }
   out.push('## Errors', '', '| Code | HTTP | Meaning | What to do |', '| --- | --- | --- | --- |', ...ERROR_CATALOG.map((e) => `| \`${e.code}\` | ${e.http} | ${e.meaning} | ${e.recovery} |`), '')
   out.push('## Recipes', '', 'Offered over MCP as resources (`sitebuilder://recipe/<id>`) and prompts. Reproduced here so a person can read what the AI is told.', '')

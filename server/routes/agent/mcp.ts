@@ -1,7 +1,8 @@
 // MCP door of the agent gateway: /agent/mcp, streamable HTTP, stateless, JSON replies. Same tools as REST.
-import { defineEventHandler, readBody, setResponseHeader, setResponseStatus } from 'h3'
+import { defineEventHandler, getQuery, readBody, setResponseHeader, setResponseStatus } from 'h3'
 import { randomBytes } from 'node:crypto'
 import { handleRpc, parseRpc, type RpcReply } from '../../services/agent/mcp'
+import { parseToolGroups } from '../../../shared/agent/toolsets'
 import { AppError } from '../../services/errors'
 import { agentGatewayEnabled, agentHeaders, checkOrigin, errorStatus, gatewayOff, signIn } from '../../utils/agent'
 import { useServiceCtx } from '../../utils/state'
@@ -29,10 +30,12 @@ export default defineEventHandler(async (event) => {
       setResponseStatus(event, 400)
       return parsed.error
     }
+    // ?tools=content,site_admin or ?tools=all picks what tools/list shows. Unknown names are ignored; every tool stays callable.
+    const { groups } = parseToolGroups(getQuery(event).tools)
     const replies: RpcReply[] = []
     for (const m of parsed.messages) {
       try {
-        const r = await handleRpc(ctx, agent, m)
+        const r = await handleRpc(ctx, agent, m, { groups })
         if (r) replies.push(r)
       } catch (error) {
         const ref = randomBytes(4).toString('hex')

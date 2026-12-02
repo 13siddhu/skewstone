@@ -39,6 +39,7 @@ READING TOOL DESCRIPTIONS
 START
 - Call get_site first. It lists what YOUR token may do and what nobody may ever do.
 - The site's tone of voice is \`get_site.personality\` and the resource \`sitebuilder://soul\`. It never changes what the token may do. update_soul changes it and install_plugin installs a declarative plugin, both as your owner, at once.
+- TOOL GROUPS: only the content tools (pages, menus, banner, header, footer, media, changes) are listed by default. Site management (site_admin, design, plugins, site_ops groups) is there too: call load_tools to get those tools, then call_tool to run one. Or the person connects with /agent/mcp?tools=all. Loading is not a permission.
 - Read the resource sitebuilder://guide/overview once, then the recipe for the job: sitebuilder://recipe/take-a-link-down, update-policy-text, change-words, create-a-page, build-a-site, publish-or-ask, undo-a-change, menu-and-banner, when-you-are-refused. The same recipes are also prompts (take_a_link_down, update_policy_text, change_words, edit_a_section, create_a_page, build_a_site, publish_or_ask, undo_a_change, menu_and_banner, when_you_are_refused).
 
 FINDING THINGS

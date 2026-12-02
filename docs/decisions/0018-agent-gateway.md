@@ -93,3 +93,7 @@ The tool table now has two groups: content tools (drafts, changes, publish, undo
 - **Removed.** `propose_plugin` (now `install_plugin`), the proposal mode of `update_soul`, and the `actor.agent` and `aiSessionId` guards on non-content services.
 - **Context budget.** The tool list is about 66k tokens, so the budget in `shared/agent/context-budget.ts` was raised and others lowered.
 - See [ADR 0005](0005-rollback-and-approval.md), amendment three, for the full list of what was added and what stays.
+
+## Amendment, 2 December 2026 (fourth): tool groups on the MCP door
+
+The full tool list (94 tools, about 62k tokens) is too much to load by default. MCP `tools/list` now shows the `content` group (about 35k tokens with the helpers), and the site-management tools sit in `site_admin`, `design`, `plugins` and `site_ops` (`shared/agent/toolsets.ts`, grouped by their rule action). A client picks groups in the address (`/agent/mcp?tools=all` or `?tools=site_admin,design`), because every MCP client can set a URL and the server is stateless. On request, `load_tools` returns the schemas of hidden groups and `call_tool` runs any tool by name, because many clients only refresh the list on reconnect and this server sends no `list_changed` notifications. Listing is not a permission: every tool is callable and goes through the same checks. REST is unchanged.

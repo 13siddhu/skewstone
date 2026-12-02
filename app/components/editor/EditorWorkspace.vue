@@ -184,6 +184,7 @@ async function submit() {
           <button type="button" class="grid size-7 place-items-center rounded-md text-gray-600 hover:bg-white hover:text-gray-900 disabled:opacity-40 disabled:hover:bg-transparent dark:text-gray-400 dark:hover:bg-gray-950 dark:hover:text-white" aria-label="Undo" title="Undo" :disabled="!editor.undoStack.length" @click="editor.undo()"><UiIcon name="back" :size="15" /></button>
           <button type="button" class="grid size-7 place-items-center rounded-md text-gray-600 hover:bg-white hover:text-gray-900 disabled:opacity-40 disabled:hover:bg-transparent dark:text-gray-400 dark:hover:bg-gray-950 dark:hover:text-white" aria-label="Redo" title="Redo" :disabled="!editor.redoStack.length" @click="editor.redo()"><UiIcon name="next" :size="15" /></button>
         </div>
+        <slot name="actions" />
         <template v-if="editor.canSubmit">
           <label class="sr-only" for="publish-address">Address it goes live at</label>
           <input id="publish-address" v-model="address" required data-testid="publish-address" class="w-44 rounded-lg border border-gray-300 bg-white px-2 py-1 text-sm text-gray-900 dark:border-gray-700 dark:bg-gray-900 dark:text-white" placeholder="/page-address" aria-describedby="publish-address-help" />

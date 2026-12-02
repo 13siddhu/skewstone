@@ -2,6 +2,8 @@
 
 > **2 Dec 2026:** the approval workflow was removed. There is no Approvals screen, review, send back or self-approval setting: whoever can edit something publishes it, and a page is live only at a public address. Parts of this page that describe approvals are history. See [ADR 0005](decisions/0005-rollback-and-approval.md) and [agent-gateway.md](agent-gateway.md).
 
+> **2 Dec 2026, page actions:** in the page editor, a publisher and up can **Take offline** a live page and, once it is offline, **Delete** it. Both ask first (a plain confirm). Delete moves the page to the **Bin** (Pages, Bin), where **Restore** brings it back as a draft, never live. The screen uses the same `can()` as the API (`page.unpublish`, `page.edit`, `page.restoreFromBin`). A page cannot be deleted while it is live, is a system page, has pages inside it, or is linked from a menu, header or banner: the screen shows the API's plain message.
+
 **Draft, with the v1 shape decided.** The editor layout, mobile scope and where the AI appears are locked in by [ADR 0008](decisions/0008-editor-shape.md) and [ADR 0012](decisions/0012-ai-panel-screens-v1.md). The journeys this GUI must serve are in [18-user-journeys.md](18-user-journeys.md).
 
 Built with Vue 3, Tailwind and Flowbite / flowbite-vue. The current look, shell and site-part screens are described in [19-admin-redesign.md](19-admin-redesign.md).

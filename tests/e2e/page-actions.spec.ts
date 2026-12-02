@@ -55,7 +55,7 @@ test('take a live page offline, delete it to the bin, and restore it', async ({ 
   await expect(page).toHaveURL(/\/pages$/, { timeout: 20_000 })
   await expect(page.getByRole('link', { name: new RegExp(title) })).toHaveCount(0)
 
-  await page.getByRole('link', { name: 'Bin' }).click()
+  await page.getByRole('link', { name: 'Bin', exact: true }).click()
   await expect(page).toHaveURL(/\/pages\/bin$/)
   await expect(page.getByRole('heading', { name: 'Bin' })).toBeVisible()
   const row = page.getByTestId('bin-row').filter({ hasText: title })

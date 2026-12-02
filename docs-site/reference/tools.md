@@ -4,7 +4,7 @@ title: Tools
 
 # Agent tools
 
-Generated from `docs/agent-gateway-tools.md`. This reference lists **95** tools. The count is produced by the generator.
+Generated from `docs/agent-gateway-tools.md`. This reference lists **97** tools. The count is produced by the generator.
 
 | Tool | Kind | REST | What it does |
 | --- | --- | --- | --- |
@@ -39,7 +39,9 @@ Generated from `docs/agent-gateway-tools.md`. This reference lists **95** tools.
 | `set_header` | content | draft | `POST /agent/v1/edits/header` | Change the header small link, see-through setting, or the heart on the existing Donate button. |
 | `set_footer` | content | draft | `POST /agent/v1/edits/footer` | Change the footer words, contact, social links, tagline, layout, menus or charity number. |
 | `list_media` | content | read | `GET /agent/v1/media` | List photos and videos in the media library, newest first. |
-| `import_media` | content | draft | `POST /agent/v1/media/imports` | Import a photo into the media library from a public address (runs in the background). |
+| `import_media` | content | draft | `POST /agent/v1/media/imports` | Import photos into the media library from public addresses, one or up to 25 per call (runs in the background). |
+| `upload_media` | content | draft | `POST /agent/v1/media/uploads` | Upload photo files (base64), up to 20 per call, with alt text and optional focal point. |
+| `set_media_focal_point` | content | draft | `POST /agent/v1/media/{media_id}/focal-point` | Set the point of a photo to keep in view when it is cropped to fit. |
 | `get_media_import` | content | read | `GET /agent/v1/media/imports/{import_id}` | See whether a photo import has finished, and get its media_id. |
 | `set_alt_text` | content | draft | `POST /agent/v1/media/{media_id}/alt` | Set the alt text of a photo in the library (or mark it decorative). |
 | `publish_change` | content | decide | `POST /agent/v1/changes/{change_id}/publish` | Make a change live NOW, as the person you act for. |

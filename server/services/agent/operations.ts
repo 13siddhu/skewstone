@@ -3,6 +3,7 @@
 // generated from this table, so they cannot disagree. See ADR 0018.
 import { queueWebhook } from './webhook'
 import * as M from './media'
+import { mediaDir } from '../../utils/state'
 import { z } from 'zod'
 import { audit } from '../audit'
 import type { ServiceCtx } from '../context'
@@ -170,16 +171,16 @@ export const OPERATIONS: Operation[] = [
     method: 'GET',
     path: '/components',
     input: S.listComponentsInput,
-    run: (ctx) => G.listComponents(ctx),
+    run: (ctx, _a, input) => G.listComponents(ctx, input),
     doc: {
       summary: 'The section types a page can be built from, with guidance and the exact props of each.',
-      what: 'Returns every section type: what it is for, when to use and avoid it, how to fill its fields, a good example, an optional `plugin_author_hint`, and its JSON Schema.',
+      what: 'Returns every section type: what it is for, when to use and avoid it, how to fill its fields, a good example, an optional `plugin_author_hint`, and its JSON Schema. It is large: ask for `detail: "summary"` first, then `types` for the ones you use.',
       useWhen: ['Before add_component, edit_component or create_page with sections.', 'You are unsure which section type fits.'],
       dontUseWhen: ['You are only changing words or links: edit_text, remove_link and replace_link need no section knowledge.'],
       before: [],
       effect: READ_EFFECT,
-      returns: '`components[]` with `type`, `purpose`, `use_when`, `avoid_when`, `good_example_props`, `props_schema`. A plugin also has `trust` (Official or Self-installed). Its `purpose` is the package describe when there is no core guide.',
-      example: { input: {}, note: 'No inputs.' },
+      returns: '`components[]` with `type`, `purpose`, `use_when`, `avoid_when`, `good_example_props`, `props_schema`. A plugin also has `trust` (Official or Self-installed). Its `purpose` is the package describe when there is no core guide. Summary: `type`, `label`, `category`, `purpose`, `trust`, `fields` (* = required).',
+      example: { input: { detail: 'summary' }, note: 'A short list of every section type. Then { "types": ["Hero", "CardGrid"] } for their full props.' },
     },
   }),
   op({
@@ -707,15 +708,52 @@ export const OPERATIONS: Operation[] = [
     input: S.importMediaInput,
     run: (ctx, agent, input) => M.importMediaFor(ctx, agent, input),
     doc: {
-      summary: 'Import a photo into the media library from a public address (runs in the background).',
-      what: 'Checks the address and queues a background import, then returns an import_id straight away. The server downloads the file (public https only, up to 25 MB, JPEG, PNG, WebP, AVIF or SVG), checks it really is an image, removes hidden data such as GPS location, and adds it to the library with your alt text. If the same photo is already there, you get that one back instead of a copy.',
-      useWhen: ['The person gave you the address of a photo to use.', 'Building pages that need photos the person has online.'],
-      dontUseWhen: ['The photo is already in the library: use list_media.', 'You found a photo on some other website and nobody gave it to you: do not import photos you have no right to use. Ask the person.', 'It is a video: only photos can be imported by address.'],
-      before: ['Make sure the person has the right to use the photo (their own, or they say it is licensed).', 'Write alt text that describes what is visible, or set decorative: true.'],
-      effect: 'Needs a token with DRAFT access. No rule or approval is needed: the media library is open to draft tokens. The photo is added to the library only. Nothing on the live site changes until a page that uses it is published through the normal change rules.',
-      returns: '`import_id`, `status` ("queued") and `next_steps`. Then call get_media_import.',
-      errors: { validation_failed: 'The address is not public https, has a user name or password in it, or points inside a private network; or alt text is missing. Fix and call again.', rate_limited: 'Ten imports are already waiting for this token. Wait for them with get_media_import.' },
+      summary: 'Import photos into the media library from public addresses, one or up to 25 per call (runs in the background).',
+      what: 'Checks each address and queues a background import, returning import ids at once. The server fetches the file (public https only, up to 25 MB, JPEG, PNG, WebP, AVIF or SVG), checks it is an image, strips hidden data such as GPS, and adds it with your alt text and optional focal point. A photo already in the library comes back instead of a copy.',
+      useWhen: ['The person gave you addresses of photos to use.'],
+      dontUseWhen: ['It is already in the library: list_media.', 'Nobody gave you the photo: do not import photos you have no right to use.', 'It is a video.'],
+      before: ['Make sure the person has the right to use the photo.', 'Alt text describing what is visible, or decorative: true.'],
+      effect: 'DRAFT tokens, no rule or approval. Library only: nothing goes live until a published page uses the photo.',
+      returns: '`import_id`, `status` ("queued") and `next_steps`; with `items`, `imports[]` (each `url`, `import_id`) instead of `import_id`. Then call get_media_import.',
+      errors: { validation_failed: 'The address is not public https, has a user name or password in it, or points inside a private network; or alt text is missing. Fix and call again.', rate_limited: 'Fifty imports are already waiting for this token. Wait for them with get_media_import.' },
       example: { input: { url: 'https://example.org/photos/rescued-dog.jpg', alt: 'A brown street dog with a bandaged leg resting on a blanket.', reason: 'The owner sent this photo for the new Our Animals page.' }, note: 'Import one photo.' },
+    },
+  }),
+  op({
+    name: 'upload_media',
+    level: 'draft',
+    method: 'POST',
+    path: '/media/uploads',
+    input: S.uploadMediaInput,
+    run: (ctx, agent, input) => M.uploadMediaFor(ctx, agent, mediaDir(), input),
+    doc: {
+      summary: 'Upload photo files (base64), up to 20 per call, with alt text and optional focal point.',
+      what: 'Adds each file to the library like the builder upload (type checked from the bytes, GPS and other hidden data removed), with its alt text and optional focal point. A photo already there comes back as that one. A bad file fails on its own.',
+      useWhen: ['The person gave you photo files, not web addresses.'],
+      dontUseWhen: ['The photo is at a public address: import_media.', 'It is already in the library: list_media.'],
+      before: ['Make sure the person has the right to use the photos.', 'Alt text for each, or decorative: true.'],
+      effect: 'DRAFT tokens, no rule or approval. Library only: nothing goes live until a published page uses the photo.',
+      returns: '`uploaded`, `failed`, `results[]` (each `filename`, `status` done or failed, `duplicate`, `media` as in list_media, or `error`) and `next_steps`.',
+      errors: { validation_failed: 'Missing alt text, bad base64, or over 20 MB in all. Nothing was uploaded.' },
+      example: { input: { files: [{ filename: 'team.jpg', data_base64: '/9j/4AAQ...', alt: 'Three volunteers packing food.', focal: { x: 50, y: 35 } }], reason: 'Photos for the About page.' }, note: 'One photo with a focal point.' },
+    },
+  }),
+  op({
+    name: 'set_media_focal_point',
+    level: 'draft',
+    method: 'POST',
+    path: '/media/{media_id}/focal-point',
+    input: S.setMediaFocalPointInput,
+    run: (ctx, agent, input) => M.setMediaFocalPointFor(ctx, agent, input),
+    doc: {
+      summary: 'Set the point of a photo to keep in view when it is cropped to fit.',
+      what: 'Stores the focal point (percent from the top-left) on the photo. Every section that crops it to fit (heroes, cards, galleries) keeps that point in view. Use this, not object-position CSS. null resets to the centre.',
+      useWhen: ['A hero or card cuts off the subject of a photo.'],
+      dontUseWhen: ['You want a different shape: that is the section layout.'],
+      before: ['list_media or get_page, for the media_id.'],
+      effect: 'DRAFT tokens, no rule or approval. Saved and audited at once; live pages use it after their next publish.',
+      returns: '`media` (as in list_media, with `focal`) and a `note`.',
+      example: { input: { media_id: 'med_01KABCDEFGHJKMNPQRSTVWXYZ0', focal: { x: 50, y: 30 }, reason: 'Faces were cut off in the hero.' }, note: 'Keep the upper middle in view.' },
     },
   }),
   op({
@@ -864,7 +902,7 @@ function permissionText(o: Operation): string {
   if (o.level === 'manage') return `Draft tokens (not read-only). Needs the same right the owner has in the builder; only an owner deny rule for "${o.action}" closes it.`
   if (o.name === 'publish_change') return 'Draft tokens. Publishes as the token owner: needs the same rights the owner has in the builder.'
   if (o.name === 'discard_change') return 'Draft tokens, own changes only.'
-  if (o.name === 'import_media' || o.name === 'set_alt_text') return 'Draft tokens. No rule needed; a photo goes live only on a published page.'
+  if (o.name === 'import_media' || o.name === 'upload_media' || o.name === 'set_alt_text' || o.name === 'set_media_focal_point') return 'Draft tokens. No rule needed; a photo goes live only on a published page.'
   return `Draft tokens.${o.action ? ` Rule action: "${o.action}".` : ''}`
 }
 

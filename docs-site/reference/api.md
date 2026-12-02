@@ -4,7 +4,7 @@ title: API
 
 # Agent API
 
-Generated from `docs/agent-gateway-openapi.json`. This reference lists **95** operations. The count is produced by the generator.
+Generated from `docs/agent-gateway-openapi.json`. This reference lists **97** operations. The count is produced by the generator.
 
 | Method | Path | Summary |
 | --- | --- | --- |
@@ -39,7 +39,9 @@ Generated from `docs/agent-gateway-openapi.json`. This reference lists **95** op
 | `POST` | `/edits/header` | Change the header small link, see-through setting, or the heart on the existing Donate button. |
 | `POST` | `/edits/footer` | Change the footer words, contact, social links, tagline, layout, menus or charity number. |
 | `GET` | `/media` | List photos and videos in the media library, newest first. |
-| `POST` | `/media/imports` | Import a photo into the media library from a public address (runs in the background). |
+| `POST` | `/media/imports` | Import photos into the media library from public addresses, one or up to 25 per call (runs in the background). |
+| `POST` | `/media/uploads` | Upload photo files (base64), up to 20 per call, with alt text and optional focal point. |
+| `POST` | `/media/{media_id}/focal-point` | Set the point of a photo to keep in view when it is cropped to fit. |
 | `GET` | `/media/imports/{import_id}` | See whether a photo import has finished, and get its media_id. |
 | `POST` | `/media/{media_id}/alt` | Set the alt text of a photo in the library (or mark it decorative). |
 | `POST` | `/changes/{change_id}/publish` | Make a change live NOW, as the person you act for. |

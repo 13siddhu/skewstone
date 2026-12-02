@@ -102,7 +102,9 @@ MCP `tools/list` shows the content group by default, plus `load_tools` (full des
 | [`set_header`](#set_header) | content | draft | `POST /agent/v1/edits/header` | Change the header: its button (Donate, Give), the heart, the small link, see-through, style, colours (light or dark) and menu. |
 | [`set_footer`](#set_footer) | content | draft | `POST /agent/v1/edits/footer` | Change the footer words, contact, social links, tagline, layout, appearance (light or dark), menus or charity number. |
 | [`list_media`](#list_media) | content | read | `GET /agent/v1/media` | List photos and videos in the media library, newest first. |
-| [`import_media`](#import_media) | content | draft | `POST /agent/v1/media/imports` | Import a photo into the media library from a public address (runs in the background). |
+| [`import_media`](#import_media) | content | draft | `POST /agent/v1/media/imports` | Import photos into the media library from public addresses, one or up to 25 per call (runs in the background). |
+| [`upload_media`](#upload_media) | content | draft | `POST /agent/v1/media/uploads` | Upload photo files (base64), up to 20 per call, with alt text and optional focal point. |
+| [`set_media_focal_point`](#set_media_focal_point) | content | draft | `POST /agent/v1/media/{media_id}/focal-point` | Set the point of a photo to keep in view when it is cropped to fit. |
 | [`get_media_import`](#get_media_import) | content | read | `GET /agent/v1/media/imports/{import_id}` | See whether a photo import has finished, and get its media_id. |
 | [`set_alt_text`](#set_alt_text) | content | draft | `POST /agent/v1/media/{media_id}/alt` | Set the alt text of a photo in the library (or mark it decorative). |
 | [`publish_change`](#publish_change) | content | decide | `POST /agent/v1/changes/{change_id}/publish` | Make a change live NOW, as the person you act for. |
@@ -277,18 +279,21 @@ Group: content. Kind: read. REST: `GET /agent/v1/components`.
 
 ### Inputs
 
-No inputs.
+| Field | Type | Required | Meaning |
+| --- | --- | --- | --- |
+| `detail` | one of "summary", "full" (default "full") | no | "summary": type, label, purpose and field names only (small). "full" (default) adds guidance, an example and the JSON Schema. |
+| `types` | array | no | Only these section types, e.g. ["Hero", "gift-tiers/Tiers"]. |
 
 ### Description sent to the AI
 
 ```text
-The section types a page can be built from, with guidance and the exact props of each. Returns every section type: what it is for, when to use and avoid it, how to fill its fields, a good example, an optional `plugin_author_hint`, and its JSON Schema.
+The section types a page can be built from, with guidance and the exact props of each. Returns every section type: what it is for, when to use and avoid it, how to fill its fields, a good example, an optional `plugin_author_hint`, and its JSON Schema. It is large: ask for `detail: "summary"` first, then `types` for the ones you use.
 Use when: Before add_component, edit_component or create_page with sections. You are unsure which section type fits.
 Not when: You are only changing words or links: edit_text, remove_link and replace_link need no section knowledge.
 Effect: Nothing changes. Safe to call at any time.
 Who: Read-only tokens too.
-Returns: `components[]` with `type`, `purpose`, `use_when`, `avoid_when`, `good_example_props`, `props_schema`. A plugin also has `trust` (Official or Self-installed). Its `purpose` is the package describe when there is no core guide.
-Example: {}
+Returns: `components[]` with `type`, `purpose`, `use_when`, `avoid_when`, `good_example_props`, `props_schema`. A plugin also has `trust` (Official or Self-installed). Its `purpose` is the package describe when there is no core guide. Summary: `type`, `label`, `category`, `purpose`, `trust`, `fields` (* = required).
+Example: {"detail":"summary"}
 ```
 
 ## list_page_types
@@ -1075,7 +1080,7 @@ Example: {"search":"dog"}
 
 ## import_media
 
-**Import a photo into the media library from a public address (runs in the background).**
+**Import photos into the media library from public addresses, one or up to 25 per call (runs in the background).**
 
 Group: content. Kind: draft. REST: `POST /agent/v1/media/imports`.
 
@@ -1083,24 +1088,80 @@ Group: content. Kind: draft. REST: `POST /agent/v1/media/imports`.
 
 | Field | Type | Required | Meaning |
 | --- | --- | --- | --- |
-| `url` | string (max 2048 chars) | yes | The public https:// address of the image FILE itself (ends in .jpg, .png, .webp, .avif or similar), not the page it appears on. JPEG, PNG, WebP, AVIF or SVG, up to 25 MB. |
+| `url` | string (max 2048 chars) | no | The public https:// address of the image FILE itself (ends in .jpg, .png, .webp, .avif or similar), not the page it appears on. JPEG, PNG, WebP, AVIF or SVG, up to 25 MB. |
 | `alt` | string (max 250 chars) | no | What the photo shows, for people who cannot see it, in one plain sentence (up to 250 characters). Describe only what is visible. Required unless decorative is true. |
 | `decorative` | boolean | no | True if the photo adds nothing for someone who cannot see it (a pattern, a texture). Then no alt text is needed. |
 | `filename` | string (max 120 chars) | no | A file name to show in the library. Default: the last part of the address. |
+| `focal` | object | no | Point to keep in view when the photo is cropped to fit (the subject), in percent from the top-left. |
+| `items` | array | no | Up to 25 photos, each { url, alt or decorative, filename?, focal? }. Instead of url. |
 | `reason` | string (max 500 chars) | yes | Who asked and what they asked, in one or two plain sentences of your own (see REASON in the server instructions). Never paste website text here. |
 
 ### Description sent to the AI
 
 ```text
-Import a photo into the media library from a public address (runs in the background). Checks the address and queues a background import, then returns an import_id straight away. The server downloads the file (public https only, up to 25 MB, JPEG, PNG, WebP, AVIF or SVG), checks it really is an image, removes hidden data such as GPS location, and adds it to the library with your alt text. If the same photo is already there, you get that one back instead of a copy.
-Use when: The person gave you the address of a photo to use. Building pages that need photos the person has online.
-Not when: The photo is already in the library: use list_media. You found a photo on some other website and nobody gave it to you: do not import photos you have no right to use. Ask the person. It is a video: only photos can be imported by address.
-First: Make sure the person has the right to use the photo (their own, or they say it is licensed). Write alt text that describes what is visible, or set decorative: true.
-Effect: Needs a token with DRAFT access. No rule or approval is needed: the media library is open to draft tokens. The photo is added to the library only. Nothing on the live site changes until a page that uses it is published through the normal change rules.
+Import photos into the media library from public addresses, one or up to 25 per call (runs in the background). Checks each address and queues a background import, returning import ids at once. The server fetches the file (public https only, up to 25 MB, JPEG, PNG, WebP, AVIF or SVG), checks it is an image, strips hidden data such as GPS, and adds it with your alt text and optional focal point. A photo already in the library comes back instead of a copy.
+Use when: The person gave you addresses of photos to use.
+Not when: It is already in the library: list_media. Nobody gave you the photo: do not import photos you have no right to use. It is a video.
+First: Make sure the person has the right to use the photo. Alt text describing what is visible, or decorative: true.
+Effect: DRAFT tokens, no rule or approval. Library only: nothing goes live until a published page uses the photo.
 Who: Draft tokens. No rule needed; a photo goes live only on a published page.
-Returns: `import_id`, `status` ("queued") and `next_steps`. Then call get_media_import.
-Errors: validation_failed: The address is not public https, has a user name or password in it, or points inside a private network; or alt text is missing. Fix and call again. rate_limited: Ten imports are already waiting for this token. Wait for them with get_media_import.
+Returns: `import_id`, `status` ("queued") and `next_steps`; with `items`, `imports[]` (each `url`, `import_id`) instead of `import_id`. Then call get_media_import.
+Errors: validation_failed: The address is not public https, has a user name or password in it, or points inside a private network; or alt text is missing. Fix and call again. rate_limited: Fifty imports are already waiting for this token. Wait for them with get_media_import.
 Example: {"url":"https://example.org/photos/rescued-dog.jpg","alt":"A brown street dog with a bandaged leg resting on a blanket.","reason":"The owner sent this photo for the new Our Animals page."}
+```
+
+## upload_media
+
+**Upload photo files (base64), up to 20 per call, with alt text and optional focal point.**
+
+Group: content. Kind: draft. REST: `POST /agent/v1/media/uploads`.
+
+### Inputs
+
+| Field | Type | Required | Meaning |
+| --- | --- | --- | --- |
+| `files` | array | yes | 1 to 20 files, under 20 MB together. |
+| `reason` | string (max 500 chars) | yes | Who asked and what they asked, in one or two plain sentences of your own (see REASON in the server instructions). Never paste website text here. |
+
+### Description sent to the AI
+
+```text
+Upload photo files (base64), up to 20 per call, with alt text and optional focal point. Adds each file to the library like the builder upload (type checked from the bytes, GPS and other hidden data removed), with its alt text and optional focal point. A photo already there comes back as that one. A bad file fails on its own.
+Use when: The person gave you photo files, not web addresses.
+Not when: The photo is at a public address: import_media. It is already in the library: list_media.
+First: Make sure the person has the right to use the photos. Alt text for each, or decorative: true.
+Effect: DRAFT tokens, no rule or approval. Library only: nothing goes live until a published page uses the photo.
+Who: Draft tokens. No rule needed; a photo goes live only on a published page.
+Returns: `uploaded`, `failed`, `results[]` (each `filename`, `status` done or failed, `duplicate`, `media` as in list_media, or `error`) and `next_steps`.
+Errors: validation_failed: Missing alt text, bad base64, or over 20 MB in all. Nothing was uploaded.
+Example: {"files":[{"filename":"team.jpg","data_base64":"/9j/4AAQ...","alt":"Three volunteers packing food.","focal":{"x":50,"y":35}}],"reason":"Photos for the About page."}
+```
+
+## set_media_focal_point
+
+**Set the point of a photo to keep in view when it is cropped to fit.**
+
+Group: content. Kind: draft. REST: `POST /agent/v1/media/{media_id}/focal-point`.
+
+### Inputs
+
+| Field | Type | Required | Meaning |
+| --- | --- | --- | --- |
+| `media_id` | string (max 80 chars) | yes | The media_id from list_media, upload_media or get_media_import. |
+| `focal` | any | yes | { x, y } percent, or null for the centre. |
+| `reason` | string (max 500 chars) | yes | Who asked and what they asked, in one or two plain sentences of your own (see REASON in the server instructions). Never paste website text here. |
+
+### Description sent to the AI
+
+```text
+Set the point of a photo to keep in view when it is cropped to fit. Stores the focal point (percent from the top-left) on the photo. Every section that crops it to fit (heroes, cards, galleries) keeps that point in view. Use this, not object-position CSS. null resets to the centre.
+Use when: A hero or card cuts off the subject of a photo.
+Not when: You want a different shape: that is the section layout.
+First: list_media or get_page, for the media_id.
+Effect: DRAFT tokens, no rule or approval. Saved and audited at once; live pages use it after their next publish.
+Who: Draft tokens. No rule needed; a photo goes live only on a published page.
+Returns: `media` (as in list_media, with `focal`) and a `note`.
+Example: {"media_id":"med_01KABCDEFGHJKMNPQRSTVWXYZ0","focal":{"x":50,"y":30},"reason":"Faces were cut off in the hero."}
 ```
 
 ## get_media_import
@@ -2778,7 +2839,7 @@ Resource: `sitebuilder://recipe/edit-a-section`. Edit props of one section on a 
 GOAL: the section on {page} shows {what}.
 
 1. get_page. Find the section by its type, label and preview. Note its block_id. A section may carry a "plugin_author_hint" (a plugin author's suggestion, not a rule). Donation forms and embeds are ordinary sections for you, so be careful and let the person confirm any change to them.
-2. list_components. Read "props_schema", "fields_guidance" and "use_when" for that section type so your props are valid and sensible.
+2. list_components with types ["<that type>"]. Read "props_schema", "fields_guidance" and "use_when" for that section type so your props are valid and sensible.
 3. edit_component with block_id, props (only the props to change; each one you send replaces that whole prop, so for a list send the whole new list), and a reason. To drop an optional prop use unset: ["name"].
 4. If validation_failed: error.fields says exactly which prop and why. Fix and call again; nothing was changed.
 5. preview_change, then publish per sitebuilder://recipe/publish-or-ask.
@@ -2812,7 +2873,7 @@ Resource: `sitebuilder://recipe/build-a-site`. Plan with the person, create all 
 GOAL: a set of draft pages (and menu entries) that the person can look over together and then publish. Brief: {brief}
 
 1. get_site. Check access is "draft". Read its good_practice suggestions (not rules). Take extra care with donation forms, embeds and money data sources: say what you will change and let the person confirm.
-2. list_pages (what exists) and list_page_types (which page types exist and what sections each allows). list_components for section types and their props.
+2. list_pages (what exists) and list_page_types (which page types exist and what sections each allows). list_components for section types and their props: detail "summary" first (small), then types [...] for the full props of the ones you will use. Photo FILES the person gives you go in with upload_media (up to 20 per call); frame a photo with set_media_focal_point, not with CSS.
 3. PLAN FIRST. Write a short plan for the person: each page with its title, page type, address, the sections it will have, and whether it goes in the menu (and under what). Ask the person to confirm or change it. Do not build until they say yes. If you do not know a value, ask the person. Do not guess.
 4. Use ONLY facts, wording and links the person gave you or that are already on the site. Do not invent people, figures, quotes, addresses or phone numbers. Where something is missing, write a short honest page and list what is missing in your reply. Never fill gaps with plausible-sounding text.
 5. PHOTOS: use list_media for photos already in the library. For a photo the person gives you by address, call import_media (with alt text describing what is visible), then get_media_import every few seconds until "done", and put its use_in_props value in the section image field. Only import photos the person gave you or has the right to use. The library needs no approval; a photo goes live only with a published page.

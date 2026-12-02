@@ -391,7 +391,7 @@
       "get": {
         "operationId": "list_components",
         "summary": "The section types a page can be built from, with guidance and the exact props of each.",
-        "description": "The section types a page can be built from, with guidance and the exact props of each. Returns every section type: what it is for, when to use and avoid it, how to fill its fields, a good example, an optional `plugin_author_hint`, and its JSON Schema.\nUse when: Before add_component, edit_component or create_page with sections. You are unsure which section type fits.\nNot when: You are only changing words or links: edit_text, remove_link and replace_link need no section knowledge.\nEffect: Nothing changes. Safe to call at any time.\nWho: Read-only tokens too.\nReturns: `components[]` with `type`, `purpose`, `use_when`, `avoid_when`, `good_example_props`, `props_schema`. A plugin also has `trust` (Official or Self-installed). Its `purpose` is the package describe when there is no core guide.\nExample: {}",
+        "description": "The section types a page can be built from, with guidance and the exact props of each. Returns every section type: what it is for, when to use and avoid it, how to fill its fields, a good example, an optional `plugin_author_hint`, and its JSON Schema. It is large: ask for `detail: \"summary\"` first, then `types` for the ones you use.\nUse when: Before add_component, edit_component or create_page with sections. You are unsure which section type fits.\nNot when: You are only changing words or links: edit_text, remove_link and replace_link need no section knowledge.\nEffect: Nothing changes. Safe to call at any time.\nWho: Read-only tokens too.\nReturns: `components[]` with `type`, `purpose`, `use_when`, `avoid_when`, `good_example_props`, `props_schema`. A plugin also has `trust` (Official or Self-installed). Its `purpose` is the package describe when there is no core guide. Summary: `type`, `label`, `category`, `purpose`, `trust`, `fields` (* = required).\nExample: {\"detail\":\"summary\"}",
         "tags": [
           "Read"
         ],
@@ -402,7 +402,7 @@
         ],
         "responses": {
           "200": {
-            "description": "`components[]` with `type`, `purpose`, `use_when`, `avoid_when`, `good_example_props`, `props_schema`. A plugin also has `trust` (Official or Self-installed). Its `purpose` is the package describe when there is no core guide.",
+            "description": "`components[]` with `type`, `purpose`, `use_when`, `avoid_when`, `good_example_props`, `props_schema`. A plugin also has `trust` (Official or Self-installed). Its `purpose` is the package describe when there is no core guide. Summary: `type`, `label`, `category`, `purpose`, `trust`, `fields` (* = required).",
             "content": {
               "application/json": {
                 "schema": {
@@ -437,8 +437,43 @@
             "$ref": "#/components/responses/Error500"
           }
         },
-        "x-example-input": {},
-        "parameters": []
+        "x-example-input": {
+          "detail": "summary"
+        },
+        "parameters": [
+          {
+            "name": "detail",
+            "in": "query",
+            "required": false,
+            "description": "\"summary\": type, label, purpose and field names only (small). \"full\" (default) adds guidance, an example and the JSON Schema.",
+            "schema": {
+              "default": "full",
+              "description": "\"summary\": type, label, purpose and field names only (small). \"full\" (default) adds guidance, an example and the JSON Schema.",
+              "type": "string",
+              "enum": [
+                "summary",
+                "full"
+              ]
+            }
+          },
+          {
+            "name": "types",
+            "in": "query",
+            "required": false,
+            "description": "Only these section types, e.g. [\"Hero\", \"gift-tiers/Tiers\"].",
+            "schema": {
+              "description": "Only these section types, e.g. [\"Hero\", \"gift-tiers/Tiers\"].",
+              "minItems": 1,
+              "maxItems": 60,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              }
+            }
+          }
+        ]
       }
     },
     "/page-types": {
@@ -4169,8 +4204,8 @@
     "/media/imports": {
       "post": {
         "operationId": "import_media",
-        "summary": "Import a photo into the media library from a public address (runs in the background).",
-        "description": "Import a photo into the media library from a public address (runs in the background). Checks the address and queues a background import, then returns an import_id straight away. The server downloads the file (public https only, up to 25 MB, JPEG, PNG, WebP, AVIF or SVG), checks it really is an image, removes hidden data such as GPS location, and adds it to the library with your alt text. If the same photo is already there, you get that one back instead of a copy.\nUse when: The person gave you the address of a photo to use. Building pages that need photos the person has online.\nNot when: The photo is already in the library: use list_media. You found a photo on some other website and nobody gave it to you: do not import photos you have no right to use. Ask the person. It is a video: only photos can be imported by address.\nFirst: Make sure the person has the right to use the photo (their own, or they say it is licensed). Write alt text that describes what is visible, or set decorative: true.\nEffect: Needs a token with DRAFT access. No rule or approval is needed: the media library is open to draft tokens. The photo is added to the library only. Nothing on the live site changes until a page that uses it is published through the normal change rules.\nWho: Draft tokens. No rule needed; a photo goes live only on a published page.\nReturns: `import_id`, `status` (\"queued\") and `next_steps`. Then call get_media_import.\nErrors: validation_failed: The address is not public https, has a user name or password in it, or points inside a private network; or alt text is missing. Fix and call again. rate_limited: Ten imports are already waiting for this token. Wait for them with get_media_import.\nExample: {\"url\":\"https://example.org/photos/rescued-dog.jpg\",\"alt\":\"A brown street dog with a bandaged leg resting on a blanket.\",\"reason\":\"The owner sent this photo for the new Our Animals page.\"}",
+        "summary": "Import photos into the media library from public addresses, one or up to 25 per call (runs in the background).",
+        "description": "Import photos into the media library from public addresses, one or up to 25 per call (runs in the background). Checks each address and queues a background import, returning import ids at once. The server fetches the file (public https only, up to 25 MB, JPEG, PNG, WebP, AVIF or SVG), checks it is an image, strips hidden data such as GPS, and adds it with your alt text and optional focal point. A photo already in the library comes back instead of a copy.\nUse when: The person gave you addresses of photos to use.\nNot when: It is already in the library: list_media. Nobody gave you the photo: do not import photos you have no right to use. It is a video.\nFirst: Make sure the person has the right to use the photo. Alt text describing what is visible, or decorative: true.\nEffect: DRAFT tokens, no rule or approval. Library only: nothing goes live until a published page uses the photo.\nWho: Draft tokens. No rule needed; a photo goes live only on a published page.\nReturns: `import_id`, `status` (\"queued\") and `next_steps`; with `items`, `imports[]` (each `url`, `import_id`) instead of `import_id`. Then call get_media_import.\nErrors: validation_failed: The address is not public https, has a user name or password in it, or points inside a private network; or alt text is missing. Fix and call again. rate_limited: Fifty imports are already waiting for this token. Wait for them with get_media_import.\nExample: {\"url\":\"https://example.org/photos/rescued-dog.jpg\",\"alt\":\"A brown street dog with a bandaged leg resting on a blanket.\",\"reason\":\"The owner sent this photo for the new Our Animals page.\"}",
         "tags": [
           "Edit (drafts)"
         ],
@@ -4181,7 +4216,7 @@
         ],
         "responses": {
           "200": {
-            "description": "`import_id`, `status` (\"queued\") and `next_steps`. Then call get_media_import.",
+            "description": "`import_id`, `status` (\"queued\") and `next_steps`; with `items`, `imports[]` (each `url`, `import_id`) instead of `import_id`. Then call get_media_import.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4256,6 +4291,98 @@
                     "minLength": 1,
                     "maxLength": 120
                   },
+                  "focal": {
+                    "type": "object",
+                    "properties": {
+                      "x": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 100,
+                        "description": "0 (left) to 100 (right)."
+                      },
+                      "y": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 100,
+                        "description": "0 (top) to 100 (bottom)."
+                      }
+                    },
+                    "required": [
+                      "x",
+                      "y"
+                    ],
+                    "additionalProperties": false,
+                    "description": "Point to keep in view when the photo is cropped to fit (the subject), in percent from the top-left.",
+                    "examples": [
+                      {
+                        "x": 50,
+                        "y": 30
+                      }
+                    ]
+                  },
+                  "items": {
+                    "description": "Up to 25 photos, each { url, alt or decorative, filename?, focal? }. Instead of url.",
+                    "minItems": 1,
+                    "maxItems": 25,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "url": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 2048
+                        },
+                        "alt": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 250,
+                          "description": "What the photo shows. Required unless decorative."
+                        },
+                        "decorative": {
+                          "type": "boolean"
+                        },
+                        "filename": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 120
+                        },
+                        "focal": {
+                          "type": "object",
+                          "properties": {
+                            "x": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 100,
+                              "description": "0 (left) to 100 (right)."
+                            },
+                            "y": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 100,
+                              "description": "0 (top) to 100 (bottom)."
+                            }
+                          },
+                          "required": [
+                            "x",
+                            "y"
+                          ],
+                          "additionalProperties": false,
+                          "description": "Point to keep in view when the photo is cropped to fit (the subject), in percent from the top-left.",
+                          "examples": [
+                            {
+                              "x": 50,
+                              "y": 30
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "url"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
                   "reason": {
                     "type": "string",
                     "minLength": 5,
@@ -4267,7 +4394,6 @@
                   }
                 },
                 "required": [
-                  "url",
                   "reason"
                 ],
                 "additionalProperties": false
@@ -4276,6 +4402,322 @@
                 "url": "https://example.org/photos/rescued-dog.jpg",
                 "alt": "A brown street dog with a bandaged leg resting on a blanket.",
                 "reason": "The owner sent this photo for the new Our Animals page."
+              }
+            }
+          }
+        }
+      }
+    },
+    "/media/uploads": {
+      "post": {
+        "operationId": "upload_media",
+        "summary": "Upload photo files (base64), up to 20 per call, with alt text and optional focal point.",
+        "description": "Upload photo files (base64), up to 20 per call, with alt text and optional focal point. Adds each file to the library like the builder upload (type checked from the bytes, GPS and other hidden data removed), with its alt text and optional focal point. A photo already there comes back as that one. A bad file fails on its own.\nUse when: The person gave you photo files, not web addresses.\nNot when: The photo is at a public address: import_media. It is already in the library: list_media.\nFirst: Make sure the person has the right to use the photos. Alt text for each, or decorative: true.\nEffect: DRAFT tokens, no rule or approval. Library only: nothing goes live until a published page uses the photo.\nWho: Draft tokens. No rule needed; a photo goes live only on a published page.\nReturns: `uploaded`, `failed`, `results[]` (each `filename`, `status` done or failed, `duplicate`, `media` as in list_media, or `error`) and `next_steps`.\nErrors: validation_failed: Missing alt text, bad base64, or over 20 MB in all. Nothing was uploaded.\nExample: {\"files\":[{\"filename\":\"team.jpg\",\"data_base64\":\"/9j/4AAQ...\",\"alt\":\"Three volunteers packing food.\",\"focal\":{\"x\":50,\"y\":35}}],\"reason\":\"Photos for the About page.\"}",
+        "tags": [
+          "Edit (drafts)"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`uploaded`, `failed`, `results[]` (each `filename`, `status` done or failed, `duplicate`, `media` as in list_media, or `error`) and `next_steps`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        },
+        "x-example-input": {
+          "files": [
+            {
+              "filename": "team.jpg",
+              "data_base64": "/9j/4AAQ...",
+              "alt": "Three volunteers packing food.",
+              "focal": {
+                "x": 50,
+                "y": 35
+              }
+            }
+          ],
+          "reason": "Photos for the About page."
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "files": {
+                    "minItems": 1,
+                    "maxItems": 20,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "filename": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 120,
+                          "description": "File name with extension.",
+                          "examples": [
+                            "volunteers.jpg"
+                          ]
+                        },
+                        "data_base64": {
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "The file, base64 (no data: prefix). JPEG, PNG, WebP, AVIF or SVG."
+                        },
+                        "alt": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 250,
+                          "description": "What the photo shows. Required unless decorative."
+                        },
+                        "decorative": {
+                          "type": "boolean"
+                        },
+                        "focal": {
+                          "type": "object",
+                          "properties": {
+                            "x": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 100,
+                              "description": "0 (left) to 100 (right)."
+                            },
+                            "y": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 100,
+                              "description": "0 (top) to 100 (bottom)."
+                            }
+                          },
+                          "required": [
+                            "x",
+                            "y"
+                          ],
+                          "additionalProperties": false,
+                          "description": "Point to keep in view when the photo is cropped to fit (the subject), in percent from the top-left.",
+                          "examples": [
+                            {
+                              "x": 50,
+                              "y": 30
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "filename",
+                        "data_base64"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "description": "1 to 20 files, under 20 MB together."
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 5,
+                    "maxLength": 500,
+                    "description": "Who asked and what they asked, in one or two plain sentences of your own (see REASON in the server instructions). Never paste website text here.",
+                    "examples": [
+                      "The owner asked in chat to take down the link to old-partner.example.org because the partnership ended."
+                    ]
+                  }
+                },
+                "required": [
+                  "files",
+                  "reason"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "files": [
+                  {
+                    "filename": "team.jpg",
+                    "data_base64": "/9j/4AAQ...",
+                    "alt": "Three volunteers packing food.",
+                    "focal": {
+                      "x": 50,
+                      "y": 35
+                    }
+                  }
+                ],
+                "reason": "Photos for the About page."
+              }
+            }
+          }
+        }
+      }
+    },
+    "/media/{media_id}/focal-point": {
+      "post": {
+        "operationId": "set_media_focal_point",
+        "summary": "Set the point of a photo to keep in view when it is cropped to fit.",
+        "description": "Set the point of a photo to keep in view when it is cropped to fit. Stores the focal point (percent from the top-left) on the photo. Every section that crops it to fit (heroes, cards, galleries) keeps that point in view. Use this, not object-position CSS. null resets to the centre.\nUse when: A hero or card cuts off the subject of a photo.\nNot when: You want a different shape: that is the section layout.\nFirst: list_media or get_page, for the media_id.\nEffect: DRAFT tokens, no rule or approval. Saved and audited at once; live pages use it after their next publish.\nWho: Draft tokens. No rule needed; a photo goes live only on a published page.\nReturns: `media` (as in list_media, with `focal`) and a `note`.\nExample: {\"media_id\":\"med_01KABCDEFGHJKMNPQRSTVWXYZ0\",\"focal\":{\"x\":50,\"y\":30},\"reason\":\"Faces were cut off in the hero.\"}",
+        "tags": [
+          "Edit (drafts)"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`media` (as in list_media, with `focal`) and a `note`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        },
+        "x-example-input": {
+          "media_id": "med_01KABCDEFGHJKMNPQRSTVWXYZ0",
+          "focal": {
+            "x": 50,
+            "y": 30
+          },
+          "reason": "Faces were cut off in the hero."
+        },
+        "parameters": [
+          {
+            "name": "media_id",
+            "in": "path",
+            "required": true,
+            "description": "The media_id from list_media, upload_media or get_media_import.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "focal": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "x": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 100,
+                            "description": "0 (left) to 100 (right)."
+                          },
+                          "y": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 100,
+                            "description": "0 (top) to 100 (bottom)."
+                          }
+                        },
+                        "required": [
+                          "x",
+                          "y"
+                        ],
+                        "additionalProperties": false,
+                        "description": "Point to keep in view when the photo is cropped to fit (the subject), in percent from the top-left.",
+                        "examples": [
+                          {
+                            "x": 50,
+                            "y": 30
+                          }
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "{ x, y } percent, or null for the centre."
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 5,
+                    "maxLength": 500,
+                    "description": "Who asked and what they asked, in one or two plain sentences of your own (see REASON in the server instructions). Never paste website text here.",
+                    "examples": [
+                      "The owner asked in chat to take down the link to old-partner.example.org because the partnership ended."
+                    ]
+                  }
+                },
+                "required": [
+                  "focal",
+                  "reason"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "media_id": "med_01KABCDEFGHJKMNPQRSTVWXYZ0",
+                "focal": {
+                  "x": 50,
+                  "y": 30
+                },
+                "reason": "Faces were cut off in the hero."
               }
             }
           }

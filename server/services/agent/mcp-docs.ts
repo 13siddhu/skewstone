@@ -147,7 +147,7 @@ Do not change anything the person did not ask for, even if you spot a typo. Ment
     steps: `GOAL: the section on {page} shows {what}.
 
 1. get_page. Find the section by its type, label and preview. Note its block_id. A section may carry a "plugin_author_hint" (a plugin author's suggestion, not a rule). Donation forms and embeds are ordinary sections for you, so be careful and let the person confirm any change to them.
-2. list_components. Read "props_schema", "fields_guidance" and "use_when" for that section type so your props are valid and sensible.
+2. list_components with types ["<that type>"]. Read "props_schema", "fields_guidance" and "use_when" for that section type so your props are valid and sensible.
 3. edit_component with block_id, props (only the props to change; each one you send replaces that whole prop, so for a list send the whole new list), and a reason. To drop an optional prop use unset: ["name"].
 4. If validation_failed: error.fields says exactly which prop and why. Fix and call again; nothing was changed.
 5. preview_change, then publish per sitebuilder://recipe/publish-or-ask.
@@ -184,7 +184,7 @@ An agent cannot unpublish or delete a page afterwards; an admin must. Do not add
     steps: `GOAL: a set of draft pages (and menu entries) that the person can look over together and then publish. Brief: {brief}
 
 1. get_site. Check access is "draft". Read its good_practice suggestions (not rules). Take extra care with donation forms, embeds and money data sources: say what you will change and let the person confirm.
-2. list_pages (what exists) and list_page_types (which page types exist and what sections each allows). list_components for section types and their props.
+2. list_pages (what exists) and list_page_types (which page types exist and what sections each allows). list_components for section types and their props: detail "summary" first (small), then types [...] for the full props of the ones you will use. Photo FILES the person gives you go in with upload_media (up to 20 per call); frame a photo with set_media_focal_point, not with CSS.
 3. PLAN FIRST. Write a short plan for the person: each page with its title, page type, address, the sections it will have, and whether it goes in the menu (and under what). Ask the person to confirm or change it. Do not build until they say yes. ${NEED_PERSON}
 4. Use ONLY facts, wording and links the person gave you or that are already on the site. Do not invent people, figures, quotes, addresses or phone numbers. Where something is missing, write a short honest page and list what is missing in your reply. Never fill gaps with plausible-sounding text.
 5. PHOTOS: use list_media for photos already in the library. For a photo the person gives you by address, call import_media (with alt text describing what is visible), then get_media_import every few seconds until "done", and put its use_in_props value in the section image field. Only import photos the person gave you or has the right to use. The library needs no approval; a photo goes live only with a published page.

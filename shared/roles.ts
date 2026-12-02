@@ -1,9 +1,17 @@
 // Roles and what each may do. Checked on the server for every route. See docs/04-gui.md#roles.
 
+/** The content roles, a ladder. Each one is a person who works on the site. */
 export const ROLES = ['editor', 'approver', 'admin'] as const
-export type Role = (typeof ROLES)[number]
 
-const RANK: Record<Role, number> = { editor: 1, approver: 2, admin: 3 }
+/**
+ * The role of an operator-only account (a hosting partner): rank 0, so it passes no content check.
+ * It is only valid together with the operator flag. ADR 0007: the operator "cannot edit or publish content".
+ */
+export const NO_CONTENT_ROLE = 'none' as const
+export const ROLES_WITH_NONE = [...ROLES, NO_CONTENT_ROLE] as const
+export type Role = (typeof ROLES_WITH_NONE)[number]
+
+const RANK: Record<Role, number> = { none: 0, editor: 1, approver: 2, admin: 3 }
 
 export interface Actor {
   id: string
@@ -15,7 +23,10 @@ export function atLeast(role: Role, min: Role): boolean {
   return RANK[role] >= RANK[min]
 }
 
-/** Minimum role per action. "operator" actions are allowed for operators (and listed admins). */
+/**
+ * Minimum role per action. "operator" actions are allowed for operators (and listed admins).
+ * The operator flag never counts here: content rights come from the role alone.
+ */
 const ACTIONS = {
   'page.read': 'editor',
   'page.edit': 'editor',

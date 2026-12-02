@@ -138,6 +138,7 @@ onMounted(load)
               :disabled="item.id === me?.id"
               @change="changeRole(item, ($event.target as HTMLSelectElement).value)"
             >
+              <option v-if="item.role === 'none'" value="none">Operator only (no content access)</option>
               <option v-for="role in ROLES" :key="role" :value="role">{{ role[0]!.toUpperCase() + role.slice(1) }}</option>
             </select>
           </FwbTableCell>

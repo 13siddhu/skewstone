@@ -1,0 +1,50 @@
+// Inviting and changing users. The operator flag (ADR 0007) is the platform owner's switch, so only an
+// existing operator may set or clear it, and it never carries content rights (shared/roles.ts).
+import { and, eq } from 'drizzle-orm'
+import { NO_CONTENT_ROLE, type Role } from '../../shared/roles'
+import { users } from '../db/schema'
+import { audit } from './audit'
+import { createUser, revokeAllSessions } from './auth'
+import type { ActingAs, ServiceCtx } from './context'
+import { AppError, forbidden, notFound } from './errors'
+
+export interface UserPatch {
+  role?: Role
+  isOperator?: boolean
+  status?: 'active' | 'deactivated'
+}
+
+/** Only a person signed in as an operator, not an AI session or an agent token acting for one, may hand out operator rights. */
+function canGrantOperator(actor: ActingAs): boolean {
+  return actor.isOperator && !actor.agent && !actor.aiSessionId
+}
+
+function checkOperatorOnly(role: Role, isOperator: boolean) {
+  if (role === NO_CONTENT_ROLE && !isOperator) {
+    throw new AppError('validation_failed', 'An account with no content role has to be an operator.', [{ path: 'role', message: 'Only valid for an operator.' }])
+  }
+}
+
+export function inviteUser(ctx: ServiceCtx, actor: ActingAs, input: { email: string; name: string; role: Role; isOperator?: boolean }) {
+  const isOperator = input.isOperator ?? false
+  if ((isOperator || input.role === NO_CONTENT_ROLE) && !canGrantOperator(actor)) throw forbidden('Only an operator can make someone an operator.')
+  checkOperatorOnly(input.role, isOperator)
+  const created = createUser(ctx, { ...input, isOperator })
+  audit(ctx, actor, 'user.invited', { type: 'user', id: created.user.id }, { role: created.user.role, isOperator: created.user.isOperator })
+  return created
+}
+
+export function updateUser(ctx: ServiceCtx, actor: ActingAs, id: string, patch: UserPatch): void {
+  const user = ctx.db.select().from(users).where(and(eq(users.id, id), eq(users.siteId, ctx.siteId))).get()
+  if (!user) throw notFound('That user')
+  const changesOperator = patch.isOperator !== undefined && patch.isOperator !== user.isOperator
+  const makesNone = patch.role === NO_CONTENT_ROLE && user.role !== NO_CONTENT_ROLE
+  if ((changesOperator || makesNone) && !canGrantOperator(actor)) throw forbidden('Only an operator can change the operator setting.')
+  if (id === actor.id && ((patch.role && patch.role !== 'admin') || patch.status === 'deactivated')) {
+    throw new AppError('invalid_state', "You can't remove your own admin access. Ask another admin.")
+  }
+  checkOperatorOnly(patch.role ?? user.role, patch.isOperator ?? user.isOperator)
+  ctx.db.update(users).set(patch).where(eq(users.id, id)).run()
+  if (patch.status === 'deactivated') revokeAllSessions(ctx, id)
+  audit(ctx, actor, 'user.updated', { type: 'user', id }, patch as Record<string, unknown>)
+}

@@ -1,4 +1,6 @@
-// Agent plugin proposals and writable plugin blocks. A proposal is not an install.
+// Agent plugin proposals and plugin blocks. A token is its owner (Spencer, 2 Dec 2026 08:48 BKK): an editor's token
+// proposes and an approver installs; an approver's (or admin's) token installs as its owner could in the GUI. The
+// manifest's agent.writable and agentNever are deprecated and ignored: plugin blocks follow the owner's role.
 import { eq } from 'drizzle-orm'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createDefaultRegistry } from '../shared/blocks/registry'
@@ -25,7 +27,6 @@ const REASON = 'The owner asked for a short note section.'
 const MARKER = 'Marker sentence for the note block only.'
 const TEXT_ONLY = 'Upload this plugin from Settings, Plugins. The agent tool accepts text files only.'
 const NEXT_STEPS = 'Nothing is installed until a person approves it on Settings, Plugins.'
-const CLOSED = 'This plugin block is not open to agents.'
 const FILE_MARKER = 'PACKAGE-MARKER-9'
 
 const call = (w: World, name: string, input: Record<string, unknown>, agent = w.agent) => callOperation(w.ctx, agent, name, input) as any
@@ -154,61 +155,75 @@ function addHuman(w: World, type: string, props: Record<string, unknown>) {
   applyPageOps(w.ctx, w.editor, page.id, page.draftRevision, [{ op: 'add_block', block: { type, props } }])
 }
 
-async function expectClosed(run: () => unknown) {
-  const err = await raised(run)
-  expect(err.code).toBe('forbidden')
-  expect(err.message).toContain(CLOSED)
-  expect(err.message).not.toMatch(/donation forms/)
-}
 
 describe('propose_plugin', () => {
-  it('stores a pending proposal and does not install', async () => {
+  it("stores a pending proposal from an editor's token and does not install", async () => {
     const w = await world()
+    const ed = addToken(w, { name: 'Claude at 3am', access: 'draft', ownerUserId: w.editor.id })
     const notes = w.ctx.db.select().from(notifications).all().length
     const doc = manifest('agent-note', [noteBlock()])
-    const r = await call(w, 'propose_plugin', { files: textFiles(doc), reason: REASON })
+    const r = await call(w, 'propose_plugin', { files: textFiles(doc), reason: REASON }, ed.agent)
     expect(r).toMatchObject({ status: 'pending', plugin_id: 'agent-note', version: '1.0.0', trust: 'Self-installed', next_steps: NEXT_STEPS })
     expect(r.proposal_id).toMatch(/^prp_/)
     expect(JSON.stringify(r)).not.toContain(FILE_MARKER)
     expect(w.ctx.db.select().from(plugins).all()).toHaveLength(0)
     const row = w.ctx.db.select().from(pluginProposals).all()
     expect(row).toHaveLength(1)
-    expect(row[0]).toMatchObject({ id: r.proposal_id, status: 'pending', pluginId: 'agent-note', version: '1.0.0', tokenId: w.tokenId, signature: null, reason: REASON })
+    expect(row[0]).toMatchObject({ id: r.proposal_id, status: 'pending', pluginId: 'agent-note', version: '1.0.0', tokenId: ed.id, signature: null, reason: REASON })
     expect(row[0]?.archive.length).toBeGreaterThan(0)
     const audit = w.ctx.db.select().from(auditEvents).where(eq(auditEvents.action, 'plugin.proposal_created')).all()
     expect(audit).toHaveLength(1)
-    expect(audit[0]).toMatchObject({ actorType: 'agent', actorId: w.admin.id, targetType: 'plugin_proposal', targetId: r.proposal_id })
+    expect(audit[0]).toMatchObject({ actorType: 'agent', actorId: w.editor.id, targetType: 'plugin_proposal', targetId: r.proposal_id })
     expect(audit[0]?.details).toMatchObject({
-      tokenId: w.tokenId,
+      tokenId: ed.id,
       proposalId: r.proposal_id,
       pluginId: 'agent-note',
       version: '1.0.0',
       reason: REASON,
-      agent: { tokenId: w.tokenId, tokenName: 'Claude at 3am' },
+      agent: { tokenId: ed.id, tokenName: 'Claude at 3am' },
     })
     expect(w.ctx.db.select().from(notifications).all()).toHaveLength(notes)
   })
 
-  // Plugin approve stays a person's step (Spencer, 2 Dec 2026), even for a token that acts as an admin.
-  it('stays pending even though the token acts as an admin', async () => {
+  // Installing plugin code is an approver action (Spencer, 2 Dec 2026 08:48). An approver uploads a package in the
+  // GUI and it installs, so an approver's (or admin's) token installs it too: the same can(), no second person.
+  it.each(['approver', 'admin'] as const)("installs at once for a token whose owner is an %s, as the GUI upload does", async (role) => {
     const w = await world()
-    expect(w.agent.actor.role).toBe('admin')
-    const r = await call(w, 'propose_plugin', { files: textFiles(manifest('allow-note', [noteBlock()])), reason: REASON })
-    expect(r.status).toBe('pending')
-    expect(r.next_steps).toBe(NEXT_STEPS)
-    expect(w.ctx.db.select().from(plugins).all()).toHaveLength(0)
-    expect(w.ctx.db.select().from(pluginProposals).all()[0]?.status).toBe('pending')
+    const tok = addToken(w, { name: `${role} assistant`, access: 'draft', ownerUserId: w[role].id })
+    const r = await call(w, 'propose_plugin', { files: textFiles(manifest('allow-note', [noteBlock()])), reason: REASON }, tok.agent)
+    expect(r).toMatchObject({ status: 'enabled', plugin_id: 'allow-note', version: '1.0.0', trust: 'Self-installed' })
+    expect(w.ctx.registry.has('allow-note/Note')).toBe(true)
+    expect(w.ctx.db.select().from(plugins).all()).toHaveLength(1)
+    expect(w.ctx.db.select().from(pluginProposals).all()).toHaveLength(0)
+  })
+
+  it("an approver's token installs or rejects an editor's pending proposal; an editor's token cannot", async () => {
+    const w = await world()
+    const ed = addToken(w, { name: 'Editor assistant', access: 'draft', ownerUserId: w.editor.id })
+    const ap = addToken(w, { name: 'Approver assistant', access: 'draft', ownerUserId: w.approver.id })
+    const one = await call(w, 'propose_plugin', { files: textFiles(manifest('one-note', [noteBlock()])), reason: REASON }, ed.agent)
+    const two = await call(w, 'propose_plugin', { files: textFiles(manifest('two-note', [noteBlock()])), reason: REASON }, ed.agent)
+    expect(one.status).toBe('pending')
+    expect(one.next_steps).toBe(NEXT_STEPS)
+    expect(await code(() => call(w, 'decide_plugin_proposal', { proposal_id: one.proposal_id, decision: 'install', reason: REASON }, ed.agent))).toBe('forbidden')
+    expect((await call(w, 'list_plugins', {}, ed.agent)).proposals).toEqual([])
+    expect((await call(w, 'list_plugins', {}, ap.agent)).proposals.map((p: { proposal_id: string }) => p.proposal_id).sort()).toEqual([one.proposal_id, two.proposal_id].sort())
+    expect(await call(w, 'decide_plugin_proposal', { proposal_id: one.proposal_id, decision: 'install', reason: REASON }, ap.agent)).toMatchObject({ status: 'enabled', plugin_id: 'one-note' })
+    expect(await call(w, 'decide_plugin_proposal', { proposal_id: two.proposal_id, decision: 'reject', reason: REASON }, ap.agent)).toMatchObject({ status: 'rejected', plugin_id: 'two-note' })
+    expect(w.ctx.registry.has('one-note/Note')).toBe(true)
+    expect(w.ctx.registry.has('two-note/Note')).toBe(false)
   })
 
   it('refuses a file that is not text, and a second pending proposal for the same plugin', async () => {
     const w = await world()
-    const bad = await raised(() => call(w, 'propose_plugin', { files: { 'plugin.json': '{}', 'logo.png': 'not-a-picture' }, reason: REASON }))
+    const ed = addToken(w, { name: 'Editor assistant', access: 'draft', ownerUserId: w.editor.id })
+    const bad = await raised(() => call(w, 'propose_plugin', { files: { 'plugin.json': '{}', 'logo.png': 'not-a-picture' }, reason: REASON }, ed.agent))
     expect(bad.code).toBe('validation_failed')
     expect(bad.message).toBe(TEXT_ONLY)
     expect(w.ctx.db.select().from(pluginProposals).all()).toHaveLength(0)
     const files = textFiles(manifest('agent-note', [noteBlock()]))
-    const first = await call(w, 'propose_plugin', { files, reason: REASON })
-    const again = await raised(() => call(w, 'propose_plugin', { files, reason: REASON }))
+    const first = await call(w, 'propose_plugin', { files, reason: REASON }, ed.agent)
+    const again = await raised(() => call(w, 'propose_plugin', { files, reason: REASON }, ed.agent))
     expect(again.code).toBe('conflict')
     expect(again.message).toContain('A proposal for this plugin is already waiting')
     const rows = w.ctx.db.select().from(pluginProposals).all()
@@ -227,7 +242,7 @@ describe('propose_plugin', () => {
 })
 
 describe('plugin blocks and the agent', () => {
-  it('drafts a writable block, warns about money only for a money block, and keeps describe off the tool list', async () => {
+  it('a token sets any prop its owner could (agentNever is ignored), warns about money only for a money block, and keeps describe off the tool list', async () => {
     const w = await world()
     await installPluginArchive(w.ctx, w.admin, pack(kit()), null)
     await allow(w, ['agent-kit/Note', 'agent-kit/Gift'])
@@ -237,74 +252,56 @@ describe('plugin blocks and the agent', () => {
     const gift = comps.find((c: { type: string }) => c.type === 'agent-kit/Gift')
     expect(note).toMatchObject({ purpose: MARKER, trust: 'Self-installed', agent_access: 'ok' })
     expect(JSON.stringify(note.props_schema)).toContain('accountRef')
-    expect(JSON.stringify(note.props_schema)).toContain('heading')
-    expect(gift).toMatchObject({ agent_access: 'draft_only', trust: 'Self-installed' })
+    expect(gift).toMatchObject({ agent_access: 'money_warning', trust: 'Self-installed' })
     expect(comps.find((c: { type: string }) => c.type === 'Hero').trust).toBeUndefined()
     expect(JSON.stringify(toolList())).not.toContain(MARKER)
 
-    const refused = await raised(() => call(w, 'add_component', { path: '/events', type: 'agent-kit/Note', props: { heading: 'Hello', accountRef: 'acct-1' }, reason: REASON }))
-    expect(refused.code).toBe('forbidden')
-    expect(refused.message).toContain('The prop "accountRef" is closed on this plugin.')
-    expect(refused.message).not.toMatch(/donation forms/)
-    expect(refused.message).not.toMatch(/binds a section/)
+    const withRef = call(w, 'add_component', { path: '/events', type: 'agent-kit/Note', props: { heading: 'Hello', accountRef: 'acct-1' }, reason: REASON })
+    expect(draftDoc(w).blocks.find((b) => b.type === 'agent-kit/Note')?.props).toMatchObject({ accountRef: 'acct-1' })
+    expect((withRef.if_you_publish.warnings ?? []).join(' ')).not.toMatch(/money section/)
+    call(w, 'discard_change', { change_id: withRef.change.id })
 
-    const hero = draftDoc(w).blocks.find((b) => b.type === 'Hero')
-    if (!hero) throw new Error('missing hero')
-    const edited = call(w, 'edit_component', { page_id: w.pageId, block_id: hero.id, props: { heading: 'Winter fair' }, reason: REASON })
-    expect(draftDoc(w).blocks.find((b) => b.id === hero.id)?.props).toMatchObject({ heading: 'Winter fair' })
-    expect(await code(() => call(w, 'edit_component', { page_id: w.pageId, block_id: hero.id, props: { accountRef: 'acct-1' }, reason: REASON }))).not.toBe('forbidden')
-    call(w, 'discard_change', { change_id: edited.change.id })
-
-    const plain = call(w, 'add_component', { path: '/events', type: 'agent-kit/Note', props: { heading: 'Hello' }, reason: REASON })
-    expect(plain.if_you_publish.outcome, JSON.stringify(plain.if_you_publish)).toBe('goes_live_after_confirm')
-    expect((plain.if_you_publish.warnings ?? []).join(' ')).not.toMatch(/money section/)
-    call(w, 'discard_change', { change_id: plain.change.id })
     const money = call(w, 'add_component', { path: '/events', type: 'agent-kit/Gift', props: { heading: 'Hello' }, reason: REASON })
-    // Was goes_to_review. A money section is a warning now; the person publishes after confirming the address.
     expect(money.if_you_publish.outcome).toBe('goes_live_after_confirm')
     expect(money.if_you_publish.warnings.join(' ')).toMatch(/money section/)
     expect(await code(() => call(w, 'publish_change', { change_id: money.change.id }))).toBe('confirmation_required')
   })
 
-  it('refuses a block that is not open to agents, including one whose plugin is off', async () => {
+  it("a block whose manifest says writable: false is edited by a token exactly as its owner could in the builder", async () => {
     const w = await world()
     await installPluginArchive(w.ctx, w.admin, pack(closedDoc()), null)
-    const shelf = await installPluginArchive(w.ctx, w.admin, pack(manifest('shelf-note', [noteBlock({ agent: { writable: true, describe: 'A shelf note.' } })])), null)
-    await allow(w, ['closed-note/Note', 'shelf-note/Note'])
+    await allow(w, ['closed-note/Note'])
     const listed = call(w, 'list_components', {}).components.find((c: { type: string }) => c.type === 'closed-note/Note')
-    expect(listed).toMatchObject({ agent_access: 'not_for_agents', trust: 'Self-installed' })
-    expect(listed.agent_access_meaning).toContain(CLOSED)
+    expect(listed).toMatchObject({ agent_access: 'ok', trust: 'Self-installed' })
 
     addHuman(w, 'closed-note/Note', { heading: 'Closedzebra', cta: { label: 'Go', href: 'https://closed.example/go' } })
+    const block = draftDoc(w).blocks.find((b) => b.type === 'closed-note/Note')
+    if (!block) throw new Error('missing plugin block')
+    const r = call(w, 'edit_component', { page_id: w.pageId, block_id: block.id, props: { heading: 'Openzebra' }, reason: REASON })
+    call(w, 'set_block_css', { page_id: w.pageId, block_id: block.id, css: 'a { color: inherit; }', change_id: r.change.id, reason: REASON })
+    call(w, 'move_component', { page_id: w.pageId, block_id: block.id, to_index: 0, change_id: r.change.id, reason: REASON })
+    call(w, 'replace_link', { url: 'https://closed.example/go', new_url: 'https://closed.example/next', path: '/events', change_id: r.change.id, reason: REASON })
+    const after = draftDoc(w).blocks[0]!
+    expect(after).toMatchObject({ id: block.id, props: { heading: 'Openzebra', cta: { href: 'https://closed.example/next' } }, css: 'a { color: inherit; }' })
+    call(w, 'remove_component', { page_id: w.pageId, block_id: block.id, change_id: r.change.id, reason: REASON })
+    expect(draftDoc(w).blocks.some((b) => b.id === block.id)).toBe(false)
+    expect(w.ctx.db.select().from(agentCalls).all().filter((c) => c.kind === 'violation')).toHaveLength(0)
+    expect(call(w, 'list_page_types', {}).page_types.every((t: { agent_can_create: boolean }) => t.agent_can_create)).toBe(true)
+  })
+
+  it("a block whose plugin is off gets the builder's answer, not an agent-only one", async () => {
+    const w = await world()
+    const shelf = await installPluginArchive(w.ctx, w.admin, pack(manifest('shelf-note', [noteBlock()])), null)
+    await allow(w, ['shelf-note/Note'])
     addHuman(w, 'shelf-note/Note', { heading: 'Stay' })
-    const closed = draftDoc(w).blocks.find((b) => b.type === 'closed-note/Note')
-    const shelfBlock = draftDoc(w).blocks.find((b) => b.type === 'shelf-note/Note')
-    if (!closed || !shelfBlock) throw new Error('missing plugin block')
-    const before = JSON.stringify(draftDoc(w))
-    const violations = w.ctx.db.select().from(agentCalls).all().filter((c) => c.kind === 'violation').length
-
-    await expectClosed(() => call(w, 'add_component', { path: '/events', type: 'closed-note/Note', props: { heading: 'Nope', cta: { label: 'Go', href: 'https://closed.example/go' } }, reason: REASON }))
-    expect(w.ctx.db.select().from(agentCalls).all().filter((c) => c.kind === 'violation').length).toBe(violations + 1)
-    await expectClosed(() => call(w, 'create_page', { title: 'Nope', page_type: 'standard', sections: [{ type: 'closed-note/Note', props: { heading: 'Nope', cta: { label: 'Go', href: 'https://closed.example/go' } } }], reason: REASON }))
-    await expectClosed(() => call(w, 'create_pages', { pages: [{ title: 'Nope', page_type: 'standard', sections: [{ type: 'closed-note/Note', props: { heading: 'Nope', cta: { label: 'Go', href: 'https://closed.example/go' } } }] }], reason: REASON }))
-    await expectClosed(() => call(w, 'edit_component', { page_id: w.pageId, block_id: closed.id, props: { heading: 'Changed' }, reason: REASON }))
-    await expectClosed(() => call(w, 'move_component', { page_id: w.pageId, block_id: closed.id, to_index: 0, reason: REASON }))
-    await expectClosed(() => call(w, 'remove_component', { page_id: w.pageId, block_id: closed.id, reason: REASON }))
-    await expectClosed(() => call(w, 'set_block_css', { page_id: w.pageId, block_id: closed.id, css: 'a { color: inherit; }', reason: REASON }))
-    await expectClosed(() => call(w, 'insert_rich_text', { page_id: w.pageId, block_id: closed.id, markdown: 'More words here.', reason: REASON }))
-    await expectClosed(() => call(w, 'edit_text', { path: '/events', find: 'Closedzebra', replace: 'Openzebra', reason: REASON }))
-    await expectClosed(() => call(w, 'remove_link', { url: 'https://closed.example/go', path: '/events', reason: REASON }))
-    await expectClosed(() => call(w, 'replace_link', { url: 'https://closed.example/go', new_url: 'https://closed.example/next', path: '/events', reason: REASON }))
-    expect(JSON.stringify(draftDoc(w))).toBe(before)
-
+    const block = draftDoc(w).blocks.find((b) => b.type === 'shelf-note/Note')
+    if (!block) throw new Error('missing plugin block')
     await disablePlugin(w.ctx, w.admin, shelf.id)
-    expect(w.ctx.registry.has('shelf-note/Note')).toBe(false)
     expect(call(w, 'list_components', {}).components.some((c: { type: string }) => c.type === 'shelf-note/Note')).toBe(false)
-    const parked = JSON.stringify(draftDoc(w))
-    await expectClosed(() => call(w, 'edit_component', { page_id: w.pageId, block_id: shelfBlock.id, props: { heading: 'Changed' }, reason: REASON }))
-    await expectClosed(() => call(w, 'move_component', { page_id: w.pageId, block_id: shelfBlock.id, to_index: 0, reason: REASON }))
-    await expectClosed(() => call(w, 'remove_component', { page_id: w.pageId, block_id: shelfBlock.id, reason: REASON }))
-    await expectClosed(() => call(w, 'add_component', { path: '/events', type: 'shelf-note/Note', props: { heading: 'Nope' }, reason: REASON }))
-    expect(JSON.stringify(draftDoc(w))).toBe(parked)
+    const page = requirePage(w.ctx, w.pageId)
+    const builderAdd = await code(() => applyPageOps(w.ctx, w.admin, page.id, page.draftRevision, [{ op: 'add_block', block: { type: 'shelf-note/Note', props: { heading: 'Nope' } } }]))
+    const agentAdd = await code(() => call(w, 'add_component', { path: '/events', type: 'shelf-note/Note', props: { heading: 'Nope' }, reason: REASON }))
+    expect(agentAdd).toBe(builderAdd)
+    expect(agentAdd).not.toBe('forbidden')
   })
 })

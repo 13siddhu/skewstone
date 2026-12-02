@@ -52,7 +52,7 @@ describe('reading', () => {
     expect(menu.links[0].kind).toBe('menu_target')
     const comps = call(w, 'list_components', {}).components
     expect(comps.find((c: any) => c.type === 'DonationEmbed').agent_access).toBe('ok')
-    expect(comps.find((c: any) => c.type === 'ImpactTiers').agent_access).toBe('draft_only')
+    expect(comps.find((c: any) => c.type === 'ImpactTiers').agent_access).toBe('money_warning')
     expect(comps.find((c: any) => c.type === 'RichText')).toMatchObject({ agent_access: 'ok' })
     expect(comps.find((c: any) => c.type === 'RichText').props_schema).toBeTruthy()
     expect(call(w, 'list_page_types', {}).page_types.map((t: any) => t.key)).toContain('standard')

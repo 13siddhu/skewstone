@@ -1052,7 +1052,7 @@ export function setHeader(ctx: ServiceCtx, agent: SignedInAgent, input: In<typeo
   return { ...editView(ctx, agent, done.change), result: { changed, header_now: valid.doc } }
 }
 
-/** Change the footer's words and details. Colours and the logo are on the brand (edit_brand). */
+/** Change the footer's words and details. Colours and the logo stay with people. */
 export function setFooter(ctx: ServiceCtx, agent: SignedInAgent, input: In<typeof S.setFooterInput>) {
   const part = findPart(ctx, 'footer')
   const footer = structuredClone(readSitePartDoc(ctx, part)) as FooterDoc

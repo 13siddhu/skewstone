@@ -38,7 +38,7 @@ function ready(s: ReturnType<typeof setup>, by = s.editor, title = 'Winter appea
   return getPage(s.ctx, page.id).page
 }
 
-async function goLive(s: ReturnType<typeof setup>, pageId: string, by = s.approver) {
+async function goLive(s: ReturnType<typeof setup>, pageId: string, by = s.admin2) {
   const sub = publishPage(s.ctx, by, pageId)
   while (await runJobsOnce(s.ctx, handlers)) {}
   return sub
@@ -58,14 +58,14 @@ describe('publish is the last gate', () => {
     expect(record.decidedBy).toBe(s.editor.id)
   })
 
-  it('an approver, an admin and an operator publish their own work too, and the audit log carries who and via', async () => {
+  it('an admin2, an admin and an operator publish their own work too, and the audit log carries who and via', async () => {
     const s = setup()
-    const page = ready(s, s.approver)
-    const sub = await goLive(s, page.id, s.approver)
+    const page = ready(s, s.admin2)
+    const sub = await goLive(s, page.id, s.admin2)
     expect(getPage(s.ctx, page.id).page.workflowState).toBe('published')
     expect(getPage(s.ctx, page.id).page.publishedVersionId).toBe(sub.versionId)
     const publishes = () => s.ctx.db.select().from(auditEvents).all().filter((e) => e.action === 'publish.requested')
-    const first = publishes().find((e) => e.actorId === s.approver.id)!
+    const first = publishes().find((e) => e.actorId === s.admin2.id)!
     expect((first.details as { via?: string }).via).toBe('human')
   })
 
@@ -92,30 +92,30 @@ describe('publish is the last gate', () => {
     await expectErr(() => publishPage(s.ctx, { ...reader, agent: { tokenId: 'tok_2', tokenName: 'x' } }, page.id), 'forbidden')
   })
 
-  it('an approver can publish a draft an editor wrote', async () => {
+  it('an admin2 can publish a draft an editor wrote', async () => {
     const s = setup()
     const page = ready(s, s.editor)
-    await goLive(s, page.id, s.approver)
+    await goLive(s, page.id, s.admin2)
     expect(getPage(s.ctx, page.id).page.workflowState).toBe('published')
   })
 
   it('blocks publishing until required sections and alt text are there', async () => {
     const s = setup()
     const { page, revision, heroId } = campaign(s)
-    const e = await expectErr(() => publishPage(s.ctx, s.approver, page.id), 'validation_failed')
+    const e = await expectErr(() => publishPage(s.ctx, s.admin2, page.id), 'validation_failed')
     expect(e.fields?.map((f) => f.message).join(' ')).toMatch(/needs a "DonationEmbed"/)
     applyPageOps(s.ctx, s.editor, page.id, revision, [
       { op: 'add_block', block: { type: 'DonationEmbed', props: { embed: EMB } } },
       { op: 'update_props', blockId: heroId, props: { image: { media: IMG.media } } },
     ])
-    const e2 = await expectErr(() => publishPage(s.ctx, s.approver, page.id), 'validation_failed')
+    const e2 = await expectErr(() => publishPage(s.ctx, s.admin2, page.id), 'validation_failed')
     expect(e2.fields?.[0]?.message).toMatch(/alt text/)
   })
 
   it('publishes through the job, records a release, and then allows a new draft', async () => {
     const s = setup()
     const page = ready(s)
-    const sub = publishPage(s.ctx, s.approver, page.id)
+    const sub = publishPage(s.ctx, s.admin2, page.id)
     expect(getPage(s.ctx, page.id).page.workflowState).toBe('approved')
     await expectErr(() => applyPageOps(s.ctx, s.editor, page.id, getPage(s.ctx, page.id).revision, [{ op: 'set_meta', title: 'x' }]), 'invalid_state')
     while (await runJobsOnce(s.ctx, handlers)) {}
@@ -147,7 +147,7 @@ describe('publish is the last gate', () => {
     expect(settlePendingReviews(s.ctx)).toBe(1)
     expect(getPage(s.ctx, page.id).page.workflowState).toBe('draft')
     expect(s.ctx.db.select().from(reviews).where(eq(reviews.id, 'rev_oldpending')).get()?.state).toBe('withdrawn')
-    await goLive(s, page.id, s.approver)
+    await goLive(s, page.id, s.admin2)
     expect(getPage(s.ctx, page.id).page.workflowState).toBe('published')
   })
 
@@ -163,7 +163,7 @@ describe('publish is the last gate', () => {
     applyPageOps(s.ctx, s.editor, b.id, 0, [{ op: 'add_block', block: { type: 'Quote', props: { text: 'b' } } }])
     await goLive(s, b.id)
 
-    await expectErr(() => rollbackSite(s.ctx, s.approver, release1.id, 'oops'), 'forbidden')
+    await expectErr(() => rollbackSite(s.ctx, s.editor, release1.id, 'oops'), 'forbidden')
     await expectErr(() => rollbackSite(s.ctx, s.admin, release1.id, ''), 'validation_failed')
     await rollbackSite(s.ctx, s.admin, release1.id, 'Bad change on A')
     expect(getPage(s.ctx, a.id).page.publishedVersionId).toBe(a1)
@@ -189,27 +189,27 @@ describe('publish is the last gate', () => {
     const s = setup()
     const { page } = createPage(s.ctx, s.editor, { title: 'P', template: 'standard' })
     applyPageOps(s.ctx, s.editor, page.id, 0, [{ op: 'add_block', block: { type: 'Quote', props: { text: 'x' } } }])
-    const sub = publishPage(s.ctx, s.approver, page.id)
+    const sub = publishPage(s.ctx, s.admin2, page.id)
     const broken = { ...handlers, publish: createPublishHandler({ writeRelease: () => { throw new Error('disk full') }, switchCurrent: () => {} }) }
     for (let i = 0; i < 4; i++) {
       await runJobsOnce(s.ctx, broken, ['publish'])
       s.clock.advance(11 * 60_000)
     }
     expect(getPage(s.ctx, page.id).page.workflowState).toBe('draft')
-    expect(getReview(s.ctx, s.approver, sub.reviewId).review.state).toBe('failed')
+    expect(getReview(s.ctx, s.admin2, sub.reviewId).review.state).toBe('failed')
   })
 })
 
 describe('publish records', () => {
-  it('lists every publish for an approver, and only their own for an editor', () => {
+  it('lists every publish for an admin2, and only their own for an editor', () => {
     const s = setup()
-    const mine = createPage(s.ctx, s.approver, { title: 'Our team', template: 'standard' }).page
-    applyPageOps(s.ctx, s.approver, mine.id, 0, [{ op: 'set_seo', description: 'Meet the team' }])
-    publishPage(s.ctx, s.approver, mine.id)
+    const mine = createPage(s.ctx, s.admin2, { title: 'Our team', template: 'standard' }).page
+    applyPageOps(s.ctx, s.admin2, mine.id, 0, [{ op: 'set_seo', description: 'Meet the team' }])
+    publishPage(s.ctx, s.admin2, mine.id)
     const { page } = createPage(s.ctx, s.admin, { title: 'Spring news', template: 'standard' })
     applyPageOps(s.ctx, s.admin, page.id, 0, [{ op: 'set_seo', description: 'News from the spring' }])
     publishPage(s.ctx, s.admin, page.id)
-    expect(listReviews(s.ctx, s.approver)).toHaveLength(2)
+    expect(listReviews(s.ctx, s.admin2)).toHaveLength(2)
     expect(listReviews(s.ctx, s.editor)).toHaveLength(0)
     expect(listReviews(s.ctx, s.admin).map((r) => r.title).sort()).toEqual(['Our team', 'Spring news'])
   })

@@ -23,7 +23,7 @@ describe('starter header, menu and footer', () => {
     expect(requireSitePart(s.ctx, legal).publishedVersionId).toBeNull()
 
     const { page } = createPage(s.ctx, s.editor, { title: 'Home', template: 'standard' })
-    const sub = publishPage(s.ctx, s.approver, page.id)
+    const sub = publishPage(s.ctx, s.admin2, page.id)
     await runJobsOnce(s.ctx, handlers)
     const manifest = currentRelease(s.ctx)!.manifest
     expect(manifest.siteParts[menu]).toBe(requireSitePart(s.ctx, menu).publishedVersionId)

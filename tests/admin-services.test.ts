@@ -38,7 +38,7 @@ describe('settings', () => {
     expect(next.settings.tracking).toEqual({ ga4: 'G-ABC123XYZ', gtm: null, plausible: null, cookiebot: null })
     updateSettings(s.ctx, s.admin, { tracking: { plausible: 'example.org' } })
     expect(getSettings(s.ctx).settings.tracking.ga4).toBe('G-ABC123XYZ')
-    expect(code(() => updateSettings(s.ctx, s.approver, { workflow: { selfApproval: true } }))).toBe('forbidden')
+    expect(code(() => updateSettings(s.ctx, s.editor, { workflow: { selfApproval: true } }))).toBe('forbidden')
   })
 
   it('stores a sanitised robots.txt and rejects HTML', () => {
@@ -56,9 +56,9 @@ describe('settings', () => {
     const next = updateSettings(s.ctx, s.admin, { workflow: { selfApproval: true } })
     expect(next.settings.workflow).toEqual({})
     expect(getSettings(s.ctx).settings.workflow).toEqual({})
-    const { page } = createPage(s.ctx, s.approver, { title: 'Contact', template: 'standard' })
-    applyPageOps(s.ctx, s.approver, page.id, 0, [{ op: 'set_seo', description: 'How to reach us' }])
-    const { reviewId } = publishPage(s.ctx, s.approver, page.id)
+    const { page } = createPage(s.ctx, s.admin2, { title: 'Contact', template: 'standard' })
+    applyPageOps(s.ctx, s.admin2, page.id, 0, [{ op: 'set_seo', description: 'How to reach us' }])
+    const { reviewId } = publishPage(s.ctx, s.admin2, page.id)
     expect(reviewId).toBeTruthy()
     expect(s.ctx.db.select().from((await import('../server/db/schema')).pages).all().find((p) => p.id === page.id)?.workflowState).toBe('approved')
   })
@@ -138,7 +138,7 @@ describe('settings', () => {
     expect(s.ctx.db.select().from(reviews).where(eq(reviews.id, reviewId)).get()?.state).toBe('approved')
     expect(s.ctx.db.select().from(pages).where(eq(pages.id, page.id)).get()?.workflowState).toBe('approved')
     const notes = s.ctx.db.select().from(notifications).all().filter((note) => note.kind === 'publish_failed')
-    expect(notes.map((note) => note.userId)).toEqual([s.admin.id])
+    expect(notes.map((note) => note.userId).sort()).toEqual([s.admin.id, s.admin2.id].sort())
     expect(notes[0]!.message).toBe('Publishing failed: disk full')
     expect(s.ctx.db.select().from(auditEvents).all().some((event) => event.action === 'publish.failed')).toBe(true)
     s.sqlite.close()
@@ -156,7 +156,7 @@ function settingsRebuildJobs(s: ReturnType<typeof setup>) {
 async function publishOnePage(s: ReturnType<typeof setup>) {
   const { page } = createPage(s.ctx, s.editor, { title: 'About', template: 'standard' })
   applyPageOps(s.ctx, s.editor, page.id, 0, [{ op: 'set_seo', description: 'About the charity' }])
-  const submitted = publishPage(s.ctx, s.approver, page.id)
+  const submitted = publishPage(s.ctx, s.admin2, page.id)
   await runJobsOnce(s.ctx, { publish: createPublishHandler(), purge_cache: { run: () => ({}) }, send_email: { run: () => ({}) } })
   return page
 }
@@ -164,32 +164,32 @@ async function publishOnePage(s: ReturnType<typeof setup>) {
 describe('redirects', () => {
   it('normalises paths and refuses loops, duplicates and live addresses', async () => {
     const s = setup()
-    expect(createRedirect(s.ctx, s.approver, { fromPath: '/old-page/', toPath: '/new-page' }).fromPath).toBe('/old-page')
-    expect(code(() => createRedirect(s.ctx, s.approver, { fromPath: '/old-page', toPath: '/x' }))).toBe('validation_failed')
-    expect(code(() => createRedirect(s.ctx, s.approver, { fromPath: '/new-page', toPath: '/old-page' }))).toBe('validation_failed')
-    expect(code(() => createRedirect(s.ctx, s.approver, { fromPath: '/a', toPath: 'javascript:alert(1)' }))).toBe('validation_failed')
-    expect(code(() => createRedirect(s.ctx, s.approver, { fromPath: '/a/../b', toPath: '/c' }))).toBe('validation_failed')
-    expect(createRedirect(s.ctx, s.approver, { fromPath: '/donate-now', toPath: 'https://example.org/give', statusCode: 302 }).statusCode).toBe(302)
+    expect(createRedirect(s.ctx, s.admin2, { fromPath: '/old-page/', toPath: '/new-page' }).fromPath).toBe('/old-page')
+    expect(code(() => createRedirect(s.ctx, s.admin2, { fromPath: '/old-page', toPath: '/x' }))).toBe('validation_failed')
+    expect(code(() => createRedirect(s.ctx, s.admin2, { fromPath: '/new-page', toPath: '/old-page' }))).toBe('validation_failed')
+    expect(code(() => createRedirect(s.ctx, s.admin2, { fromPath: '/a', toPath: 'javascript:alert(1)' }))).toBe('validation_failed')
+    expect(code(() => createRedirect(s.ctx, s.admin2, { fromPath: '/a/../b', toPath: '/c' }))).toBe('validation_failed')
+    expect(createRedirect(s.ctx, s.admin2, { fromPath: '/donate-now', toPath: 'https://example.org/give', statusCode: 302 }).statusCode).toBe(302)
     expect(code(() => createRedirect(s.ctx, s.editor, { fromPath: '/b', toPath: '/c' }))).toBe('forbidden')
 
     // A page published at a redirected address removes the redirect.
     const { page } = createPage(s.ctx, s.editor, { title: 'New page', template: 'standard', slug: 'old-page' })
     applyPageOps(s.ctx, s.editor, page.id, 0, [{ op: 'set_seo', description: 'Back again' }])
-    const { reviewId, versionId } = publishPage(s.ctx, s.approver, page.id)
+    const { reviewId, versionId } = publishPage(s.ctx, s.admin2, page.id)
     await runJobsOnce(s.ctx, { publish: createPublishHandler(), purge_cache: { run: () => ({}) }, send_email: { run: () => ({}) } })
     expect(listRedirects(s.ctx).map((r) => r.fromPath)).not.toContain('/old-page')
-    expect(code(() => createRedirect(s.ctx, s.approver, { fromPath: '/old-page', toPath: '/x' }))).toBe('validation_failed')
+    expect(code(() => createRedirect(s.ctx, s.admin2, { fromPath: '/old-page', toPath: '/x' }))).toBe('validation_failed')
     const id = listRedirects(s.ctx)[0]!.id
-    deleteRedirect(s.ctx, s.approver, id)
+    deleteRedirect(s.ctx, s.admin2, id)
     expect(listRedirects(s.ctx)).toHaveLength(0)
   })
 
   it('encodes a dollar in an external target and rejects characters that break nginx', () => {
     const s = setup()
     const message = 'Redirect targets cannot include spaces, line breaks, quotes, braces, semicolons or backslashes.'
-    expect(createRedirect(s.ctx, s.approver, { fromPath: '/give', toPath: 'https://x.org/?q=$foo' }).toPath).toBe('https://x.org/?q=%24foo')
-    expect(createRedirect(s.ctx, s.approver, { fromPath: '/give-encoded', toPath: 'https://x.org/?q=%24foo$bar' }).toPath).toBe('https://x.org/?q=%24foo%24bar')
-    expect(createRedirect(s.ctx, s.approver, { fromPath: '/old$', toPath: '/new$place' })).toMatchObject({ fromPath: '/old$', toPath: '/new$place' })
+    expect(createRedirect(s.ctx, s.admin2, { fromPath: '/give', toPath: 'https://x.org/?q=$foo' }).toPath).toBe('https://x.org/?q=%24foo')
+    expect(createRedirect(s.ctx, s.admin2, { fromPath: '/give-encoded', toPath: 'https://x.org/?q=%24foo$bar' }).toPath).toBe('https://x.org/?q=%24foo%24bar')
+    expect(createRedirect(s.ctx, s.admin2, { fromPath: '/old$', toPath: '/new$place' })).toMatchObject({ fromPath: '/old$', toPath: '/new$place' })
 
     const bad = [
       'https://x.org/a b',
@@ -211,7 +211,7 @@ describe('redirects', () => {
     bad.forEach((toPath, i) => {
       let err: unknown
       try {
-        createRedirect(s.ctx, s.approver, { fromPath: `/bad-${i}`, toPath })
+        createRedirect(s.ctx, s.admin2, { fromPath: `/bad-${i}`, toPath })
       } catch (e) {
         err = e
       }
@@ -268,12 +268,12 @@ describe('bin', () => {
     expect(listBin(s.ctx).map((p) => p.id)).toEqual([page.id])
     expect(code(() => getPage(s.ctx, page.id))).toBe('not_found')
     createPage(s.ctx, s.editor, { title: 'Events', template: 'standard' })
-    expect(code(() => restoreFromBin(s.ctx, s.editor, page.id))).toBe('forbidden')
-    const r = restoreFromBin(s.ctx, s.approver, page.id)
+    expect(code(() => restoreFromBin(s.ctx, { id: 'usr_nobody', role: 'none', isOperator: false }, page.id))).toBe('forbidden')
+    const r = restoreFromBin(s.ctx, s.editor, page.id)
     expect(r.moved).toBe(true)
     expect(r.page.path).toBe('/events-restored')
     expect(getPage(s.ctx, page.id).page.deletedAt).toBeNull()
-    expect(code(() => restoreFromBin(s.ctx, s.approver, page.id))).toBe('not_found')
+    expect(code(() => restoreFromBin(s.ctx, s.admin2, page.id))).toBe('not_found')
   })
 })
 

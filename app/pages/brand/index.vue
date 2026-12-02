@@ -370,7 +370,7 @@ onBeforeUnmount(() => {
     <FwbModal v-if="showSubmit" @close="showSubmit = false">
       <template #header>Publish these changes</template>
       <template #body>
-        <p class="mb-3 text-sm text-gray-600 dark:text-gray-400">An approver will review this look. After it is published, every page will be updated (about a minute).</p>
+        <p class="mb-3 text-sm text-gray-600 dark:text-gray-400">Publishing updates every page with this look (about a minute).</p>
         <FwbInput v-model="submitNote" label="Note (optional)" />
       </template>
       <template #footer>

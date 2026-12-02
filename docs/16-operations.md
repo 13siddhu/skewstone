@@ -44,8 +44,8 @@ Outbound email is needed for invites, password resets and approvals, so it is pa
 | Review requested | All approvers (except the submitter) | must |
 | Sent back, with the comment | Submitter | must |
 | Published | Submitter | must |
-| Publish failed | Approver who approved, admins | must |
-| Emergency rollback done | Approvers and admins | must |
+| Publish failed | Admins | must |
+| Emergency rollback done | Admins | must |
 | Backup failed, disk nearly full | Operators | must |
 
 - Users can turn off the non-security emails in their notification settings. In-app notifications always happen.

@@ -84,7 +84,9 @@ describe('page brief interview', () => {
     const built = await buildPageBrief(s.ctx, s.editor, started.id, { saveAsTemplate: true })
     expect(built.state).toBe('built')
     expect(built.pageId).toBeTruthy()
-    expect(built.templateId).toBeFalsy() // editors cannot save page types
+    // Was "editors cannot save page types" (falsy). Editors edit page types since 2 Dec 2026, so it is saved as a draft
+    // type; a publisher's brief cannot save one (tested in usecase-can-or-cannot via createTemplateDraft).
+    expect(built.templateId).toBeTruthy()
     const pack = getPage(s.ctx, built.pageId!)
     expect(pack.page.workflowState).toBe('draft')
     expect(pack.page.publishedVersionId).toBeNull()

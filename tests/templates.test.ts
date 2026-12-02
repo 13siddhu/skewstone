@@ -23,7 +23,7 @@ describe('page types', () => {
   it('lets an admin edit and submit, and only applies published rules to new pages', async () => {
     const s = setup()
     expect(getTemplateRules(s.ctx, 'campaign')?.requiredBlocks).toEqual(['Hero', 'DonationEmbed'])
-    expect(code(() => editTemplate(s.ctx, s.editor, listTemplates(s.ctx).find((t) => t.key === 'campaign')!.id, 0, getTemplate(s.ctx, listTemplates(s.ctx).find((t) => t.key === 'campaign')!.id).doc))).toBe('forbidden')
+    expect(code(() => editTemplate(s.ctx, s.publisher, listTemplates(s.ctx).find((t) => t.key === 'campaign')!.id, 0, getTemplate(s.ctx, listTemplates(s.ctx).find((t) => t.key === 'campaign')!.id).doc))).toBe('forbidden')
 
     const campaign = listTemplates(s.ctx).find((t) => t.key === 'campaign')!
     const current = getTemplate(s.ctx, campaign.id)
@@ -43,9 +43,9 @@ describe('page types', () => {
     expect(getTemplateRules(s.ctx, 'campaign')?.requiredBlocks).toEqual(['Hero'])
   })
 
-  it('creates a draft type that editors cannot use until it is published', async () => {
+  it('creates a draft type that nobody can use until it is published', async () => {
     const s = setup()
-    expect(code(() => createTemplateDraft(s.ctx, s.editor, { key: 'briefing', rules: { schemaVersion: 1, label: 'Briefing', allowedBlocks: ['RichText'], requiredBlocks: [], startingBlocks: [] } }))).toBe('forbidden')
+    expect(code(() => createTemplateDraft(s.ctx, s.publisher, { key: 'briefing', rules: { schemaVersion: 1, label: 'Briefing', allowedBlocks: ['RichText'], requiredBlocks: [], startingBlocks: [] } }))).toBe('forbidden')
     const created = createTemplateDraft(s.ctx, s.admin, { key: 'briefing', rules: { schemaVersion: 1, label: 'Briefing', allowedBlocks: ['RichText'], requiredBlocks: [], startingBlocks: [] } })
     expect(getTemplateRules(s.ctx, 'briefing')).toBeNull()
     expect(code(() => createPage(s.ctx, s.editor, { title: 'A briefing', template: 'briefing' }))).toBe('validation_failed')

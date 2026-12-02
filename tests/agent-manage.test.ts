@@ -15,7 +15,7 @@ const isRead = (name: string) => OPERATIONS.find((o) => o.name === name)?.level 
 const call = (w: World, name: string, input: Record<string, unknown> = {}, agent = w.agent) => callOperation(w.ctx, agent, name, isRead(name) ? input : { reason: REASON, ...input }) as any
 const SECRET = 'sk-never-show-this-value-12345'
 
-function demote(w: World, role: 'editor' | 'approver') {
+function demote(w: World, role: 'publisher' | 'editor') {
   updateUser(w.ctx, { ...w.admin, id: 'someone-else', isOperator: true }, w.admin.id, { role })
   return authenticateAgent(w.ctx, w.secret, null)
 }
@@ -74,8 +74,8 @@ describe('an admin owner', () => {
     const r = call(w, 'invite_user', { email: 'new@example.org', name: 'New Person', role: 'editor' })
     expect(r.user?.role ?? r.role).toBe('editor')
     const id = w.ctx.db.select().from(users).all().find((u) => u.email === 'new@example.org')!.id
-    call(w, 'update_user', { user_id: id, role: 'approver' })
-    expect(w.ctx.db.select().from(users).where(eq(users.id, id)).get()!.role).toBe('approver')
+    call(w, 'update_user', { user_id: id, role: 'publisher' })
+    expect(w.ctx.db.select().from(users).where(eq(users.id, id)).get()!.role).toBe('publisher')
     expect(await code(() => call(w, 'invite_user', { email: 'op2@example.org', name: 'Op Two', role: 'admin', is_operator: true }))).toBe('forbidden')
   })
 

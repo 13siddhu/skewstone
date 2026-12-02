@@ -58,8 +58,8 @@ describe('custom CSS: one rule at edit time, the same for everyone', () => {
     expect(write({ ...s.editor, aiSessionId: 'ais_css_test' })).toBe('forbidden')
     expect(write({ ...s.editor, agent: { tokenId: 'tok_css_test', tokenName: 'CSS test' } })).toBe('forbidden')
     expect(message(() => applyPageOps(s.ctx, s.editor, pageId, getPage(s.ctx, pageId).revision, [{ op: 'set_block_css', blockId: 'b_css01', css: 'a{}' }]))).toBe('Custom CSS changes need an admin.')
-    // Publishing is not gated again: an approver, an editor and a token all publish a page they can edit.
-    const { jobId } = publishPage(s.ctx, s.approver, pageId)
+    // Publishing is not gated again: an admin2, an editor and a token all publish a page they can edit.
+    const { jobId } = publishPage(s.ctx, s.admin2, pageId)
     await runJobsOnce(s.ctx, handlers)
     expect(s.ctx.db.select().from(jobs).where(eq(jobs.id, jobId)).get()?.state).toBe('done')
     expect(currentRelease(s.ctx)).toBeDefined()
@@ -77,20 +77,20 @@ describe('custom CSS: one rule at edit time, the same for everyone', () => {
     expect(code(() => publishPage(s.ctx, s.editor, pageId))).toBe('ok')
   })
 
-  it('lets an approver publish a later edit that does not change the CSS', async () => {
+  it('lets an admin2 publish a later edit that does not change the CSS', async () => {
     const s = setup()
     const pageId = withCss(s, '.wrap { color: #123456 }')
     const first = publishPage(s.ctx, s.admin, pageId)
     while (await runJobsOnce(s.ctx, handlers)) {}
     applyPageOps(s.ctx, s.editor, pageId, getPage(s.ctx, pageId).revision, [{ op: 'update_props', blockId: 'b_css01', props: { heading: 'A new headline' } }])
-    const second = publishPage(s.ctx, s.approver, pageId)
+    const second = publishPage(s.ctx, s.admin2, pageId)
   })
 
   it('requires an admin when brand customCss changes, and not for a colour change', async () => {
     const s = setup()
     const colour = { ...defaultBrandDoc(), tokens: { ...defaultBrandDoc().tokens, accent: '#123456' } }
     const saved = editBrand(s.ctx, s.admin, 0, colour)
-    expect(code(() => publishBrand(s.ctx, s.approver))).toBe('forbidden')
+    expect(code(() => publishBrand(s.ctx, s.editor))).toBe('forbidden')
     publishBrand(s.ctx, s.admin)
     while (await runJobsOnce(s.ctx, handlers)) {}
     const colourPurge = s.ctx.db.select().from(jobs).where(eq(jobs.kind, 'purge_cache')).all().at(-1)
@@ -98,7 +98,7 @@ describe('custom CSS: one rule at edit time, the same for everyone', () => {
 
     const sheet = `a { color: red } /* ${MARKER} */`
     editBrand(s.ctx, s.admin, saved.revision, { ...colour, customCss: sheet })
-    expect(code(() => publishBrand(s.ctx, s.approver))).toBe('forbidden')
+    expect(code(() => publishBrand(s.ctx, s.editor))).toBe('forbidden')
     expect(code(() => publishBrand(s.ctx, s.admin))).toBe('ok')
     while (await runJobsOnce(s.ctx, handlers)) {}
     const cssPurge = s.ctx.db.select().from(jobs).where(eq(jobs.kind, 'purge_cache')).all().at(-1)

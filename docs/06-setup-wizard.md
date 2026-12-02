@@ -1,5 +1,7 @@
 # Setup wizard
 
+> **2 Dec 2026:** the approval workflow was removed. There is no Approvals screen, review, send back or self-approval setting: whoever can edit something publishes it, and a page is live only at a public address. Parts of this page that describe approvals are history. See [ADR 0005](decisions/0005-rollback-and-approval.md) and [agent-gateway.md](agent-gateway.md).
+
 Draft. The wizard is what makes every later page look right. It runs once when a site is created, and admins can re-run any step later. Progress is saved after each step, so it can be finished over several sittings. In v1 it is **forms first** (with a live preview), not chat-driven.
 
 The output is the **brand pack**: a locked set of choices that editors and the agent work inside but cannot change.
@@ -26,7 +28,7 @@ These become design tokens (a Tailwind theme) used by every block.
 
 - Pick which page templates staff can use (for example Home, Standard, Campaign or donation, Story, News post, Event).
 - For each template, choose which blocks are allowed and any required blocks (a campaign page must include a donation embed, for example).
-- Register donation forms and other embeds (for example Virtuous form IDs) so editors and the agent can pick them by name rather than pasting code. After setup, approvers can register more forms in **Forms and embeds**, but only from domains on the admin allow-list (Settings > Security).
+- Register donation forms and other embeds (for example Virtuous form IDs) so editors and the agent can pick them by name rather than pasting code. After setup, admins can register more forms in **Forms and embeds**, but only from domains on the admin allow-list (Settings > Security).
 
 ## Step 4: Integrations
 

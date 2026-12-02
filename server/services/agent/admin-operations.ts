@@ -24,7 +24,7 @@ import { setWebhook, webhookView } from './webhook'
 import { editBrand, getBrand, listBrandVersions } from '../brand'
 import { publishBrand, publishTemplate } from '../publish-now'
 import { createTemplateDraft, editTemplate, getTemplate, listTemplates } from '../templates'
-import { approvePlugin, disablePlugin, enablePlugin, listPlugins, rejectPluginProposal, removePluginData, savePluginSettings, uninstallPlugin } from '../plugins/lifecycle'
+import { approvePlugin, disablePlugin, enablePlugin, listPlugins, rejectPluginProposal, removePluginData, savePluginCss, savePluginSettings, uninstallPlugin } from '../plugins/lifecycle'
 import { installPluginArchive } from '../plugins/install'
 import { installFromRepository, listRepository, RepoError } from '../plugins/repository'
 import { packFiles } from '../plugins/pack-files'
@@ -75,7 +75,7 @@ const I = {
   setAgentAlerts: z.object({ url: z.string().max(500).nullable().meta({ description: 'The https address that receives alerts, or null to turn alerts off.' }), events: z.array(z.enum(['published', 'blocked', 'token_paused'])).max(3), secret: z.string().min(8).max(200).nullable().optional().meta({ description: 'Signing secret (write-only). A string sets it, null removes it, leave out to keep it.' }), reason }).strict(),
   sendTestEmail: z.object({ to: z.string().trim().toLowerCase().max(254).optional().meta({ description: 'Where to send it. Default: the owner\'s own address.' }), reason }).strict(),
   listUsers: none,
-  inviteUser: z.object({ email: z.string().trim().email().max(254), name: z.string().trim().min(1).max(100), role: z.enum(ROLES_WITH_NONE).meta({ description: 'editor, approver or admin (stored names of the content ladder), or none (operators only).' }), is_operator: z.boolean().optional().meta({ description: 'Operator flag (god mode). Only an operator owner may set it.' }), reason }).strict(),
+  inviteUser: z.object({ email: z.string().trim().email().max(254), name: z.string().trim().min(1).max(100), role: z.enum(ROLES_WITH_NONE).meta({ description: 'publisher, editor or admin (the ladder: admin > editor > publisher), or none (operators only).' }), is_operator: z.boolean().optional().meta({ description: 'Operator flag (god mode). Only an operator owner may set it.' }), reason }).strict(),
   updateUser: z.object({ user_id: ident('The user id from list_users.', 'usr_01K...'), role: z.enum(ROLES_WITH_NONE).optional(), is_operator: z.boolean().optional(), status: z.enum(['active', 'deactivated']).optional(), reason }).strict(),
   updateToken: z
     .object({
@@ -198,7 +198,7 @@ interface M<T extends z.ZodType> {
 const FIELD_DESC: Record<string, string> = {
   name: 'A name, in plain words.',
   email: 'The person\'s email address.',
-  role: 'editor, approver or admin (the stored names of the content ladder), or none (operators only).',
+  role: 'publisher, editor or admin (the ladder: admin > editor > publisher), or none (operators only).',
   is_operator: 'The operator flag (god mode). Only an operator owner may set or clear it.',
   status: 'active or deactivated (for a user); active or paused (for a token).',
   access: 'read (cannot change anything) or draft (acts as its owner).',
@@ -351,7 +351,7 @@ export const ADMIN_OPERATIONS: Operation[] = [
     name: 'invite_user', action: 'manage_users', path: '/manage/users/invite', input: I.inviteUser,
     run: (ctx, agent, input) => inviteAndNotify(ctx, actorOf(agent), { email: input.email, name: input.name, role: input.role, isOperator: input.is_operator }),
     summary: 'Invite a person and give them a role. They get an invite email.',
-    what: 'Creates the account and emails the invite link. Roles: editor, approver, admin (stored names of the ladder) or none (operators only). Only an operator owner can set the operator flag.',
+    what: 'Creates the account and emails the invite link. Roles: publisher, editor, admin or none (operators only). Only an operator owner can set the operator flag.',
     use: 'The person asked to add someone to the site.', not: 'You want to change an existing user (update_user).',
     effect: 'LIVE. The account exists at once and an email is queued.', returns: '`user` (id, email, name, role, status).', hint: HINT_SECURITY,
     example: { email: 'sam@example.org', name: 'Sam Lee', role: 'editor', reason: 'The owner asked to add Sam as an editor.' },
@@ -362,7 +362,7 @@ export const ADMIN_OPERATIONS: Operation[] = [
     summary: 'Change a user\'s role, operator flag or active status.',
     what: 'Changes the role, deactivates or reactivates a person. A deactivated person is signed out everywhere. Only an operator owner can change the operator flag. You cannot remove your own owner\'s admin access.',
     use: 'The person asked to change what someone can do, or to remove their access.', not: 'You want to invite someone new (invite_user).',
-    effect: 'LIVE. Applies at once.', returns: '`{ ok: true }`.', hint: HINT_SECURITY, example: { user_id: 'usr_01K...', role: 'approver', reason: 'The owner asked to promote Sam.' },
+    effect: 'LIVE. Applies at once.', returns: '`{ ok: true }`.', hint: HINT_SECURITY, example: { user_id: 'usr_01K...', role: 'editor', reason: 'The owner asked to promote Sam.' },
   }),
   // ------------------------------------------------------------------ agent tokens
   m({
@@ -400,7 +400,7 @@ export const ADMIN_OPERATIONS: Operation[] = [
   // ------------------------------------------------------------------ brand and site-wide CSS
   m({
     name: 'get_brand', action: 'manage_brand', read: true, path: '/manage/brand', input: I.getBrand,
-    run: (ctx, agent) => { need(agent, 'brand.edit', 'change the brand'); const b = getBrand(ctx); return { revision: b.revision, doc: b.doc, checks: b.checks, state: b.pack.workflowState, has_unpublished_changes: b.pack.draftVersionId !== b.pack.publishedVersionId } },
+    run: (ctx, agent) => { need(agent, 'page.read', 'read the brand'); const b = getBrand(ctx); return { revision: b.revision, doc: b.doc, checks: b.checks, state: b.pack.workflowState, has_unpublished_changes: b.pack.draftVersionId !== b.pack.publishedVersionId } },
     summary: 'Read the brand draft: colours, fonts, logo, theme and site-wide CSS.',
     what: 'Returns the draft brand document (including `customCss`, the site-wide CSS), its revision, contrast checks and whether it has unpublished changes.',
     use: 'Before changing the look of the whole site.', not: 'You want one section\'s CSS (set_block_css).',
@@ -469,14 +469,14 @@ export const ADMIN_OPERATIONS: Operation[] = [
   // ------------------------------------------------------------------ plugins
   m({
     name: 'list_plugins', action: 'manage_plugins', read: true, path: '/manage/plugins', input: I.listPlugins,
-    run: (ctx, agent) => { need(agent, 'settings.manage', 'manage plugins'); return listPlugins(ctx, actorOf(agent)) },
-    summary: 'List installed plugins, their trust label, settings and any waiting proposals.',
+    run: (ctx, agent) => { need(agent, 'plugin.configure', 'see plugins'); return listPlugins(ctx, actorOf(agent)) },
+    summary: 'List installed plugins, their trust label, settings, site CSS and any waiting proposals.',
     what: 'Returns installed plugins with status, permissions, outside origins they ask for and settings fields, plus old proposals waiting for a decision.', use: 'Before changing a plugin.', not: 'You want the plugin store (list_plugin_repository).',
     returns: '`plugins`, `proposals`, `leftovers`.', example: {},
   }),
   m({
     name: 'list_plugin_repository', action: 'manage_plugins', read: true, path: '/manage/plugins/repository', input: I.listRepo,
-    run: async (_ctx, agent, input) => { need(agent, 'settings.manage', 'manage plugins'); try { return await listRepository(input.repo_url) } catch (e) { return wantsRepo(e) } },
+    run: async (_ctx, agent, input) => { need(agent, 'plugin.install', 'install plugins'); try { return await listRepository(input.repo_url) } catch (e) { return wantsRepo(e) } },
     summary: 'List the plugins offered by the official plugin repository.', what: 'Fetches the signed repository index and lists plugins and versions you can install.',
     use: 'The person asks what plugins are available.', not: 'You have a package of your own files (install_plugin).', returns: '`repo`, `plugins`.', example: {},
   }),
@@ -516,6 +516,13 @@ export const ADMIN_OPERATIONS: Operation[] = [
     summary: 'Save a plugin\'s settings.', what: 'Validates and saves setting values for one plugin. Public pages that use it are rebuilt.',
     use: 'The person asked to change a plugin setting.', not: 'The setting is not in list_plugins for that plugin.', effect: 'LIVE. Public pages are rebuilt.', returns: 'The saved settings.',
     example: { plugin_id: 'acme-note', settings: { greeting: 'Hello' }, reason: 'The owner asked to change the greeting.' },
+  }),
+  m({
+    name: 'set_plugin_css', action: 'manage_plugins', path: '/manage/plugins/css', input: z.object({ plugin_id: I.pluginRef, css: z.string().max(64 * 1024).meta({ description: 'CSS the site keeps on top of the plugin package\'s own, scoped to its blocks. An empty string clears it.' }), reason }).strict(),
+    run: (ctx, agent, input) => savePluginCss(ctx, actorOf(agent), input.plugin_id, input.css),
+    summary: 'Save the site\'s own CSS for a plugin\'s blocks.', what: 'Validates and saves CSS kept on top of the package\'s own CSS, scoped to the plugin\'s blocks, as Settings, Plugins does. Editors and up (the same right as plugin settings). Public pages that use it are rebuilt.',
+    use: 'The person asked to restyle a plugin section across the site.', not: 'You want CSS on one section of one page (set_block_css).', effect: 'LIVE. Public pages are rebuilt.', returns: 'The saved CSS.',
+    example: { plugin_id: 'acme-note', css: '.note { padding: 2rem; }', reason: 'The owner asked for more space around the note.' },
   }),
   m({
     name: 'remove_plugin_data', action: 'manage_plugins', path: '/manage/plugins/remove-data', input: z.object({ plugin_id: I.pluginRef, confirm: z.string().meta({ description: 'The exact phrase "remove plugin data".' }), reason }).strict(),

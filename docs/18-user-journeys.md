@@ -1,5 +1,7 @@
 # User journeys
 
+> **2 Dec 2026:** the approval workflow was removed. There is no Approvals screen, review, send back or self-approval setting: whoever can edit something publishes it, and a page is live only at a public address. Parts of this page that describe approvals are history. See [ADR 0005](decisions/0005-rollback-and-approval.md) and [agent-gateway.md](agent-gateway.md).
+
 **Draft.** The core journeys the builder must make easy, written from the user's side. They drive the GUI design in [04-gui.md](04-gui.md) and the end-to-end tests in [17-testing-and-budgets.md](17-testing-and-budgets.md).
 
 Two people to keep in mind:
@@ -105,5 +107,5 @@ Words in the GUI follow the [glossary](04-gui.md#glossary).
 
 1. Settings > Publishing: a list of releases with who, when and what changed.
 2. **Roll back the site to this release**: a confirmation that lists what will change and asks for a reason.
-3. It happens straight away, without a second person. Approvers and admins get an email. The audit log records it.
+3. It happens straight away, without a second person. Admins get an email. The audit log records it.
 4. Drafts made since are kept as drafts.

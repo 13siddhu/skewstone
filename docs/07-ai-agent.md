@@ -6,7 +6,7 @@ Draft. The agent is a helpful colleague who builds pages, not a free-form code g
 
 The AI panel is **contextual, not global**. There is no floating chat on every screen.
 
-- **Editors, approvers and admins:** on **New page with the assistant** (an interview started from the Pages list), **New page**, and **Edit page**.
+- **Publishers, editors and admins:** on **New page with the assistant** (an interview started from the Pages list), **New page**, and **Edit page**.
 - **Admins:** also on **Templates** (page types) and **Brand and Design**.
 - **Nobody:** Site parts, the Pages list itself (the list only has an entry point to the interview), Media, Forms and embeds, Publish history, Settings. Site parts (header, footer, menus) are edited by hand. See [ADR 0012](decisions/0012-ai-panel-screens-v1.md).
 

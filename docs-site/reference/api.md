@@ -4,7 +4,7 @@ title: API
 
 # Agent API
 
-Generated from `docs/agent-gateway-openapi.json`. This reference lists **94** operations. The count is produced by the generator.
+Generated from `docs/agent-gateway-openapi.json`. This reference lists **95** operations. The count is produced by the generator.
 
 | Method | Path | Summary |
 | --- | --- | --- |
@@ -70,13 +70,14 @@ Generated from `docs/agent-gateway-openapi.json`. This reference lists **94** op
 | `POST` | `/manage/page-types/create` | Create a new page type (template) as a draft. |
 | `POST` | `/manage/page-types/update` | Change a page type's rules (draft). |
 | `POST` | `/manage/page-types/publish` | Publish a page type draft. |
-| `GET` | `/manage/plugins` | List installed plugins, their trust label, settings and any waiting proposals. |
+| `GET` | `/manage/plugins` | List installed plugins, their trust label, settings, site CSS and any waiting proposals. |
 | `GET` | `/manage/plugins/repository` | List the plugins offered by the official plugin repository. |
 | `POST` | `/manage/plugins/install` | Install a declarative plugin from text files, as a self-installed plugin. |
 | `POST` | `/manage/plugins/install-from-repository` | Install a plugin from the signed plugin repository. |
 | `POST` | `/manage/plugins/enabled` | Turn a plugin on or off. |
 | `POST` | `/manage/plugins/remove` | Uninstall a plugin. Its stored settings are kept until removed. |
 | `POST` | `/manage/plugins/settings` | Save a plugin's settings. |
+| `POST` | `/manage/plugins/css` | Save the site's own CSS for a plugin's blocks. |
 | `POST` | `/manage/plugins/remove-data` | Delete the leftover data of an uninstalled plugin. |
 | `POST` | `/manage/plugins/decide` | Approve or reject a waiting plugin: an old proposal, or a plugin that asks for outside origins. |
 | `GET` | `/manage/redirects` | List the site's redirects. |

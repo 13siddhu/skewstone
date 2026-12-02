@@ -61,17 +61,17 @@ flowchart TD
   Publish -.-> Approvals
 ```
 
-🤖 marks the screens where the **assistant** appears ([ADR 0012](decisions/0012-ai-panel-screens-v1.md)): New page with the assistant (from the Pages list), New page and Edit page for editors, approvers and admins; Page types and Brand and Design for admins. The Pages list itself has no chat panel — only the entry point. Each screen starts its own task bound to the one thing being edited. See [12-ai-harness.md](12-ai-harness.md#task-scoped-tools).
+🤖 marks the screens where the **assistant** appears ([ADR 0012](decisions/0012-ai-panel-screens-v1.md)): New page with the assistant (from the Pages list), New page and Edit page for publishers, editors and admins; Page types and Brand and Design for admins. The Pages list itself has no chat panel — only the entry point. Each screen starts its own task bound to the one thing being edited. See [12-ai-harness.md](12-ai-harness.md#task-scoped-tools).
 
 ### Left nav
 
 | Item | What it holds | Who |
 | --- | --- | --- |
 | **Pages** | Pages list, page tree and addresses, new page, page editor, system pages such as 404, bin | Editors and up |
-| **Site parts** | Header, footer, menus. Later: reusable sections, site banner | Approvers and up |
+| **Site parts** | Header, footer, menus. Later: reusable sections, site banner | Admin |
 | **Media** | Library, upload, processing status, alt text, crops, bin | Editors and up |
-| **Forms and embeds** | Registered donation forms (for example Virtuous) and other embeds by name. Only from domains on the admin allow-list | Approvers and up |
-| **Publish history** | A record of publishes and failures | Approvers and up |
+| **Forms and embeds** | Registered donation forms (for example Virtuous) and other embeds by name. Only from domains on the admin allow-list | Admin |
+| **Publish history** | A record of publishes and failures | Admin |
 | **Brand and Design** 🤖 | Brand pack, contrast checks, favicon from logo, optional logo for dark backgrounds, re-run wizard steps, Design tab for themes, and custom CSS for the whole site ([11-theming.md](11-theming.md)) | Admins |
 | **Page types** 🤖 | Allowed page types, allowed and required sections per type | Admins |
 | **Settings** | See below | Admins (System: operators) |
@@ -83,11 +83,11 @@ flowchart TD
 | General | Site name, primary domain, title pattern, favicon override | Admin |
 | SEO and redirects | Editable robots.txt (safe default; if indexing is off, `Disallow: /` always wins), default social image, redirects table | Admin |
 | Tracking and consent | Named integrations by id: GA4, Tag Manager, Plausible, Cookiebot ([ADR 0011](decisions/0011-named-tracking-integrations.md)) | Admin |
-| Users and roles | Invite, deactivate, roles (Editor, Approver, Admin). The operator flag is set through the API by an operator only | Admin |
+| Users and roles | Invite, deactivate, roles (Publisher, Editor, Admin). The operator flag is set through the API by an operator only | Admin |
 | Integrations | AI provider, model and key; Cloudflare zone and token; email (Google Workspace) | Admin or operator |
 | AI | Agent profile, site memory, usage and cost, caps | Admin |
 | Security | Embed domain allow-list | Admin |
-| Publishing and activity | Releases, site rollback, audit log (including AI tool calls) | Admin (log), approvers can view releases |
+| Publishing and activity | Releases, site rollback, audit log (including AI tool calls) | Admin |
 | Backups and export | Backup status, full export | Admin or operator |
 | System | Version, disk, jobs, health, upgrades | Operator |
 
@@ -177,7 +177,7 @@ While the assistant is working, typing in the canvas is allowed. If you change s
 - **Preview** opens the page exactly as it will be published, outside the editor chrome, rendered with the same render bundle as publishing ([ADR 0004](decisions/0004-incremental-publish.md)).
 - Toolbar: back to editing, Desktop, Tablet, Mobile (1280, 768, 390), a custom width box, and the speed score with the top hints.
 - Renders in an iframe sized to the width, so media queries behave as on a real device.
-- **Share preview** (approvers and up): a link that works without signing in, expires after 7 days, can be revoked, and is never indexed. For trustees and partners.
+- **Share preview** (admins): a link that works without signing in, expires after 7 days, can be revoked, and is never indexed. For trustees and partners.
 
 ```
 +---------------------------------------------------------------------------+
@@ -280,7 +280,7 @@ Started from the Pages list. The person describes the page, answers three to fiv
 +-------------------------------------+-------------------------------------+
 ```
 
-Header, footer and banner are small structured documents, so their editors are forms (layout, menu, contact, social links, and so on) with a live preview on the right, not the page-section canvas. There is no assistant tab: approvers and admins edit these by hand (ADR 0012). Publishing one updates every page (about a minute).
+Header, footer and banner are small structured documents, so their editors are forms (layout, menu, contact, social links, and so on) with a live preview on the right, not the page-section canvas. There is no assistant tab: admins edit these by hand (ADR 0012). Publishing one updates every page (about a minute).
 
 ### Media library and item
 
@@ -404,21 +404,17 @@ The builder itself meets **WCAG 2.2 AA**: everything works by keyboard, focus is
 
 **Access is the only rule** ([ADR 0005](decisions/0005-rollback-and-approval.md), amended 2 December 2026). If you can see and edit something, you can draft it and publish it. There are no approvers and no separate publish permission, and it makes no difference whether the edit comes from a person in the builder, the assistant, or an agent token acting for its owner: all of them go through the same core with the same check, as the same user. Every publish is in the audit log with who did it and `via` (human, ai or token).
 
-**The ladder** (what each can edit, and so publish):
+**The ladder** (what each can edit, and so publish). Built and stored under these names since 2 December 2026 (migration 0010 made every approver an admin, users and invites alike):
 
 | Role | Edits and publishes |
 | --- | --- |
-| **Operator** | Everything, on every site, plus System, backups, upgrades and integrations. |
-| **Admin** | Site settings, menus, brand, plugins, users, and everything below. |
-| **Editor** | Templates (page types) and content. |
-| **Publisher** | Content and pages. |
+| **Operator** | A flag, combined with any role or none. Everything, on every site, plus System, backups, upgrades and integrations. |
+| **Admin** | Site settings, users, site parts (header, footer, menus, banner), Brand and Design, installing plugins, Forms and embeds, redirects, deleting media, emergency rollback, the publish history, custom CSS (`design.css`), and everything below. |
+| **Editor** | Page types (templates), plugin settings and plugin CSS, and everything below. |
+| **Publisher** | Pages: create, edit, publish, take offline, delete to the bin and restore. Media upload. The assistant on pages. |
 
-**What is built today.** The stored roles are still **Editor**, **Approver** and **Admin** (plus the Operator flag, with the role `none`). The rename to the ladder above, and moving a few rights between steps, is deferred to the Kate-branch merge, because it changes what existing users and invites can do. Until then:
-
-- **Editor:** create and edit drafts, use the assistant, upload media, **publish and unpublish pages**.
-- **Approver:** everything an editor can do, plus Site parts (header, footer, menus, banner), Forms and embeds, redirects, and deleting media. The name is historical: there is nothing to approve.
-- **Admin:** everything, plus Brand and Design, Page types (templates), users, settings, integrations, emergency site rollback, and writing custom CSS (`design.css`) on a section or the brand.
-- **Operator** (a flag, can be combined with any role or none): full access to everything, content included (edit, publish, approve, unpublish, delete, users, settings), plus System, backups, upgrades and integrations. It is god mode, so a hosting partner's support person can sign in and remove offending content on any site without needing a site role. Only an operator can set or clear the flag. What an operator does is written to the audit log with `operator: true` ([ADR 0007](decisions/0007-single-site-install.md), amended 2 December 2026).
+- A page must have an address before it is published, by anyone, through any path (builder, API, assistant, agent). Any address will do, a placeholder included. There is no confirmation step.
+- **Operator** detail: full access to everything, content included (edit, publish, unpublish, delete, users, settings), plus System, backups, upgrades and integrations. It is god mode, so a hosting partner's support person can sign in and remove offending content on any site without needing a site role. Only an operator can set or clear the flag. What an operator does is written to the audit log with `operator: true` ([ADR 0007](decisions/0007-single-site-install.md), amended 2 December 2026).
 
 ## Open questions
 

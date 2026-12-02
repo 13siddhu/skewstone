@@ -30,6 +30,7 @@ const newTemplate = ref('standard')
 const templates = ref<{ key: string; label: string }[]>([])
 
 const canEdit = computed(() => user.value && can(user.value, 'page.edit'))
+const canRestore = computed(() => user.value && can(user.value, 'page.restoreFromBin'))
 
 async function load() {
   loading.value = true
@@ -101,7 +102,8 @@ function setState(value: string) {
 
 <template>
   <div class="sb-page">
-    <UiPageHeader title="Pages" description="Every page on the site. Changes go live when someone with publish rights clicks Publish.">
+    <UiPageHeader title="Pages" description="Every page on the site. Whoever can edit a page publishes it.">
+      <NuxtLink v-if="canRestore" to="/pages/bin" class="rounded-lg border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-900 no-underline hover:bg-gray-100 dark:border-gray-700 dark:bg-gray-800 dark:text-white dark:hover:bg-gray-700">Bin</NuxtLink>
       <template v-if="canEdit">
         <FwbButton color="light" @click="navigateTo('/pages/new-assistant')">
           <span class="inline-flex items-center gap-2"><UiIcon name="sparkles" :size="16" /> New page with the assistant</span>

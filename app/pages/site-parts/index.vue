@@ -70,7 +70,7 @@ async function createMenu() {
 
 <template>
   <div class="sb-page">
-    <UiPageHeader title="Site parts" description="What every page shares: the top strip, the header and its menu, other menus and the footer. Changes go through approval, like pages do.">
+    <UiPageHeader title="Site parts" description="What every page shares: the top strip, the header and its menu, other menus and the footer. Admins edit and publish them.">
       <FwbButton v-if="canEdit" color="light" @click="showNewMenu = true">
         <span class="inline-flex items-center gap-2"><UiIcon name="plus" :size="16" /> New menu</span>
       </FwbButton>

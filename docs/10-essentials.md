@@ -68,7 +68,7 @@ In the spirit of doing one thing well, the list is deliberately lean. Anything t
 | Second factor | Cloudflare Access in front of the builder (required, ADR 0007) gives an email code or Google or Microsoft sign-in | must | Set up at install |
 | In-app TOTP | TOTP inside the builder as well | later | User menu > Security |
 | Users | Invite, deactivate, reset | must | Settings > Users |
-| Roles | Editor, Approver, Admin with fixed permissions, plus an Operator flag with full access for hosting partners and owners (ADR 0007, amended 2 Dec 2026) | must | Settings > Users |
+| Roles | Publisher, Editor, Admin with fixed permissions (a ladder), plus an Operator flag with full access for hosting partners and owners (ADR 0007, amended 2 Dec 2026) | must | Settings > Users |
 | Custom permissions | Finer roles (per section, per template) | later | Settings > Users |
 
 ## Workflow

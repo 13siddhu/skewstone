@@ -1,5 +1,5 @@
 import { api, ApiError } from '../utils/api'
-import { canSubmit as stateAllowsSubmit } from '#shared/workflow'
+import { canPublish as stateAllowsSubmit } from '#shared/workflow'
 import type { SitePartDoc } from '#shared/site-parts'
 import type { FieldIssue } from '#shared/issues'
 import type { SitePartDetail } from '../utils/site-parts'

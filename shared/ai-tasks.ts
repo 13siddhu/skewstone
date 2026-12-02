@@ -27,11 +27,11 @@ const PAGE_TOOLS = [
 ] as const
 
 export const TASKS: Record<TaskType, { targetType: TargetType; minRole: Role; tools: readonly string[] }> = {
-  new_page: { targetType: 'page', minRole: 'editor', tools: [...PAGE_TOOLS, 'list_templates', 'create_draft', 'set_meta'] },
-  page_edit: { targetType: 'page', minRole: 'editor', tools: [...PAGE_TOOLS, 'set_meta'] },
-  template: { targetType: 'template', minRole: 'admin', tools: ['get_template', 'list_blocks', 'set_template_rules', 'preview_screenshot', 'publish', 'remember'] },
+  new_page: { targetType: 'page', minRole: 'publisher', tools: [...PAGE_TOOLS, 'list_templates', 'create_draft', 'set_meta'] },
+  page_edit: { targetType: 'page', minRole: 'publisher', tools: [...PAGE_TOOLS, 'set_meta'] },
+  template: { targetType: 'template', minRole: 'editor', tools: ['get_template', 'list_blocks', 'set_template_rules', 'preview_screenshot', 'publish', 'remember'] },
   brand_design: { targetType: 'brand', minRole: 'admin', tools: ['get_brand', 'set_brand_tokens', 'list_themes', 'preview_screenshot', 'run_contrast_checks', 'publish', 'remember'] },
-  alt_text: { targetType: 'media', minRole: 'editor', tools: [] },
+  alt_text: { targetType: 'media', minRole: 'publisher', tools: [] },
 }
 
 /**

@@ -5,12 +5,14 @@ import { can } from '../shared/roles'
 const session = (taskType: TaskType, targetId = 'pg_1', userId = 'usr_1') => ({ taskType, targetType: TASKS[taskType].targetType, targetId, userId, state: 'active' as const })
 
 describe('task-scoped AI tools', () => {
-  it('editors only get page tasks; admins get every task type', () => {
+  it('tasks follow the edit right: publishers get page tasks, editors page types too, admins every task type', () => {
+    expect(toolsFor('publisher', 'page_edit')).toContain('update_props')
+    expect(toolsFor('publisher', 'template')).toEqual([])
     expect(toolsFor('editor', 'page_edit')).toContain('update_props')
-    expect(toolsFor('editor', 'template')).toEqual([])
+    expect(toolsFor('editor', 'template')).toContain('set_template_rules')
     expect(toolsFor('editor', 'brand_design')).toEqual([])
-    expect(toolsFor('approver', 'template')).toEqual([])
     expect(toolsFor('admin', 'template')).toContain('set_template_rules')
+    expect(toolsFor('admin', 'brand_design')).toContain('set_brand_tokens')
   })
 
   it('a page edit session cannot touch menus, templates, brand or other pages, even for admins', () => {
@@ -35,7 +37,7 @@ describe('task-scoped AI tools', () => {
   })
 
   it('a role downgrade takes effect on existing sessions', () => {
-    expect(checkToolCall({ role: 'editor', session: session('template', 'tpl_1'), userId: 'usr_1', tool: 'get_template' }).ok).toBe(false)
+    expect(checkToolCall({ role: 'publisher', session: session('template', 'tpl_1'), userId: 'usr_1', tool: 'get_template' }).ok).toBe(false)
   })
 })
 
@@ -44,11 +46,19 @@ describe('roles', () => {
     expect(can({ role: 'editor', isOperator: false }, 'page.edit')).toBe(true)
     // Access is the only rule: whoever can edit a page can publish and take it offline. There is no separate publish right.
     expect(can({ role: 'editor', isOperator: false }, 'page.unpublish')).toBe(true)
+    expect(can({ role: 'publisher', isOperator: false }, 'page.edit')).toBe(true)
+    expect(can({ role: 'publisher', isOperator: false }, 'page.unpublish')).toBe(true)
+    expect(can({ role: 'publisher', isOperator: false }, 'page.restoreFromBin')).toBe(true)
+    expect(can({ role: 'publisher', isOperator: false }, 'template.edit')).toBe(false)
+    expect(can({ role: 'publisher', isOperator: false }, 'plugin.configure')).toBe(false)
+    expect(can({ role: 'editor', isOperator: false }, 'template.edit')).toBe(true)
+    expect(can({ role: 'editor', isOperator: false }, 'plugin.configure')).toBe(true)
+    expect(can({ role: 'editor', isOperator: false }, 'plugin.install')).toBe(false)
+    expect(can({ role: 'editor', isOperator: false }, 'sitePart.edit')).toBe(false)
+    expect(can({ role: 'editor', isOperator: false }, 'brand.edit')).toBe(false)
     expect(can({ role: 'editor', isOperator: false }, 'review.read')).toBe(false)
-    expect(can({ role: 'approver', isOperator: false }, 'review.read')).toBe(true)
-    expect(can({ role: 'approver', isOperator: false }, 'site.rollback')).toBe(false)
     expect(can({ role: 'editor', isOperator: false }, 'design.css')).toBe(false)
-    expect(can({ role: 'approver', isOperator: false }, 'design.css')).toBe(false)
+    for (const a of ['plugin.install', 'sitePart.edit', 'brand.edit', 'users.manage', 'settings.manage', 'review.read'] as const) expect(can({ role: 'admin', isOperator: false }, a), a).toBe(true)
     expect(can({ role: 'admin', isOperator: false }, 'design.css')).toBe(true)
     expect(can({ role: 'admin', isOperator: false }, 'site.rollback')).toBe(true)
     expect(can({ role: 'admin', isOperator: false }, 'system.read')).toBe(false)

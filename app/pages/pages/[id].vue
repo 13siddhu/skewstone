@@ -20,6 +20,7 @@ interface PagePayload {
     workflowState: WorkflowState
     publishedVersionId: string | null
     draftVersionId: string | null
+    isSystem: boolean
   }
   doc: PageDoc
   revision: number
@@ -31,6 +32,7 @@ const editor = shallowRef<PageEditor | null>(null)
 const error = ref('')
 const catalogWarning = ref('')
 const loading = ref(true)
+const facts = ref<{ workflowState: WorkflowState; publishedVersionId: string | null; isSystem: boolean } | null>(null)
 
 const editorApi = {
   applyOps: (pageId: string, baseRevision: number, ops: Parameters<PageEditor['queue']>[0]) =>
@@ -68,6 +70,7 @@ async function load() {
       setPluginCatalog(catalog.blocks)
       catalogWarning.value = ''
     } else catalogWarning.value = 'Plugin sections could not be loaded.'
+    facts.value = { workflowState: data.page.workflowState, publishedVersionId: data.page.publishedVersionId, isSystem: Boolean(data.page.isSystem) }
     const instance = new PageEditor(editorApi, snapshotOf(data), { storage: window.localStorage })
     // On a phone, show the page as a phone sees it rather than a desktop page scaled to a quarter.
     if (window.innerWidth < 768) instance.setDevice('mobile')
@@ -92,7 +95,11 @@ onBeforeUnmount(() => {
     <FwbAlert v-else-if="error" type="danger" class="m-6">{{ error }}</FwbAlert>
     <template v-else-if="editor">
       <FwbAlert v-if="catalogWarning" type="danger" class="m-6">{{ catalogWarning }}</FwbAlert>
-      <EditorWorkspace :editor="editor" @submitted="load" />
+      <EditorWorkspace :editor="editor" @submitted="load">
+        <template #actions>
+          <EditorPageActions v-if="facts" :page-id="editor.pageId" :title="editor.title" :page="facts" @changed="load" />
+        </template>
+      </EditorWorkspace>
     </template>
   </div>
 </template>

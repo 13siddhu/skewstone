@@ -6,7 +6,7 @@ import { AppError } from '../../../../services/errors'
 const query = z.object({ repoUrl: z.string().max(300).optional() })
 
 export default defineApi(async (event) => {
-  requireCan(event, 'settings.manage')
+  requireCan(event, 'plugin.install')
   const { repoUrl } = parseQuery(event, query)
   try {
     return await listRepository(repoUrl)

@@ -11,7 +11,7 @@ import RenderedPage from '../preview/RenderedPage.vue'
 const props = withDefaults(defineProps<{ editor: PageEditor; issues?: FieldIssue[] }>(), { issues: () => [] })
 
 const { user } = useSession()
-const canCss = computed(() => !!user.value && can(user.value, 'design.css'))
+const canCss = computed(() => !!user.value && can(user.value, 'page.edit'))
 
 function onCssSave(css: string) {
   const id = props.editor.selected?.id

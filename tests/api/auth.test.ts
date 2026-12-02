@@ -40,16 +40,16 @@ describe('auth over HTTP', () => {
 
   it('resets a password by email link, ending old sessions', async () => {
     const old = new Client(baseUrl)
-    await old.login(users.approver, users.password)
+    await old.login(users.admin2, users.password)
     const c = new Client(baseUrl)
-    const r1 = await c.post('/auth/password/reset-request', { email: users.approver })
+    const r1 = await c.post('/auth/password/reset-request', { email: users.admin2 })
     const r2 = await c.post('/auth/password/reset-request', { email: 'nobody@example.org' })
     expect(r1.body).toEqual(r2.body)
     let token = ''
     for (let i = 0; i < 100 && !token; i++) {
       await new Promise((res) => setTimeout(res, 100))
       try {
-        const mail = lastEmail(outbox, users.approver)
+        const mail = lastEmail(outbox, users.admin2)
         if (mail.subject.includes('Reset')) token = tokenFrom(mail.text)
       } catch {}
     }
@@ -57,16 +57,16 @@ describe('auth over HTTP', () => {
     expect((await c.post('/auth/password/reset', { token, password: 'short' })).status).toBe(400)
     expect((await c.post('/auth/password/reset', { token, password: 'a-different-long-password' })).status).toBe(200)
     expect((await old.get('/auth/me')).status).toBe(401)
-    expect((await c.post('/auth/login', { email: users.approver, password: users.password })).status).toBe(401)
-    await c.login(users.approver, 'a-different-long-password')
+    expect((await c.post('/auth/login', { email: users.admin2, password: users.password })).status).toBe(401)
+    await c.login(users.admin2, 'a-different-long-password')
     // Put it back for the other test files.
     const again = await c.post('/auth/password/reset', { token, password: users.password })
     expect(again.status).toBe(400)
-    await c.post('/auth/password/reset-request', { email: users.approver })
+    await c.post('/auth/password/reset-request', { email: users.admin2 })
     let token2 = ''
     for (let i = 0; i < 100 && !token2; i++) {
       await new Promise((res) => setTimeout(res, 100))
-      const t = tokenFrom(lastEmail(outbox, users.approver).text)
+      const t = tokenFrom(lastEmail(outbox, users.admin2).text)
       if (t && t !== token) token2 = t
     }
     expect((await c.post('/auth/password/reset', { token: token2, password: users.password })).status).toBe(200)
@@ -79,6 +79,6 @@ describe('auth over HTTP', () => {
     const admin = new Client(baseUrl)
     await admin.login(users.admin, users.password)
     const list = await admin.get('/users')
-    expect(list.body.items.map((u: { email: string }) => u.email).sort()).toEqual([users.admin, users.approver, users.editor].sort())
+    expect(list.body.items.map((u: { email: string }) => u.email).sort()).toEqual([users.admin, users.admin2, users.editor, users.publisher].sort())
   })
 })

@@ -1,4 +1,4 @@
-// Site part documents: header, footer, menus and banner. Edited by hand by approvers and admins
+// Site part documents: header, footer, menus and banner. Edited by hand by admins
 // (no assistant, ADR 0012), approved like pages, and shown on every page.
 import { z } from 'zod'
 import { zodIssues, type FieldIssue } from './issues'

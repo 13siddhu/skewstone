@@ -25,7 +25,7 @@ const handlers = { publish: createPublishHandler(), purge_cache: { run: () => ({
 async function livePage(s: ReturnType<typeof setup>, title: string) {
   const { page } = createPage(s.ctx, s.editor, { title, template: 'standard' })
   applyPageOps(s.ctx, s.editor, page.id, 0, [{ op: 'set_seo', description: `${title} page` }])
-  const sub = publishPage(s.ctx, s.approver, page.id)
+  const sub = publishPage(s.ctx, s.admin2, page.id)
   await runJobsOnce(s.ctx, handlers)
   return page
 }
@@ -59,16 +59,16 @@ describe('site parts', () => {
         { id: 'b_about001', label: 'About us', target: { type: 'page', pageId: about.id }, children: [{ id: 'b_vol00001', label: 'Volunteer', target: { type: 'page', pageId: draftPage.id } }] },
       ],
     }
-    const r = editSitePart(s.ctx, s.approver, menuId, 0, doc)
+    const r = editSitePart(s.ctx, s.admin2, menuId, 0, doc)
     expect(r.revision).toBe(1)
     expect(r.warnings.map((w) => w.message)).toEqual(['"Volunteer" links to a page that isn\'t live yet.'])
     expect(code(() => editSitePart(s.ctx, s.admin, menuId, 0, doc))).toBe('conflict')
-    expect(code(() => editSitePart(s.ctx, s.approver, menuId, 1, { schemaVersion: 1, items: [{ id: 'b_x0000001', label: 'Gone', target: { type: 'page', pageId: 'pg_nope' } }] }))).toBe('validation_failed')
+    expect(code(() => editSitePart(s.ctx, s.admin2, menuId, 1, { schemaVersion: 1, items: [{ id: 'b_x0000001', label: 'Gone', target: { type: 'page', pageId: 'pg_nope' } }] }))).toBe('validation_failed')
 
     // A menu that links to a page stops that page being binned.
     expect(code(() => binPage(s.ctx, s.editor, draftPage.id))).toBe('invalid_state')
 
-    const sub = publishSitePart(s.ctx, s.approver, menuId)
+    const sub = publishSitePart(s.ctx, s.admin2, menuId)
     expect(sub.summary).toBe('New main menu')
     expect(getReview(s.ctx, s.admin, sub.reviewId).target.type).toBe('site_part')
     await runJobsOnce(s.ctx, handlers)
@@ -88,10 +88,10 @@ describe('site parts', () => {
   it('refuses a further edit while a publish is in flight', () => {
     const s = setup()
     const id = createSitePart(s.ctx, 'banner', 'banner', 'Banner')
-    const saved = editSitePart(s.ctx, s.approver, id, 0, { schemaVersion: 1, enabled: true, message: 'Winter appeal now on' })
-    publishSitePart(s.ctx, s.approver, id)
+    const saved = editSitePart(s.ctx, s.admin2, id, 0, { schemaVersion: 1, enabled: true, message: 'Winter appeal now on' })
+    publishSitePart(s.ctx, s.admin2, id)
     expect(getSitePart(s.ctx, id).part.workflowState).toBe('approved')
-    expect(code(() => editSitePart(s.ctx, s.approver, id, saved.revision, { schemaVersion: 1, enabled: true, message: 'Winter appeal: double your gift' }))).toBe('invalid_state')
+    expect(code(() => editSitePart(s.ctx, s.admin2, id, saved.revision, { schemaVersion: 1, enabled: true, message: 'Winter appeal: double your gift' }))).toBe('invalid_state')
     expect(getSitePart(s.ctx, id).part.workflowState).toBe('approved')
   })
 })
@@ -245,9 +245,9 @@ describe('site parts saved before the optional shell fields', () => {
     const headerId = createSitePart(s.ctx, 'header', 'header', 'Header')
     const footerId = createSitePart(s.ctx, 'footer', 'footer', 'Footer')
     const bannerId = createSitePart(s.ctx, 'banner', 'banner', 'Banner')
-    const headerSaved = editSitePart(s.ctx, s.approver, headerId, 0, oldHeader)
-    const footerSaved = editSitePart(s.ctx, s.approver, footerId, 0, oldFooter)
-    const bannerSaved = editSitePart(s.ctx, s.approver, bannerId, 0, oldBanner)
+    const headerSaved = editSitePart(s.ctx, s.admin2, headerId, 0, oldHeader)
+    const footerSaved = editSitePart(s.ctx, s.admin2, footerId, 0, oldFooter)
+    const bannerSaved = editSitePart(s.ctx, s.admin2, bannerId, 0, oldBanner)
     const headerDoc = headerSaved.doc as HeaderDoc
     const footerDoc = footerSaved.doc as FooterDoc
     const bannerDoc = bannerSaved.doc as BannerDoc
@@ -267,7 +267,7 @@ describe('site parts saved before the optional shell fields', () => {
 })
 
 async function publishPart(s: ReturnType<typeof setup>, id: string, doc: unknown) {
-  const saved = editSitePart(s.ctx, s.approver, id, getSitePart(s.ctx, id).revision, doc)
+  const saved = editSitePart(s.ctx, s.admin2, id, getSitePart(s.ctx, id).revision, doc)
   const sub = publishSitePart(s.ctx, s.admin, id)
   await runJobsOnce(s.ctx, handlers)
   return saved

@@ -31,7 +31,7 @@ describe('migration 0008 agent changes without review', () => {
     insert(sqlite, 'agent_changes', { id: 'chg_published', token_id: 'tok_a', status: 'published' })
     insert(sqlite, 'agent_changes', { id: 'chg_open', token_id: 'tok_b', status: 'open' })
 
-    expect(runMigrations(sqlite, all)).toEqual([FILE])
+    expect(runMigrations(sqlite, all)[0]).toBe(FILE)
 
     const status = (id: string) => (sqlite.prepare('SELECT status FROM agent_changes WHERE id = ?').get(id) as { status: string }).status
     expect(status('chg_review')).toBe('open')

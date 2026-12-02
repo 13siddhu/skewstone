@@ -58,7 +58,7 @@ async function load() {
 
 async function rollback() {
   if (!rollbackId.value || rollbackReason.value.trim().length < 5) return
-  if (!confirm('Roll the whole site back to this release? This is an emergency action and does not need a second approver.')) return
+  if (!confirm('Roll the whole site back to this release? This is an emergency action and does not need a second person.')) return
   rolling.value = true
   error.value = ''
   saved.value = ''
@@ -90,7 +90,7 @@ onMounted(load)
         <h1 class="m-0 text-2xl font-semibold text-gray-900 dark:text-gray-100">Publishing</h1>
       </template>
     </SettingsNav>
-    <p class="mb-6 max-w-2xl text-gray-600 dark:text-gray-400">Recent releases of the public site. Rolling back is an emergency step for admins: it restores an earlier release and does not wait for another approver.</p>
+    <p class="mb-6 max-w-2xl text-gray-600 dark:text-gray-400">Recent releases of the public site. Rolling back is an emergency step for admins: it restores an earlier release and does not wait for anyone else.</p>
     <FwbAlert v-if="error" type="danger" class="mb-4">{{ error }}</FwbAlert>
     <FwbAlert v-else-if="saved" type="success" class="mb-4">{{ saved }}</FwbAlert>
     <p v-if="loading" class="text-gray-500 dark:text-gray-400">Loading…</p>
@@ -111,7 +111,7 @@ onMounted(load)
               <FwbTableCell>{{ timeAgo(item.createdAt) }}</FwbTableCell>
               <FwbTableCell>{{ kindLabel[item.kind] }}</FwbTableCell>
               <FwbTableCell>{{ item.state === 'live' ? 'Live' : item.state === 'superseded' ? 'Replaced' : item.state === 'building' ? 'Building' : 'Failed' }}</FwbTableCell>
-              <FwbTableCell class="text-sm text-gray-600 dark:text-gray-400">{{ item.error || item.reason || (item.reviewId ? 'From an approval' : '') }}</FwbTableCell>
+              <FwbTableCell class="text-sm text-gray-600 dark:text-gray-400">{{ item.error || item.reason || (item.reviewId ? 'Published by a person or agent' : '') }}</FwbTableCell>
               <FwbTableCell v-if="canRollback">
                 <FwbButton v-if="item.state !== 'live'" color="light" size="sm" @click="rollbackId = item.id">Roll back to this</FwbButton>
               </FwbTableCell>

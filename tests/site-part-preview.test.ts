@@ -28,7 +28,7 @@ async function liveSite() {
   const banner = createSitePart(s.ctx, 'banner', 'main', 'Site banner', s.admin, { live: true })
   const spare = createSitePart(s.ctx, 'menu', 'spare', 'Spare menu', s.admin)
   const { page } = createPage(s.ctx, s.editor, { title: 'Home', template: 'standard', slug: 'home' })
-  const sub = publishPage(s.ctx, s.approver, page.id)
+  const sub = publishPage(s.ctx, s.admin2, page.id)
   await runJobsOnce(s.ctx, handlers)
   return { s, header, main, banner, spare, pageId: page.id }
 }

@@ -97,7 +97,7 @@ onMounted(load)
       </template>
     </SettingsNav>
     <SettingsDemoNotice />
-    <p class="mb-6 max-w-2xl text-gray-600 dark:text-gray-400">Editors can work on pages. Approvers can publish. Admins can also change settings, brand and page types.</p>
+    <p class="mb-6 max-w-2xl text-gray-600 dark:text-gray-400">Publishers create, edit, publish and delete pages. Editors can also change page types and plugin settings. Admins can also change menus, the header and footer, brand, settings, users and plugins. Operators can do everything.</p>
     <FwbAlert v-if="error" type="danger" class="mb-4">{{ error }}</FwbAlert>
     <FwbAlert v-else-if="saved" type="success" class="mb-4">{{ saved }}</FwbAlert>
 

@@ -1,5 +1,6 @@
 // Publishing records. A row in `reviews` is the record of one publish, pinned to the sealed version
 // the publish job puts live. It is created already approved (never pending). See ADR 0005 (amended 2 Dec 2026).
+import { assertHasAddress } from './address'
 import { and, desc, eq, inArray } from 'drizzle-orm'
 import { runChecks } from '../../shared/checks'
 import { missingMediaIssues } from './media'
@@ -114,6 +115,7 @@ export function checksFor(ctx: ServiceCtx, template: string, doc: PageDoc) {
 export function sealPageForPublish(ctx: ServiceCtx, actor: ActingAs, pageId: string, input: { overrideReason?: string } = {}) {
   const page = requirePage(ctx, pageId)
   if (!canPublish(page.workflowState)) throw new AppError('invalid_state', 'This page is being published. Try again in a moment.')
+  assertHasAddress(page)
   if (page.draftVersionId === page.publishedVersionId) throw new AppError('invalid_state', 'There are no changes to publish.')
   const doc = readDoc(ctx, page.draftVersionId!)
   const checks = checksFor(ctx, page.template, doc)
@@ -201,7 +203,7 @@ export function addReviewComment(ctx: ServiceCtx, actor: ActingAs, reviewId: str
   return { id }
 }
 
-/** Approvers see every review; editors only see what they submitted ("My submissions"). */
+/** Admins see every publish record; others only see what they published themselves. */
 
 function namesById(ctx: ServiceCtx, ids: string[]): Map<string, string> {
   const unique = [...new Set(ids.filter(Boolean))]

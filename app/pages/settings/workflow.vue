@@ -14,7 +14,7 @@ definePageMeta({ layout: 'builder' })
     <div class="max-w-2xl space-y-4 text-gray-700 dark:text-gray-300">
       <p class="m-0">Access is the only rule. If someone can see and edit a page, a menu or any other part of the site, they can draft it and publish it. There are no approvers and no approval setting.</p>
       <ul class="list-disc space-y-2 pl-5">
-        <li>Your role decides what you can edit, and so what you can publish. Editors and up publish pages. Approvers and admins also publish site parts (header, footer, menus, banner). Admins (and operators) publish Brand and Design and page types.</li>
+        <li>Your role decides what you can edit, and so what you can publish. Publishers and up publish pages. Editors and up also publish page types. Admins (and operators) also publish site parts (header, footer, menus, banner) and Brand and Design.</li>
         <li>Writing custom CSS needs an admin (or an operator). That is checked when it is written, not when it is published.</li>
         <li>The assistant and agent tokens act as the person they work for, with that person's access and no more. They publish through the same checks as the Publish button. Agents may be given deny rules to narrow them.</li>
         <li>Responsibility sits with the person. Agents are told to show a preview and get a yes before a big change, but nothing enforces it.</li>

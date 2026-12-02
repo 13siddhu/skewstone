@@ -235,7 +235,7 @@ export async function installFromRepository(
   input: { id: string; version: string; repoUrl?: string },
   deps: FetchDeps = defaultDeps(),
 ): Promise<InstallResult> {
-  if (!can(actor, 'settings.manage')) throw forbidden()
+  if (!can(actor, 'plugin.install')) throw forbidden()
   const base = repositoryBase(input.repoUrl)
   let loaded: LoadedIndex
   try {

@@ -24,4 +24,4 @@ Short records of decisions that are locked in. Each has a status, the context, t
 | [0019](0019-custom-css.md) | Custom CSS: author text, a sanitiser, prefix at render, and a person must approve agent drafts | Accepted |
 | [0020](0020-plugins.md) | Declarative plugins an admin installs, with no public marketplace | Accepted |
 | [0020 addendum](0020-addendum-public-demo.md) | Public demo: one sandbox per visitor, reset of the caller only | Accepted |
-| [0021](0021-multisite.md) | Multisite is core: a database file per site, one login with a role per site, plugins unique to each site, domains per site | Proposed |
+| [0021](0021-multisite.md) | Multisite is core: a database file per site, one login with a role per site, plugins unique to each site, domains per site | Accepted |

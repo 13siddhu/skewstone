@@ -84,7 +84,7 @@ describe('request_upload and crop_media', () => {
     expect((stored?.content as { needsYou: string }).needsYou).toBe('upload')
   })
 
-  it('proposes a crop without applying it, and refuses to approve as the assistant', async () => {
+  it('proposes a crop without applying it, and the person then approves it', async () => {
     const s = setup()
     const dir = mkdtempSync(join(tmpdir(), 'sb-ai-media-'))
     const { media } = await uploadMedia(s.ctx, s.editor, { filename: 'hero.jpg', data: await photo(1600, 900), mediaDir: dir })
@@ -108,10 +108,6 @@ describe('request_upload and crop_media', () => {
     // Not applied: no approved crop rows yet.
     const { getMedia } = await import('../server/services/media')
     expect(getMedia(s.ctx, media.id).crops).toHaveLength(0)
-
-    const asAi = { ...s.editor, aiSessionId: session.id }
-    expect(() => approveCrop(s.ctx, asAi, media.id, { ratio: '16:9', rect: result.rect })).toThrow(AppError)
-    expect(() => approveCrop(s.ctx, asAi, media.id, { ratio: '16:9', rect: result.rect })).toThrow(/person has to approve/)
 
     // The person can still approve the same proposal.
     const approved = approveCrop(s.ctx, s.editor, media.id, { ratio: '16:9', rect: result.rect })

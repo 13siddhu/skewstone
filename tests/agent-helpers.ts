@@ -26,7 +26,7 @@ export async function code(fn: () => unknown): Promise<string> {
   return 'ok'
 }
 
-export async function world(rules: unknown[] = [{ label: 'Take links down', actions: ['remove_link', 'edit_text'], result: 'publish' }], extra: Record<string, unknown> = {}) {
+export async function world(rules: unknown[] = [], extra: Record<string, unknown> = {}) {
   const s = setup()
   // A live "events" page with a text link and a button to the same address, plus a live menu and footer.
   const { page } = createPage(s.ctx, s.editor, { title: 'Events', template: 'standard' })
@@ -65,4 +65,5 @@ export function addToken(w: Pick<World, 'ctx' | 'admin'>, input: Parameters<type
 }
 
 export const PASSWORD_FOR_TESTS = 'a-long-test-password'
-export const PUBLISH_ALL = [{ label: 'Everything', actions: '*', result: 'publish' }]
+/** Old "publish everything" rules are dropped on save: a token already publishes whatever its owner may edit. Kept so older tests read the same. */
+export const PUBLISH_ALL: unknown[] = []

@@ -14,7 +14,7 @@ import { getVersionRow, insertVersion, saveDraftSnapshot } from './versions'
 export type BrandRow = typeof brandPacks.$inferSelect
 
 function requireActorCanEdit(actor: ActingAs) {
-  if (actor.aiSessionId || !can(actor, 'brand.edit')) throw forbidden('Only admins can change the brand and design.')
+  if (!can(actor, 'brand.edit')) throw forbidden('You can\'t change the brand and design.')
 }
 
 export function readBrandDoc(ctx: ServiceCtx, pack: BrandRow, versionId: string | null = pack.draftVersionId): BrandDoc {

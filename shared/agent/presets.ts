@@ -1,5 +1,5 @@
 // Ready-made rule sets for an agent token, so nobody has to write JSON to get a sensible start.
-// Each is an ordinary list of rules (see rules.ts); an admin can edit them afterwards.
+// Each is an ordinary list of deny rules (see rules.ts) that only narrow what the owner can do; an admin can edit them afterwards.
 import type { AgentRuleInput } from './rules'
 
 export interface RulePreset {
@@ -9,6 +9,8 @@ export interface RulePreset {
   description: string
   rules: AgentRuleInput[]
 }
+
+const DENY_SITE_WIDE = ['edit_css', 'edit_menu', 'edit_banner', 'edit_footer', 'edit_header'] as const
 
 export const RULE_PRESETS: RulePreset[] = [
   {
@@ -20,31 +22,24 @@ export const RULE_PRESETS: RulePreset[] = [
   },
   {
     key: 'drafts',
-    label: 'Drafts for approval',
+    label: 'Same as its owner',
     access: 'draft',
-    description: 'Can make any draft. Nothing goes live until a person approves it. The safest way to let an AI help.',
+    description: 'Acts as the person who owns the token, with exactly their access: it can draft and publish whatever they can edit. No extra limits.',
     rules: [],
   },
   {
     key: 'takedown',
     label: 'Emergency takedown',
     access: 'draft',
-    description: 'May take links down, and undo its own changes within a day, and publish those by itself. Everything else goes to a person.',
-    rules: [
-      { id: 'takedown', label: 'Take links down', actions: ['remove_link'], result: 'publish', limits: { maxSections: 50, maxPerHour: 10 } },
-      { id: 'undo', label: 'Undo within a day', actions: ['undo_change'], result: 'publish', limits: { withinHours: 24, maxPerHour: 10 } },
-    ],
+    description: 'May only take links down and undo its own changes. Every other kind of change is refused.',
+    rules: [{ id: 'only-takedown', label: 'Only take links down and undo', actions: ['edit_text', 'add_link', 'edit_sections', 'edit_page_details', 'create_page', ...DENY_SITE_WIDE], result: 'deny' }],
   },
   {
     key: 'copy-editor',
     label: 'Copy editor',
     access: 'draft',
-    description: 'May change words on ordinary pages and take links down, and publish small edits by itself (up to 200 words, no new links). Everything else goes to a person.',
-    rules: [
-      { id: 'words', label: 'Small wording changes', actions: ['edit_text'], result: 'publish', limits: { maxSections: 10, maxWords: 200, maxPerHour: 20 } },
-      { id: 'takedown', label: 'Take links down', actions: ['remove_link'], result: 'publish', limits: { maxSections: 50, maxPerHour: 10 } },
-      { id: 'undo', label: 'Undo within a day', actions: ['undo_change'], result: 'publish', limits: { withinHours: 24, maxPerHour: 10 } },
-    ],
+    description: 'May change words and links on pages. Cannot change sections, create pages, or touch CSS, menus, banner, header or footer.',
+    rules: [{ id: 'words-only', label: 'Words and links only', actions: ['edit_sections', 'edit_page_details', 'create_page', ...DENY_SITE_WIDE], result: 'deny' }],
   },
 ]
 

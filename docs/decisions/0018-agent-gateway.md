@@ -72,3 +72,14 @@ Spencer reviewed the gateway and made two decisions.
    - **Visible as permanent:** `alwaysAllow: { permanent: true, until: null }` in the token list, `ALWAYS-ALLOW: PERMANENT (no end date)` in the command line list, and `you.always_allow` plus `you.always_allow_meaning` for the AI.
    - **Nothing else widens.** The decision order is unchanged. Deny rules, the never-list (donation forms and embeds, embed props), the floor (money sections, someone else's unpublished work, failing checks), rate limits, the IP list, the token's own expiry and the kill switch all still win over it. A test covers each.
    - **Cost accepted:** a permanent token can publish any wording or link change that no rule covers, with no one reading it first, until someone turns it off. The mitigations are the floor, the audit log, the owner and admin notification on every publish, one-call undo, and the advice to prefer timed and to keep deny rules on legal pages.
+
+## Amendment, 2 December 2026: a token is its owner, and rules only narrow
+
+Superseded by this amendment: the decision order (floor, always-allow, publish rules, review), the floor, always-allow, approval by rule, the `review` change status, `request_publish`, and "decision outcome goes to review". See [ADR 0005](0005-rollback-and-approval.md) for the model: access is the only rule, and responsibility sits with the user.
+
+- **A token acts as its owner**, through the same core services and the same `can` as the UI and the AI assistant. `publish_change` publishes. Audit: `publish.requested` with `via: "token"`, `agent.change.published`, and the owner and admins are notified.
+- **Rules only narrow.** A `deny` rule refuses an action on a page or part when the draft is made. `publish` and `review` rules, and their limits, parse for old data and are dropped on save. Presets are deny rules (`takedown`, `copy-editor`), or none (`drafts`, now "same as its owner").
+- **Kept:** the never-list (security against prompt injection, the one place an agent has less than its owner), rate limits (reads, edits, publishes), auto-pause after three blocked attempts in ten minutes, the pause-all kill switch, and one-call undo. A person still approves `update_soul` and `propose_plugin`.
+- **Process is a hint.** The server instructions and the descriptions of `publish_change`, `undo_change`, `create_pages`, `remove_link`, `remove_component`, `remove_menu_item`, `edit_text` and `replace_link` say, as "not enforced, just good practice", to show the person a preview and get a yes before a big change, several pages, a delete or a bulk edit. Nothing checks it. `tests/agent-mcp.test.ts` asserts the hints exist.
+- **Data:** migration 0008 moves `review` changes to `open` and clears always-allow. The always-allow API, dialog and CLI commands are removed.
+

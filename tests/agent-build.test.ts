@@ -2,8 +2,8 @@
 import { describe, expect, it } from 'vitest'
 import { callOperation } from '../server/services/agent/operations'
 import { richTextFromParagraphs } from '../shared/richtext'
-import { enableAlwaysAllow, authenticateAgent } from '../server/services/agent/tokens'
-import { PASSWORD_FOR_TESTS, PUBLISH_ALL, code, drain, world, type World } from './agent-helpers'
+import { PUBLISH_ALL, code, drain, world, type World } from './agent-helpers'
+import { IMG } from './helpers'
 import { publishPage } from '../server/services/publish-now'
 
 const REASON = 'Owner asked for an About area'
@@ -15,12 +15,12 @@ const ABOUT = [
 ]
 
 describe('create_pages', () => {
-  it('creates nested pages and menu entries as one draft change that needs a person', async () => {
+  it('creates nested pages and menu entries as one draft change that publishes together', async () => {
     const w = await world(PUBLISH_ALL)
     const r = call(w, 'create_pages', { pages: ABOUT, reason: REASON })
     expect(r.result.pages_created.map((p: any) => p.path)).toEqual(['/about-us', '/about-us/our-team'])
     expect(r.result.menus_edited).toEqual(['main'])
-    expect(r.if_you_publish.outcome).toBe('goes_to_review')
+    expect(r.if_you_publish.outcome).toBe('goes_live')
     const menu = call(w, 'get_site_part', { kind: 'menu' })
     const json = JSON.stringify(menu)
     expect(json).toContain('About')
@@ -40,25 +40,21 @@ describe('create_pages', () => {
     expect(await code(() => call(w, 'get_page', { path: '/lost' }))).toBe('not_found')
   })
 
-  it('always-allow does not cover building several pages, but a rule with maxNewPages does', async () => {
-    const big = [{ label: 'Build', actions: ['create_page', 'edit_menu', 'edit_text', 'edit_sections', 'edit_page_details', 'add_link'], result: 'publish', limits: { maxNewPages: 3, allowNewLinks: true } }]
-    const w = await world(big)
+  it('builds several pages in one change and publishes them together: no page-count limit, and the suggestion to confirm is only a hint', async () => {
+    const w = await world()
     const r = call(w, 'create_pages', { pages: ABOUT, reason: REASON })
     expect(r.if_you_publish.outcome).toBe('goes_live')
+    expect(r.result.note ?? JSON.stringify(r)).toMatch(/not enforced/)
     call(w, 'publish_change', { change_id: r.change.id })
     await drain(w)
+    expect(call(w, 'get_page', { path: '/about-us' }).page.is_live).toBe(true)
     expect(call(w, 'get_page', { path: '/about-us/our-team' }).page.is_live).toBe(true)
+  })
 
-    const tight = await world([{ ...big[0], limits: { maxNewPages: 1, allowNewLinks: true } }])
-    expect(call(tight, 'create_pages', { pages: ABOUT, reason: REASON }).if_you_publish.outcome).toBe('goes_to_review')
-
-    const aa = await world([])
-    enableAlwaysAllow(aa.ctx, aa.admin, aa.tokenId, { permanent: true, siteName: 'Test charity', password: PASSWORD_FOR_TESTS })
-    const signedIn = { ...aa, agent: authenticateAgent(aa.ctx, aa.secret, null) }
-    const multi = call(signedIn, 'create_pages', { pages: ABOUT, reason: REASON })
-    expect(multi.if_you_publish.outcome).toBe('goes_to_review')
-    expect(multi.if_you_publish.reasons.join(' ')).toMatch(/Always-allow does not/)
-    expect(call(signedIn, 'create_pages', { pages: [{ title: 'Solo', page_type: 'standard' }], reason: REASON }).if_you_publish.outcome).toBe('goes_live')
+  it('a deny rule on create_page still stops a build before anything is made', async () => {
+    const w = await world([{ label: 'No new pages', actions: ['create_page'], result: 'deny' }])
+    expect(await code(() => call(w, 'create_pages', { pages: ABOUT, reason: REASON }))).toBe('rule_denied')
+    expect(await code(() => call(w, 'get_page', { path: '/about-us' }))).toBe('not_found')
   })
 })
 
@@ -91,8 +87,7 @@ describe('page types as an agent sees them', () => {
 })
 
 describe('undoing a build', () => {
-  const BUILD = ['create_page', 'edit_menu', 'edit_sections', 'edit_page_details', 'add_link']
-  const big = (undo: boolean) => [{ label: 'Build', actions: undo ? [...BUILD, 'undo_change'] : BUILD, result: 'publish', limits: { maxNewPages: 3, allowNewLinks: true } }]
+  const big = (undo: boolean): unknown[] => (undo ? [] : [{ label: 'No undo', actions: ['undo_change'], result: 'deny' }])
   async function built(undo: boolean) {
     const w = await world(big(undo))
     const r = call(w, 'create_pages', { pages: ABOUT, reason: REASON })
@@ -113,13 +108,12 @@ describe('undoing a build', () => {
     expect(call(w, 'get_change', { change_id: changeId }).change.status).toBe('undone')
   })
 
-  it('without a rule that lets undo_change go live, the agent is refused and nothing changes; an admin can undo it', async () => {
+  it('with a deny rule on undo_change, the agent is refused and nothing changes; an admin can still undo it', async () => {
     const { adminUndoChange, listAllChanges } = await import('../server/services/agent/admin')
     const { w, changeId } = await built(false)
     const before = listAllChanges(w.ctx, w.admin, { limit: 50 }).length
     const refused: any = await (async () => { try { call(w, 'undo_change', { change_id: changeId, reason: REASON }) } catch (e) { return e } })()
-    expect(refused.code).toBe('invalid_state')
-    expect(refused.message).toMatch(/admin can undo the whole change/)
+    expect(refused.code).toBe('rule_denied')
     expect(listAllChanges(w.ctx, w.admin, { limit: 50 })).toHaveLength(before)
     expect(JSON.stringify(call(w, 'get_site_part', { kind: 'menu' }))).toContain('Our team')
     expect(call(w, 'get_page', { path: '/about-us' }).page.is_live).toBe(true)
@@ -136,7 +130,7 @@ describe('undoing a build', () => {
   it('an agent cannot take offline a page a person has published since, or a page another token made', async () => {
     const { w, changeId } = await built(true)
     const { addToken } = await import('./agent-helpers')
-    const other = addToken(w, { name: 'Other bot', access: 'draft', rules: big(true) })
+    const other = addToken(w, { name: 'Other bot', access: 'draft', rules: [] })
     expect(await code(() => callOperation(w.ctx, other.agent, 'undo_change', { change_id: changeId, reason: REASON }))).toBe('not_found')
 
     const { applyPageOps } = await import('../server/services/pages')
@@ -149,7 +143,7 @@ describe('undoing a build', () => {
   })
 
   it('an agent undo of a change that only created a page takes it offline without an undo change', async () => {
-    const w = await world([{ label: 'Pages', actions: ['create_page', 'edit_sections', 'edit_page_details', 'undo_change'], result: 'publish' }])
+    const w = await world()
     const r = call(w, 'create_pages', { pages: [{ title: 'Solo', page_type: 'standard' }], reason: REASON })
     call(w, 'publish_change', { change_id: r.change.id })
     await drain(w)
@@ -162,7 +156,7 @@ describe('undoing a build', () => {
 
   it('an admin undo of a change that only created pages needs no undo change', async () => {
     const { adminUndoChange } = await import('../server/services/agent/admin')
-    const w = await world([{ label: 'Pages', actions: ['create_page', 'edit_sections', 'edit_page_details'], result: 'publish' }])
+    const w = await world([{ label: 'No undo', actions: ['undo_change'], result: 'deny' }])
     const r = call(w, 'create_pages', { pages: [{ title: 'Solo', page_type: 'standard' }], reason: REASON })
     call(w, 'publish_change', { change_id: r.change.id })
     await drain(w)
@@ -174,38 +168,30 @@ describe('undoing a build', () => {
   })
 })
 
-describe('approve whole change', () => {
-  it('an approver publishes every page and part of a waiting change in one step', async () => {
-    const { approveWholeChange } = await import('../server/services/agent/admin')
+describe('publishing a whole change', () => {
+  it('publishes every page and part of a change in one step, and there is no approve step to call', async () => {
+    const adminModule = await import('../server/services/agent/admin')
+    expect((adminModule as Record<string, unknown>).approveWholeChange).toBeUndefined()
     const w = await world()
     const r = call(w, 'create_pages', { pages: ABOUT, reason: REASON })
     const sent = call(w, 'publish_change', { change_id: r.change.id })
-    expect(sent.change.status).toBe('review')
-    expect(await code(() => approveWholeChange(w.ctx, w.editor, r.change.id))).toBe('forbidden')
-    const done = approveWholeChange(w.ctx, w.approver, r.change.id)
-    expect(done.approved).toHaveLength(3)
+    expect(sent.change.status).toBe('publishing')
     await drain(w)
     expect(call(w, 'get_change', { change_id: r.change.id }).change.status).toBe('published')
     expect(call(w, 'get_page', { path: '/about-us' }).page.is_live).toBe(true)
-    expect(await code(() => approveWholeChange(w.ctx, w.approver, r.change.id))).toBe('invalid_state')
+    expect(await code(() => call(w, 'publish_change', { change_id: r.change.id }))).toBe('invalid_state')
   })
 
-  it('is all or nothing: one item that cannot be published publishes none', async () => {
-    const { approveWholeChange } = await import('../server/services/agent/admin')
+  it('is all or nothing: a page with a problem to fix stops the whole change, and nothing goes live', async () => {
     const { applyPageOps, getPage } = await import('../server/services/pages')
     const w = await world()
     const r = call(w, 'create_pages', { pages: ABOUT, reason: REASON })
-    call(w, 'publish_change', { change_id: r.change.id })
     const about = call(w, 'get_page', { path: '/about-us' }).page
-    const quoteId = 'b_css01'
     applyPageOps(w.ctx, w.admin, about.page_id, getPage(w.ctx, about.page_id).revision, [
-      { op: 'add_block', block: { id: quoteId, type: 'Quote', props: { text: 'They gave him a second chance.', attribution: 'A volunteer' } } },
+      { op: 'add_block', block: { type: 'Hero', props: { heading: 'No alt text', image: { media: IMG.media } } } },
     ])
-    applyPageOps(w.ctx, w.admin, about.page_id, getPage(w.ctx, about.page_id).revision, [
-      { op: 'set_block_css', blockId: quoteId, css: '.wrap { color: #112233 }' },
-    ])
-    expect(await code(() => approveWholeChange(w.ctx, w.approver, r.change.id))).toBe('forbidden')
-    expect(call(w, 'get_change', { change_id: r.change.id }).change.status).toBe('review')
+    expect(await code(() => call(w, 'publish_change', { change_id: r.change.id }))).toBe('validation_failed')
+    expect(call(w, 'get_change', { change_id: r.change.id }).change.status).toBe('open')
     expect(call(w, 'get_page', { path: '/about-us' }).page.is_live).toBe(false)
     expect(call(w, 'get_page', { path: '/about-us/our-team' }).page.is_live).toBe(false)
   })

@@ -8,7 +8,7 @@ Short records of decisions that are locked in. Each has a status, the context, t
 | [0002](0002-no-varnish-cloudflare-mandatory.md) | No Varnish, Cloudflare mandatory | Accepted |
 | [0003](0003-static-output.md) | Static output served by nginx | Accepted |
 | [0004](0004-incremental-publish.md) | Compile once, render only changed pages on publish | Accepted |
-| [0005](0005-rollback-and-approval.md) | Rollback follows releases, and approval rules for small teams | Accepted |
+| [0005](0005-rollback-and-approval.md) | Rollback follows releases; access is the only rule for publishing (no approvers) | Accepted |
 | [0006](0006-site-layer.md) | Custom code lives in a `site/` layer, outside core | Accepted |
 | [0007](0007-single-site-install.md) | One site per install, operator role, Cloudflare Access in front of the builder | Accepted |
 | [0008](0008-editor-shape.md) | Editor shape for v1 | Accepted |
@@ -20,7 +20,7 @@ Short records of decisions that are locked in. Each has a status, the context, t
 | [0014](0014-first-party-vue-editor.md) | Build our own Vue editor, do not depend on Gissen or Page Composer in v1 | Accepted |
 | [0015](0015-gmail-workspace-mail.md) | Send mail through Google Workspace and the Gmail API | Accepted |
 | [0016](0016-xai-oauth.md) | Optional Sign in with xAI (device code, off by default) | Accepted |
-| [0018](0018-agent-gateway.md) | Agent gateway: one REST API and one MCP server, drafts first, rules decide what goes live | Accepted |
-| [0019](0019-custom-css.md) | Custom CSS: author text, a sanitiser, prefix at render, and a person must approve agent drafts | Accepted |
+| [0018](0018-agent-gateway.md) | Agent gateway: one REST API and one MCP server, drafts first, a token acts as its owner (rules only narrow) | Accepted |
+| [0019](0019-custom-css.md) | Custom CSS: author text, a sanitiser, prefix at render, and CSS is gated at edit time (admin) | Accepted |
 | [0020](0020-plugins.md) | Declarative plugins an admin installs, with no public marketplace | Accepted |
 | [0020 addendum](0020-addendum-public-demo.md) | Public demo: one sandbox per visitor, reset of the caller only | Accepted |

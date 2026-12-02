@@ -6,7 +6,7 @@ import { writeTarGz } from '../shared/plugins/archive'
 import { agentCalls, auditEvents, notifications, pluginProposals, plugins } from '../server/db/schema'
 import { toolList } from '../server/services/agent/mcp'
 import { callOperation } from '../server/services/agent/operations'
-import { authenticateAgent, enableAlwaysAllow } from '../server/services/agent/tokens'
+import { authenticateAgent } from '../server/services/agent/tokens'
 import { AppError } from '../server/services/errors'
 import { applyPageOps, readDoc, requirePage } from '../server/services/pages'
 import { installPluginArchive } from '../server/services/plugins/install'
@@ -190,9 +190,8 @@ describe('propose_plugin', () => {
     expect(w.ctx.db.select().from(notifications).all()).toHaveLength(notes)
   })
 
-  it('stays pending under always-allow and a publish-all rule', async () => {
+  it('stays pending for a person to approve, whatever the token can otherwise do', async () => {
     const w = await world(PUBLISH_ALL)
-    enableAlwaysAllow(w.ctx, w.admin, w.tokenId, { days: 1, siteName: 'Test charity', password: PASSWORD_FOR_TESTS })
     const agent = authenticateAgent(w.ctx, w.secret, null)
     const r = await call(w, 'propose_plugin', { files: textFiles(manifest('allow-note', [noteBlock()])), reason: REASON }, agent)
     expect(r.status).toBe('pending')
@@ -246,7 +245,7 @@ describe('propose_plugin', () => {
 })
 
 describe('plugin blocks and the agent', () => {
-  it('drafts a writable block, sets the money floor only for a money block, and keeps describe off the tool list', async () => {
+  it('drafts a writable block, treats a money block like any other, and keeps describe off the tool list', async () => {
     const w = await world(PUBLISH_ALL)
     await installPluginArchive(w.ctx, w.admin, pack(kit()), null)
     await allow(w, ['agent-kit/Note', 'agent-kit/Gift'])
@@ -257,7 +256,7 @@ describe('plugin blocks and the agent', () => {
     expect(note).toMatchObject({ purpose: MARKER, trust: 'Self-installed', agent_access: 'ok' })
     expect(JSON.stringify(note.props_schema)).toContain('accountRef')
     expect(JSON.stringify(note.props_schema)).toContain('heading')
-    expect(gift).toMatchObject({ agent_access: 'draft_only', trust: 'Self-installed' })
+    expect(gift).toMatchObject({ agent_access: 'ok', trust: 'Self-installed' })
     expect(comps.find((c: { type: string }) => c.type === 'Hero').trust).toBeUndefined()
     expect(JSON.stringify(toolList())).not.toContain(MARKER)
 
@@ -274,15 +273,14 @@ describe('plugin blocks and the agent', () => {
     expect(await code(() => call(w, 'edit_component', { page_id: w.pageId, block_id: hero.id, props: { accountRef: 'acct-1' }, reason: REASON }))).not.toBe('never_list')
     call(w, 'discard_change', { change_id: edited.change.id })
 
-    enableAlwaysAllow(w.ctx, w.admin, w.tokenId, { days: 1, siteName: 'Test charity', password: PASSWORD_FOR_TESTS })
     const agent = authenticateAgent(w.ctx, w.secret, null)
     const plain = call(w, 'add_component', { path: '/events', type: 'agent-kit/Note', props: { heading: 'Hello' }, reason: REASON }, agent)
     expect(plain.if_you_publish.outcome, JSON.stringify(plain.if_you_publish)).toBe('goes_live')
     expect(plain.if_you_publish.reasons.join(' ')).not.toMatch(/money section/)
     call(w, 'discard_change', { change_id: plain.change.id }, agent)
     const money = call(w, 'add_component', { path: '/events', type: 'agent-kit/Gift', props: { heading: 'Hello' }, reason: REASON }, agent)
-    expect(money.if_you_publish.outcome).toBe('goes_to_review')
-    expect(money.if_you_publish.reasons.join(' ')).toMatch(/money section/)
+    expect(money.if_you_publish.outcome).toBe('goes_live')
+    expect(money.if_you_publish.reasons.join(' ')).not.toMatch(/money section/)
   })
 
   it('refuses a block that is not open to agents, including one whose plugin is off', async () => {

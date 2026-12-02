@@ -25,13 +25,13 @@ There is **no global floating chat**. The AI panel only appears on specific scre
 | Pages > Edit page (page editor) | Editors, approvers, admins | Edit this page's blocks, copy, SEO text and alt text |
 | Templates | Admins | Suggest and adjust allowed and required blocks per template |
 | Brand, and Design (themes) | Admins | Suggest colours, fonts and token changes, compare themes |
-| Site parts (header, footer, menus), Pages list, Media, Forms and embeds, Approvals, Settings | Nobody | No AI panel. Site parts are edited by hand |
+| Site parts (header, footer, menus), Pages list, Media, Forms and embeds, Publish history, Settings | Nobody | No AI panel. Site parts are edited by hand |
 
 Rules:
 
 - **Tools per task and role.** Each screen starts a task with its own tool set. On Edit page the AI gets page builder tools for that page only. Brand, theme and template tools exist only in those admin tasks. So editors cannot change brand or theme through the AI, however they ask.
 - **Context per screen.** The model only sees what that screen needs: the current page on Edit page, the brand pack on Brand, the template rules on Templates.
-- **Same validation and approval everywhere.** Admin-screen changes also land as drafts and need approval before they go live.
+- **Same core, same access check everywhere.** Admin-screen changes also land as drafts. The assistant publishes with the `publish` tool as the person it acts for, through the same services and the same `can` check as the Publish button. It never has more access than that person, and nothing in the harness adds a second gate: responsibility sits with the user, and the API enforces access only. Where we want a process (show a preview and get a yes before a big change) it is a hint in the system prompt and tool descriptions, never enforced.
 - **The server enforces it.** Scope is checked by the API on every tool call (task, role, target), not just hidden in the UI.
 - **A conversation belongs to its screen.** Leaving the screen ends or parks that conversation; there is no cross-screen chat history.
 
@@ -48,7 +48,7 @@ effective tools = the tool set for this session's one task type,
 | Task type | Started from | Tool set | Bound to |
 | --- | --- | --- | --- |
 | New page | Pages > New page | Page builder tools, plus `list_templates` and `create_draft` | The new draft page |
-| Page edit | Pages > Edit page | Page builder tools (blocks, props, media, crops, SEO, preview, checks, submit) | That one page's draft |
+| Page edit | Pages > Edit page | Page builder tools (blocks, props, media, crops, SEO, preview, checks, publish) | That one page's draft |
 | Template | Templates | Template tools (allowed and required blocks, starting layouts) | That one template |
 | Brand and design | Brand and Design | Brand token and theme tools, preview, contrast checks | The site's brand pack or one theme |
 
@@ -73,9 +73,9 @@ flowchart LR
 
 | Part | What it does |
 | --- | --- |
-| System prompt | Remit, tone of voice from the brand pack, guardrails, how to ask questions and hand over for approval |
+| System prompt | Remit, tone of voice from the brand pack, guardrails, how to ask questions, and that the person is responsible for what goes live (so show a preview and confirm before a big change; a hint, not a rule) |
 | Context | Only what the task needs: current page JSON, schemas for the blocks allowed in this template, brand tokens by name, registered embeds |
-| Tools | The fixed list in [07-ai-agent.md](07-ai-agent.md). No publish tool, no raw HTML or CSS, no arbitrary fetch (the reference URL feature fetches only a URL the user gave, and treats its content as data) |
+| Tools | The fixed list in [07-ai-agent.md](07-ai-agent.md). `publish` acts as the user. No raw HTML or CSS, no arbitrary fetch (the reference URL feature fetches only a URL the user gave, and treats its content as data) |
 | Validator | Every tool call is checked against block schemas, template rules and the brand pack before it touches a draft. Rejections go back to the model with a reason |
 | Draft sandbox | All changes land in a draft version, with per-change undo |
 | Audit log | Every tool call logged against its draft (see Observability) |
@@ -148,7 +148,7 @@ A **fixed, typed tool set** mapped one to one onto the CMS API. Each tool has a 
 | `list_embeds` | Registered donation forms and embeds |
 | `preview_screenshot` | Render the draft at a chosen width, return an image |
 | `run_checks` | Speed, accessibility and SEO checks on the draft |
-| `submit_for_review` | Hand the draft to an approver with a change summary |
+| `publish` | Publish the session's target as the person you act for, with their rights and the Publish button's checks |
 | `remember` | Propose a site or user memory entry (see Memory) |
 
 These are the page builder tools. Other task types (template, brand and design) have their own small sets; see [Task-scoped tools](#task-scoped-tools). A session only ever gets the set for its task, bound to its target.
@@ -156,7 +156,7 @@ These are the page builder tools. Other task types (template, brand and design) 
 As of 17 November 2026 the page builder tools, the model loop and the Assistant tab are in. The site brings its own key (encrypted as `ai_api_key`) and talks to an OpenAI-compatible chat API, so OpenAI, Anthropic, xAI (the default) or a custom base URL can be plugged in. An optional Sign in with xAI path (off unless `SITEBUILDER_ENABLE_XAI_OAUTH=1`, see [ADR 0016](decisions/0016-xai-oauth.md)) can supply the same bearer token from a SuperGrok or X Premium+ subscription. Per-site monthly, session and request cost caps apply; sessions stay bound to their task and target; a forced self-check (`preview_screenshot` and `run_checks`) runs after mutations; the Assistant tab streams SSE events. Tests use a mock provider and make no paid calls. `preview_screenshot` still returns a schematic wireframe until the real renderer is used for previews. Settings > AI is in: provider, model, optional base URL, a write-only key field, caps in pounds, an enable toggle, and a test call. Tests use a mock provider and make no paid calls. Site memory, the agent profile and the usage dashboard on that screen are still to come.
 
 
-**Never:** a publish tool, code execution, arbitrary HTML, CSS or script, arbitrary web fetch (apart from the user-given reference URL feature, when enabled), email, or file system access.
+**Never:** code execution, arbitrary HTML, CSS or script, arbitrary web fetch (apart from the user-given reference URL feature, when enabled), email, or file system access.
 
 The tool list in [07-ai-agent.md](07-ai-agent.md) is the conversation-level view; this table is the reference.
 

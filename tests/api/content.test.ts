@@ -16,7 +16,7 @@ beforeAll(async () => {
 const para = (text: string) => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] })
 
 describe('pages over HTTP', () => {
-  it('create, edit with conflicts, submit, approve the pinned version, publish, unpublish, bin and restore', async () => {
+  it('create, edit with conflicts, publish (editors too), unpublish, bin and restore', async () => {
     const created = await editor.post('/pages', { title: 'Winter appeal', template: 'standard' })
     expect(created.status).toBe(200)
     const id = created.body.page.id as string
@@ -39,19 +39,18 @@ describe('pages over HTTP', () => {
     const bad = await editor.post(`/pages/${id}/ops`, { baseRevision: e2.body.revision, ops: [{ op: 'add_block', block: { type: 'Script', props: {} } }] })
     expect(bad.status).toBe(400)
 
-    expect((await editor.post(`/pages/${id}/submit`, { note: 'Ready' })).status).toBe(403)
-    const sub = await approver.post(`/pages/${id}/publish`, { note: 'Ready' })
+    // No approvers: whoever may edit the page may publish it, so the editor does.
+    const sub = await editor.post(`/pages/${id}/publish`, { note: 'Ready' })
     expect(sub.status).toBe(200)
     expect((await approver.get('/reviews')).body.items.map((r: { id: string }) => r.id)).toContain(sub.body.reviewId)
-    expect((await approver.job(sub.body.jobId)).state).toBe('done')
+    expect((await editor.job(sub.body.jobId)).state).toBe('done')
     const live = await editor.get(`/pages/${id}`)
     expect(live.body.page.workflowState).toBe('published')
     expect(live.body.page.publishedVersionId).toBe(sub.body.versionId)
     expect((await approver.get('/releases')).body.items[0].manifest.pages[id].path).toBe('/winter-appeal')
 
-    expect((await editor.post(`/pages/${id}/unpublish`, {})).status).toBe(403)
-    const off = await approver.post(`/pages/${id}/unpublish`, { redirectTo: '/' })
-    await approver.job(off.body.jobId)
+    const off = await editor.post(`/pages/${id}/unpublish`, { redirectTo: '/' })
+    await editor.job(off.body.jobId)
     expect((await editor.get(`/pages/${id}`)).body.page.workflowState).toBe('unpublished')
     expect((await approver.get('/redirects')).body.items).toEqual([expect.objectContaining({ fromPath: '/winter-appeal', toPath: '/', source: 'unpublish' })])
 

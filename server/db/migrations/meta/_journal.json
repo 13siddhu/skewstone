@@ -57,6 +57,13 @@
       "when": 1795500000000,
       "tag": "0007_withdraw_pending_reviews",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1795600000000,
+      "tag": "0008_agent_changes_no_review",
+      "breakpoints": true
     }
   ]
 }

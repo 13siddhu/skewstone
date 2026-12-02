@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { agentSoulProposals, auditEvents, notifications, sites } from '../server/db/schema'
 import { getSite } from '../server/services/agent/gateway'
 import { callOperation } from '../server/services/agent/operations'
-import { authenticateAgent, enableAlwaysAllow } from '../server/services/agent/tokens'
+import { authenticateAgent } from '../server/services/agent/tokens'
 import { createUser } from '../server/services/auth'
 import { AppError } from '../server/services/errors'
 import { approveSoulProposal, listSoulProposals, rejectSoulProposal } from '../server/services/soul-proposals'
@@ -258,15 +258,14 @@ describe('rules and always-allow cannot apply it', () => {
     expect(normaliseRules([{ label: 'Personality', actions: ['update_soul'], result: 'publish' }]).ok).toBe(false)
   })
 
-  it('stays pending under publish-all rules and permanent always-allow', async () => {
+  it('stays pending: a person approves it, whatever the token can otherwise do', async () => {
     const w = await world(PUBLISH_ALL)
-    enableAlwaysAllow(w.ctx, w.admin, w.tokenId, { permanent: true, siteName: 'Test charity', password: PASSWORD_FOR_TESTS })
     const agent = authenticateAgent(w.ctx, w.secret, null)
     const r = call(w, 'update_soul', { text: 'Be warm and brief.', reason: REASON }, agent)
     expect(r.status).toBe('pending')
     expect(stored(w)).toBeNull()
     expect(w.ctx.db.select().from(agentSoulProposals).all()[0]!.status).toBe('pending')
-    expect(getSite(w.ctx, agent).you.always_allow).toEqual({ permanent: true, until: null })
+    expect((getSite(w.ctx, agent).you as Record<string, unknown>).always_allow).toBeUndefined()
   })
 
   it('refuses a deny rule with actions "*" and saves nothing', async () => {

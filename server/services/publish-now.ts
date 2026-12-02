@@ -1,64 +1,55 @@
-// The Publish button is the last gate (ADR 0005, amended 2 Dec 2026). Anyone whose role can publish a thing
-// (approver+ for pages and site parts, admin for brand and page types, operators in god mode) publishes it
-// directly. Editors can still edit drafts; they cannot publish. The assistant cannot publish. An agent token
-// only reaches these functions after its own confirm-and-rule checks (via: 'agent').
-import { can } from '../../shared/roles'
+// Publishing (ADR 0005, amended 2 Dec 2026). Access is the only rule: whoever can edit a thing can publish it.
+// There is no approver and no separate publish right. A person, the AI assistant and an agent token all come through
+// here with the same kind of actor (the user's own), and are held to the same `can` check. The audit log records who
+// published and how (`via`: human, ai or token). Nothing here looks at who or what is calling.
+import { can, type Action } from '../../shared/roles'
 import { getOrCreateBrand, sealBrandForPublish } from './brand'
 import { inTx, type ActingAs, type ServiceCtx } from './context'
 import { forbidden } from './errors'
-import { queuePublish, sealPageForPublish, type PublishVia } from './reviews'
+import { queuePublish, sealPageForPublish } from './reviews'
 import { sealSitePartForPublish } from './site-parts'
 import { sealTemplateForPublish } from './templates'
 
 export interface PublishHow {
   note?: string
   overrideReason?: string
+  /** Why this publish happened, for the record (for example an admin's undo of an agent change). */
   basis?: string
-  via?: PublishVia
 }
 
-function assertNotAssistant(actor: ActingAs, via: PublishVia) {
-  if (actor.aiSessionId) throw forbidden('The assistant cannot publish.')
-  if (actor.agent && via !== 'agent') throw forbidden('An agent can only publish through its own publish path, after its rules and the person confirm.')
+function require(actor: ActingAs, action: Action) {
+  if (!can(actor, action)) throw forbidden()
 }
 
 export function publishPage(ctx: ServiceCtx, actor: ActingAs, pageId: string, how: PublishHow = {}) {
-  const via = how.via ?? 'person'
-  if (!can(actor, 'page.publish')) throw forbidden()
-  assertNotAssistant(actor, via)
+  require(actor, 'page.edit')
   return inTx(ctx, () => {
     const sealed = sealPageForPublish(ctx, actor, pageId, { overrideReason: how.overrideReason })
-    return queuePublish(ctx, actor, { type: 'page', id: pageId, ...sealed, note: how.note, overrideReason: how.overrideReason, basis: how.basis, via })
+    return queuePublish(ctx, actor, { type: 'page', id: pageId, ...sealed, note: how.note, overrideReason: how.overrideReason, basis: how.basis })
   })
 }
 
 export function publishSitePart(ctx: ServiceCtx, actor: ActingAs, id: string, how: PublishHow = {}) {
-  const via = how.via ?? 'person'
-  if (!can(actor, 'sitePart.edit')) throw forbidden()
-  assertNotAssistant(actor, via)
+  require(actor, 'sitePart.edit')
   return inTx(ctx, () => {
     const sealed = sealSitePartForPublish(ctx, actor, id)
-    return queuePublish(ctx, actor, { type: 'site_part', id, ...sealed, note: how.note, basis: how.basis, via })
+    return queuePublish(ctx, actor, { type: 'site_part', id, ...sealed, note: how.note, basis: how.basis })
   })
 }
 
 export function publishBrand(ctx: ServiceCtx, actor: ActingAs, how: PublishHow = {}) {
-  const via = how.via ?? 'person'
-  if (!can(actor, 'brand.edit')) throw forbidden()
-  assertNotAssistant(actor, via)
+  require(actor, 'brand.edit')
   return inTx(ctx, () => {
     const pack = getOrCreateBrand(ctx)
     const sealed = sealBrandForPublish(ctx, actor)
-    return queuePublish(ctx, actor, { type: 'brand', id: pack.id, ...sealed, note: how.note, basis: how.basis, via })
+    return queuePublish(ctx, actor, { type: 'brand', id: pack.id, ...sealed, note: how.note, basis: how.basis })
   })
 }
 
 export function publishTemplate(ctx: ServiceCtx, actor: ActingAs, id: string, how: PublishHow = {}) {
-  const via = how.via ?? 'person'
-  if (!can(actor, 'template.edit')) throw forbidden()
-  assertNotAssistant(actor, via)
+  require(actor, 'template.edit')
   return inTx(ctx, () => {
     const sealed = sealTemplateForPublish(ctx, actor, id)
-    return queuePublish(ctx, actor, { type: 'template', id, ...sealed, note: how.note, basis: how.basis, via })
+    return queuePublish(ctx, actor, { type: 'template', id, ...sealed, note: how.note, basis: how.basis })
   })
 }

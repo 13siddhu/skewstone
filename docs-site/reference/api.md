@@ -4,7 +4,7 @@ title: API
 
 # Agent API
 
-Generated from `docs/agent-gateway-openapi.json`. This reference lists **40** operations. The count is produced by the generator.
+Generated from `docs/agent-gateway-openapi.json`. This reference lists **39** operations. The count is produced by the generator.
 
 | Method | Path | Summary |
 | --- | --- | --- |
@@ -18,7 +18,7 @@ Generated from `docs/agent-gateway-openapi.json`. This reference lists **40** op
 | `GET` | `/links` | Find every link to an address across the whole site, including buttons, menus and the footer. |
 | `GET` | `/changes` | Your recent changes and their state. |
 | `GET` | `/changes/{change_id}` | One change: its state and what it does. |
-| `GET` | `/changes/{change_id}/preview` | Show exactly what an open change would do, and whether it could go live by itself. Changes nothing. |
+| `GET` | `/changes/{change_id}/preview` | Show exactly what an open change would do, and whether a rule would refuse it. Changes nothing. |
 | `POST` | `/edits/text` | Replace words on one page, or everywhere on the site. |
 | `POST` | `/edits/remove-link` | Take a link down: remove every link to an address on a page or the whole site. |
 | `POST` | `/edits/replace-link` | Point every link to one address at a different address. |
@@ -42,8 +42,7 @@ Generated from `docs/agent-gateway-openapi.json`. This reference lists **40** op
 | `POST` | `/media/imports` | Import a photo into the media library from a public address (runs in the background). |
 | `GET` | `/media/imports/{import_id}` | See whether a photo import has finished, and get its media_id. |
 | `POST` | `/media/{media_id}/alt` | Set the alt text of a photo in the library (or mark it decorative). |
-| `POST` | `/changes/{change_id}/request-publish` | Send a change to a person for approval. It does NOT go live until they approve. |
-| `POST` | `/changes/{change_id}/publish` | Make a change live NOW if a rule allows it; otherwise send it for approval. |
+| `POST` | `/changes/{change_id}/publish` | Make a change live NOW, as the person you act for. |
 | `POST` | `/changes/{change_id}/discard` | Throw away an open change you do not want. Live pages are untouched. |
 | `POST` | `/changes/{change_id}/undo` | Undo a change that went live: restore the earlier content as a new change. |
 | `POST` | `/soul` | Propose a new AI personality. A person must approve it. |

@@ -1,4 +1,12 @@
 // Roles and what each may do. Checked on the server for every route. See docs/04-gui.md#roles.
+//
+// Access is the only rule (ADR 0005, amended 2 Dec 2026). If a principal can see and edit a thing, it can draft AND
+// publish it: there is no separate publish permission, no approver step, and no difference between a person, the
+// AI assistant or an agent token. They all reach the same core services, which call `can` with the user's own actor.
+//
+// Target ladder (documented in docs/04-gui.md, not yet the stored names): operator = everything on every site;
+// admin = site settings, menus, brand, plugins and everything below; editor = page types and content; publisher =
+// content and pages. The stored names are still editor / approver / admin until the Kate-branch merge renames them.
 
 /** The content roles, a ladder. Each one is a person who works on the site. */
 export const ROLES = ['editor', 'approver', 'admin'] as const
@@ -27,15 +35,12 @@ export function atLeast(role: Role, min: Role): boolean {
 const ACTIONS = {
   'page.read': 'editor',
   'page.edit': 'editor',
-  'page.submit': 'editor',
-  /** Publish a page. Approver+, the same people who used to approve reviews. Editors can still edit drafts. */
-  'page.publish': 'approver',
-  'page.unpublish': 'approver',
+  /** Taking a page offline is a publish, so it is the same right as editing the page. */
+  'page.unpublish': 'editor',
   'page.restoreFromBin': 'approver',
   'media.upload': 'editor',
   'media.delete': 'approver',
   'review.read': 'approver',
-  'review.decide': 'approver',
   'sitePart.edit': 'approver',
   'embed.read': 'editor',
   'embed.manage': 'approver',
@@ -44,7 +49,7 @@ const ACTIONS = {
   'template.read': 'editor',
   'template.edit': 'admin',
   'brand.edit': 'admin',
-  /** Custom CSS on a section or the brand. Admin only: roles are a ladder, not per-person grants. */
+  /** Writing or clearing custom CSS on a section or the brand. Admin only. Publishing it needs no extra right: it is edit-time only. */
   'design.css': 'admin',
   'users.manage': 'admin',
   'settings.manage': 'admin',

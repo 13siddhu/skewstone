@@ -83,7 +83,7 @@ describe('the top strip (banner) on the header screen', () => {
     expect(key).toBe('main')
     const part = requireSitePart(s.ctx, id)
     expect(part.publishedVersionId).toBeNull()
-    expect(() => addSitePart(s.ctx, s.editor, { kind: 'banner', label: 'Another' })).toThrow(/approvers and admins/)
+    expect(() => addSitePart(s.ctx, s.editor, { kind: 'banner', label: 'Another' })).toThrow(/You can't add site parts/)
   })
 })
 

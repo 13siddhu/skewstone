@@ -74,8 +74,8 @@ const SCHEMAS: Record<string, { description: string; parameters: Record<string, 
     parameters: object({ device: { type: 'string', enum: ['desktop', 'tablet', 'mobile'] }, width: { type: 'integer' } }),
   },
   run_checks: { description: 'Run speed, accessibility and SEO checks on the current draft.', parameters: object({}) },
-  submit_for_review: {
-    description: 'Hand the draft to an approver, with a short summary of the changes.',
+  publish: {
+    description: 'Publish what this session is working on, as the person you are acting for. It uses their own rights and the same checks as the Publish button, and fails if they are not allowed or the checks do not pass. Not enforced, just good practice: for a big change, show the person a preview and get a yes before publishing.',
     parameters: object({ summary: { type: 'string' } }),
   },
   remember: {

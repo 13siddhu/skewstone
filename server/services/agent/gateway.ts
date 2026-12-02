@@ -2,7 +2,7 @@
 // functions (through operations.ts), so the two doors cannot behave differently. See ADR 0018.
 import { and, eq, isNull } from 'drizzle-orm'
 import { z } from 'zod'
-import { NEVER_BLOCK_TYPES, NEVER_PROP_KEYS, ACTION_LABELS, MONEY_BLOCK_TYPES, isMoneyBlockType, isNeverBlockType, type AgentAction } from '../../../shared/agent/rules'
+import { NEVER_BLOCK_TYPES, NEVER_PROP_KEYS, ACTION_LABELS, isNeverBlockType, type AgentAction } from '../../../shared/agent/rules'
 import {
   domainOfHref,
   findLinks,
@@ -52,7 +52,7 @@ import {
   type ChangeHandle,
   type ChangeRow,
 } from './changes'
-import { DEFAULT_LIMITS, alwaysAllowActive, alwaysAllowView, effectiveLimits, tokenRules, type SignedInAgent } from './tokens'
+import { DEFAULT_LIMITS, effectiveLimits, tokenRules, type SignedInAgent } from './tokens'
 
 type In<S extends z.ZodType> = z.infer<S>
 import type * as S from './schemas'
@@ -163,22 +163,20 @@ function checkEditProps(ctx: ServiceCtx, type: string, current: Record<string, u
   if (JSON.stringify(badgeHtmlValues(current)) !== JSON.stringify(badgeHtmlValues(next))) refuseProp('badgeHtml')
 }
 
-type AgentAccess = 'ok' | 'draft_only' | 'never' | 'not_for_agents'
+type AgentAccess = 'ok' | 'never' | 'not_for_agents'
 
 function accessOf(ctx: ServiceCtx, type: string): AgentAccess {
   if (isNeverBlockType(type)) return 'never'
   if (type.includes('/')) {
     const plugin = ctx.registry.get(type)?.plugin
     if (!plugin?.writable) return 'not_for_agents'
-    if (plugin.money) return 'draft_only'
     return 'ok'
   }
-  return isMoneyBlockType(type) ? 'draft_only' : 'ok'
+  return 'ok'
 }
 
 const ACCESS_MEANING: Record<AgentAccess, string> = {
   ok: 'You may add, edit, move and remove it.',
-  draft_only: 'You may draft changes, but a person must approve them: it shows or asks for money.',
   never: 'You cannot add, change, move or remove it: it holds a donation form or embed.',
   not_for_agents: 'You cannot add, change, move or remove it. This plugin block is not open to agents.',
 }
@@ -242,12 +240,9 @@ function nextSteps(row: ChangeRow, ev: ChangeEvaluation | null): string[] {
     if (!ev || !ev.targets.length) return ['This change has no edits yet. Make an edit with one of the edit tools, passing change_id so it lands here.']
     if (ev.blocking.length) return [`Fix these problems first: ${ev.blocking.slice(0, 3).map((b) => b.message).join(' | ')}. Then call preview_change again.`, `Or call discard_change with change_id "${id}" to throw it away.`]
     if (ev.targets.every((t) => t.unchanged)) return [`Nothing differs from what is live. Call discard_change with change_id "${id}" to close it.`]
-    const o = ev.decision.outcome
-    if (o === 'deny') return [`A rule refuses this change: ${ev.decision.reasons[0]}. Call discard_change with change_id "${id}" and tell the person.`]
-    if (o === 'publish') return [`Show the person what will change (preview_change). If they agree, call publish_change with change_id "${id}": a rule on this token lets it go live now (${ev.decision.reasons[0]}).`, `Or call request_publish with change_id "${id}" to ask a person to approve it instead.`]
-    return [`publish_change would NOT make this live: ${ev.decision.reasons[0]}`, `Call request_publish with change_id "${id}" to send it to a person for approval, and tell the person it is waiting.`, 'Or keep editing (pass change_id) or call discard_change.']
+    if (ev.decision.outcome === 'deny') return [`A rule on this token refuses this change: ${ev.decision.reasons[0]}. Call discard_change with change_id "${id}" and tell the person.`]
+    return [`Show the person what will change (preview_change) and, for a big change or several pages, check with them first. That is a suggestion, not a rule: nothing stops you. When it is right, call publish_change with change_id "${id}". It goes live as the person you act for.`, `Or keep editing (pass change_id) or call discard_change.`]
   }
-  if (row.status === 'review') return ['Waiting for a person to approve it in the builder. Nothing is live yet. Tell the person. Call get_change later to see whether it was approved.']
   if (row.status === 'publishing') return ['Going live now (usually within a few seconds). Call get_change to confirm the status is "published".']
   if (row.status === 'published') return [`It is live. To take it back, call undo_change with change_id "${id}".`]
   if (row.status === 'failed') return ['Publishing failed. A person can retry in the builder. Tell the person and give them the change id.']
@@ -255,7 +250,7 @@ function nextSteps(row: ChangeRow, ev: ChangeEvaluation | null): string[] {
   return []
 }
 
-const OUTCOME_LABEL = { publish: 'goes_live', review: 'goes_to_review', deny: 'refused' } as const
+const OUTCOME_LABEL = { publish: 'goes_live', deny: 'refused' } as const
 
 /** Where a person can see the draft pages of a change, rendered, in the builder. Needs their builder sign-in. */
 export function previewLink(row: Pick<ChangeRow, 'id' | 'status'>) {
@@ -269,7 +264,7 @@ export function previewLink(row: Pick<ChangeRow, 'id' | 'status'>) {
 export function changeView(ctx: ServiceCtx, agent: SignedInAgent, row0: ChangeRow, evaluation?: ChangeEvaluation) {
   const row = refreshChange(ctx, row0)
   const ev = evaluation ?? (row.status === 'open' && changeTargets(row).length ? evaluateChange(ctx, agent, row) : null)
-  const stored = row.decision as { outcome?: string; reasons?: string[]; ruleIds?: string[]; viaAlwaysAllow?: boolean; feedback?: string; failure?: string } | null
+  const stored = row.decision as { outcome?: string; reasons?: string[]; ruleIds?: string[]; failure?: string } | null
   return {
     change: {
       id: row.id,
@@ -297,13 +292,11 @@ export function changeView(ctx: ServiceCtx, agent: SignedInAgent, row0: ChangeRo
             outcome: OUTCOME_LABEL[ev.decision.outcome],
             reasons: ev.decision.reasons,
             rules_that_allow: ev.decision.ruleIds,
-            always_allow: ev.decision.viaAlwaysAllow,
           },
           problems_to_fix: ev.blocking.map((b) => ({ where: b.path, message: b.message })),
         }
       : {}),
-    ...(stored && row.status !== 'open' ? { decision: { outcome: stored.outcome, reasons: stored.reasons, rules: stored.ruleIds, always_allow: stored.viaAlwaysAllow, ...(stored.failure ? { failure: stored.failure } : {}) } } : {}),
-    ...(row.status === 'open' && stored?.feedback ? { feedback_from_reviewer: stored.feedback } : {}),
+    ...(stored && row.status !== 'open' ? { decision: { outcome: stored.outcome, reasons: stored.reasons, rules: stored.ruleIds, ...(stored.failure ? { failure: stored.failure } : {}) } } : {}),
     next_steps: nextSteps(row, ev),
   }
 }
@@ -326,7 +319,7 @@ export function editView(ctx: ServiceCtx, agent: SignedInAgent, row: ChangeRow) 
       targets: c.targets.map((t) => ({ type: t.type, id: t.id, label: t.label, path: t.path, actions: t.actions, ...('summary' in t ? { summary: t.summary, ...(t.warnings?.length ? { warnings: t.warnings } : {}) } : {}) })),
       full_diff: 'Call get_change or preview_change to see exactly what differs from the live site.',
     },
-    ...(full.if_you_publish ? { if_you_publish: { outcome: full.if_you_publish.outcome, reasons: full.if_you_publish.reasons, always_allow: full.if_you_publish.always_allow } } : {}),
+    ...(full.if_you_publish ? { if_you_publish: { outcome: full.if_you_publish.outcome, reasons: full.if_you_publish.reasons } } : {}),
     ...(full.problems_to_fix?.length ? { problems_to_fix: full.problems_to_fix } : {}),
     next_steps: full.next_steps,
   }
@@ -339,42 +332,33 @@ export function getSite(ctx: ServiceCtx, agent: SignedInAgent) {
   const site = ctx.db.select().from(sites).where(eq(sites.id, ctx.siteId)).get()!
   const token = agent.token
   const rules = tokenRules(token)
-  const always = alwaysAllowActive(token, ctx.now())
   const personality = strippedSoul(ctx)
   return {
     site: { name: site.name, primary_domain: site.primaryDomain, default_locale: site.defaultLocale },
     you: {
       token_name: token.name,
       access: token.access,
-      access_meaning: token.access === 'draft' ? 'You can read everything and make draft changes. Whether a change goes live is decided by the rules below.' : 'You can read only. You cannot change anything.',
+      access_meaning: token.access === 'draft' ? 'You act as the person who owns this token and can do whatever they can do in the builder: draft and publish what they may edit, nothing more. A "deny" rule below can narrow that further.' : 'You can read only. You cannot change anything.',
       acting_for_user_id: agent.actor.id,
       expires_at: token.expiresAt,
-      always_allow: alwaysAllowView(token, ctx.now()),
-      always_allow_meaning: always
-        ? alwaysAllowView(token, ctx.now())!.permanent
-          ? 'Always-allow is ON with no end date. A change that no rule covers can still go live by itself. It never covers the never-list, the floor or custom CSS, and a deny rule still wins.'
-          : 'Always-allow is ON until the time given. A change that no rule covers can still go live by itself until then. It never covers the never-list, the floor or custom CSS, and a deny rule still wins.'
-        : 'Always-allow is off. Only a "publish" rule lets a change go live by itself.',
-      rules: rules.map((r) => ({ id: r.id, label: r.label, result: r.result, actions: r.actions, targets: r.targets, limits: r.limits })),
-      can_publish_by_yourself: always || rules.some((r) => r.result === 'publish'),
+      rules: rules.map((r) => ({ id: r.id, label: r.label, result: r.result, actions: r.actions, targets: r.targets })),
       rate_limits: effectiveLimits(token),
     },
     never_list: {
       meaning: 'Things no agent can do, whatever the token says. The AI personality is the exception: a draft token may propose a new one with update_soul, and a person must approve it. If asked to change anything else, tell the person it has to be done by hand in the builder.',
       sections_that_cannot_be_touched: [...NEVER_BLOCK_TYPES],
       props_that_cannot_be_set: [...NEVER_PROP_KEYS],
-      sections_that_never_publish_without_a_person: [...MONEY_BLOCK_TYPES],
       also: [
         'Theme, colours, fonts, logo',
         'Site settings other than the AI personality. A draft token may propose one. A person approves it. Users, tokens, secrets, and every other setting stay closed.',
         'Raw HTML, scripts, tracking',
-        'Section CSS is drafted with set_block_css and always needs a person. Removing a section that has custom CSS also needs a person. Site-wide CSS has no agent tool.',
+        'Section CSS is drafted with set_block_css and needs a token owner who is an admin, the same as in the builder. Site-wide CSS has no agent tool.',
       ],
     },
     actions: Object.fromEntries((Object.keys(ACTION_LABELS) as AgentAction[]).map((a) => [a, ACTION_LABELS[a]])),
     default_rate_limits: DEFAULT_LIMITS,
     gateway_version: GATEWAY_VERSION,
-    start_here: 'Read the sitebuilder://guide/overview resource, or use a prompt such as take_link_down. The usual order is: search_content or find_links, an edit tool, preview_change, then publish_change or request_publish.',
+    start_here: 'Read the sitebuilder://guide/overview resource, or use a prompt such as take_link_down. The usual order is: search_content or find_links, an edit tool, preview_change, then publish_change. For a big change, several pages, a delete or a bulk edit, it is good practice to show the person a preview and get a yes first. That is a suggestion, not enforced.',
     soul_proposal: soulProposalSummaryForToken(ctx, token.id),
     ...(personality ? { personality } : {}),
   }
@@ -402,7 +386,7 @@ export function listPagesFor(ctx: ServiceCtx, input: In<typeof S.listPagesInput>
 
 export function getPageFor(ctx: ServiceCtx, input: In<typeof S.getPageInput>) {
   const row = resolvePage(ctx, input)
-  const { page, doc, revision, review, template } = getPage(ctx, row.id)
+  const { page, doc, revision, template } = getPage(ctx, row.id)
   const paths = pathMap(ctx)
   const blocks = doc.blocks.map((b, i) => {
     const richText: { prop: string; markdown: string }[] = []
@@ -432,7 +416,6 @@ export function getPageFor(ctx: ServiceCtx, input: In<typeof S.getPageInput>) {
       state: page.workflowState,
       is_live: !!page.publishedVersionId,
       has_unpublished_changes: !!page.publishedVersionId && page.draftVersionId !== page.publishedVersionId,
-      waiting_for_approval: !!review,
       draft_revision: revision,
       seo: doc.seo,
       allowed_section_types: template.rules?.allowedBlocks ? agentAllowed(template.rules.allowedBlocks) : null,
@@ -444,10 +427,10 @@ export function getPageFor(ctx: ServiceCtx, input: In<typeof S.getPageInput>) {
 
 export function getSitePartFor(ctx: ServiceCtx, input: In<typeof S.getSitePartInput>) {
   const part = findPart(ctx, input.kind, input.key)
-  const { doc, revision, review } = getSitePart(ctx, part.id)
+  const { doc, revision } = getSitePart(ctx, part.id)
   const paths = pathMap(ctx)
   return {
-    part: { part_id: part.id, kind: part.kind, key: part.key, label: part.label, state: part.workflowState, is_live: !!part.publishedVersionId, waiting_for_approval: !!review, draft_revision: revision },
+    part: { part_id: part.id, kind: part.kind, key: part.key, label: part.label, state: part.workflowState, is_live: !!part.publishedVersionId, draft_revision: revision },
     document: doc,
     links: findLinks(doc, 'sitepart').map((l) => linkSummary(l, ctx, paths)),
   }
@@ -494,7 +477,7 @@ export function listPageTypes(ctx: ServiceCtx) {
           ...(blocked.length ? { agent_can_create: false, agent_note: `This page type needs ${blocked.join(' and ')}, which agents can never add. Do not create pages of this type; use another type, or ask a person to make it in the builder.` } : { agent_can_create: true }),
         }
       }),
-    note: 'Required section types are checked when a change is sent for review or published, not while you are drafting.',
+    note: 'Required section types are checked when a change is published, not while you are drafting.',
   }
 }
 
@@ -959,7 +942,7 @@ export function createPageFor(ctx: ServiceCtx, agent: SignedInAgent, input: In<t
     return page.id
   })
   const page = requirePage(ctx, done.result)
-  return { ...editView(ctx, agent, done.change), result: { page_id: page.id, path: page.path, page_type: page.template, note: 'The page exists as a draft only. It is not live until the change is published or approved.' } }
+  return { ...editView(ctx, agent, done.change), result: { page_id: page.id, path: page.path, page_type: page.template, note: 'The page exists as a draft only. It is not live until the change is published.' } }
 }
 
 /** Section types a page type allows, minus the ones no agent may ever add (donation forms, embeds). */
@@ -1032,7 +1015,7 @@ export function createPagesFor(ctx: ServiceCtx, agent: SignedInAgent, input: In<
     result: {
       pages_created: done.result.made.map((m) => ({ ref: m.ref, page_id: m.page_id, path: m.path, title: m.title, page_type: m.page_type, added_to_menu: m.menu ? m.menu.menu_key : null })),
       menus_edited: done.result.menus,
-      note: 'The pages exist as drafts only. Nothing is live until the change is published or approved. Building more than one page at once is sent to a person unless a rule with a high enough maxNewPages allows it.',
+      note: 'The pages exist as drafts only. Nothing is live until the change is published. If you build several pages, show the person a preview and check with them before publishing (a suggestion, not enforced).',
     },
   }
 }
@@ -1250,16 +1233,10 @@ export function previewChange(ctx: ServiceCtx, agent: SignedInAgent, input: In<t
   return changeView(ctx, agent, row, evaluateChange(ctx, agent, row))
 }
 
-export function requestPublish(ctx: ServiceCtx, agent: SignedInAgent, input: In<typeof S.requestPublishInput>) {
-  const row = requireOpenForSend(ctx, agent, input.change_id)
-  const r = sendChange(ctx, agent, row, { mode: 'request_review', note: input.note })
-  return { ...changeView(ctx, agent, r.change), result: { sent_for_review: true, published: false } }
-}
-
 export function publishChange(ctx: ServiceCtx, agent: SignedInAgent, input: In<typeof S.publishChangeInput>) {
   const row = requireOpenForSend(ctx, agent, input.change_id)
-  const r = sendChange(ctx, agent, row, { mode: 'publish_if_allowed' })
-  return { ...changeView(ctx, agent, r.change), result: { published: r.published, sent_for_review: !r.published, why: r.evaluation.decision.reasons } }
+  const r = sendChange(ctx, agent, row, { note: input.note })
+  return { ...changeView(ctx, agent, r.change), result: { published: r.published } }
 }
 
 function requireOpenForSend(ctx: ServiceCtx, agent: SignedInAgent, id: string): ChangeRow {
@@ -1279,7 +1256,7 @@ export function undoChangeFor(ctx: ServiceCtx, agent: SignedInAgent, input: In<t
   if (agent.token.access !== 'draft') throw new AppError('forbidden', 'This token is read-only.')
   const r = undoChange(ctx, agent, input.change_id, { reason: input.reason })
   // A change that only created pages needs no undo change: its pages are taken offline and the original is undone.
-  return { ...changeView(ctx, agent, r.undo ?? r.original), result: { undone: r.published, undo_goes_live: r.published, undo_sent_for_review: !r.published, original_change_id: input.change_id, pages_taken_offline: r.pagesTakenOffline } }
+  return { ...changeView(ctx, agent, r.undo ?? r.original), result: { undone: r.published, undo_goes_live: r.published, original_change_id: input.change_id, pages_taken_offline: r.pagesTakenOffline } }
 }
 
 export { agentChanges, notFound, getAt }

@@ -1,15 +1,14 @@
 // What an admin can do with agent changes: see them all, and undo any of them in one step.
-// The undo is a normal change that publishes straight away: rules and rate limits do not apply to an admin.
+// The undo is a normal change that publishes straight away, as the admin: the token's deny rules and rate limits do not apply to a person.
 import { and, desc, eq, inArray, like, or, sql } from 'drizzle-orm'
 import { diffPages } from '../../../shared/diff'
 import { ACTION_LABELS, AGENT_ACTIONS } from '../../../shared/agent/rules'
 import { RULE_PRESETS } from '../../../shared/agent/presets'
-import { agentChanges, agentTokens, auditEvents, reviews } from '../../db/schema'
-import { publishPage, publishSitePart } from '../publish-now'
+import { agentChanges, agentTokens, auditEvents } from '../../db/schema'
 import { audit } from '../audit'
 import { readDoc, requirePage } from '../pages'
 import { readSitePartDoc, requireSitePart } from '../site-parts'
-import { inTx, iso, type ActingAs, type ServiceCtx } from '../context'
+import type { ActingAs, ServiceCtx } from '../context'
 import { AppError, forbidden, notFound } from '../errors'
 import { can } from '../../../shared/roles'
 import { changeTargets, refreshChange, requireChange, undoChange, type ChangeRow } from './changes'
@@ -106,60 +105,4 @@ export function previewForAdmin(ctx: ServiceCtx, admin: ActingAs, id: string) {
   const tokenName = ctx.db.select({ name: agentTokens.name }).from(agentTokens).where(eq(agentTokens.id, fresh.tokenId)).get()?.name ?? 'Deleted token'
   const undoable = fresh.status === 'published' && !fresh.undoOf
   return { change: { id: fresh.id, title: fresh.title, status: fresh.status, reasonByAgent: fresh.reason, tokenId: fresh.tokenId, tokenName, createdAt: fresh.createdAt, publishedAt: fresh.publishedAt, undoOf: fresh.undoOf, decision: fresh.decision }, mode: finished ? ('after_publish' as const) : ('draft' as const), undoable, items }
-}
-
-/** The reviews of a change that are still waiting for a decision. */
-function pendingReviewsOf(ctx: ServiceCtx, row: ChangeRow) {
-  return changeTargets(row)
-    .filter((t) => t.reviewId)
-    .map((t) => ({ target: t, review: ctx.db.select().from(reviews).where(eq(reviews.id, t.reviewId!)).get() }))
-    .filter((x): x is { target: typeof x.target; review: NonNullable<typeof x.review> } => x.review?.state === 'pending')
-}
-
-/**
- * Publish every page and part of an agent change that is waiting for a person, in one step and all or nothing.
- * This is the human confirm for an agent that was not allowed to publish by its own rules. The assistant and
- * the agent itself cannot do this.
- */
-export function approveWholeChange(ctx: ServiceCtx, actor: ActingAs, id: string, input: { overrideReason?: string } = {}) {
-  if (actor.agent || actor.aiSessionId || !can(actor, 'page.publish')) throw forbidden('Only a person who can publish can confirm an agent change.')
-  return inTx(ctx, () => {
-    const row = requireChange(ctx, id)
-    if (row.siteId !== ctx.siteId) throw notFound('That change')
-    const fresh = refreshChange(ctx, row)
-    if (fresh.status !== 'review') throw new AppError('invalid_state', `This change is "${fresh.status}". Only a change waiting for a person can be published.`, undefined, { status: fresh.status })
-    const targets = changeTargets(fresh).filter((t) => {
-      if (t.type === 'page') {
-        const page = requirePage(ctx, t.id)
-        return page.draftVersionId !== page.publishedVersionId
-      }
-      const part = requireSitePart(ctx, t.id)
-      return part.draftVersionId !== part.publishedVersionId
-    })
-    if (!targets.length) throw new AppError('invalid_state', 'Nothing in this change still has unpublished work.')
-    const published: { label: string; reviewId: string }[] = []
-    const nextTargets = changeTargets(fresh).map((t) => ({ ...t }))
-    for (const t of nextTargets) {
-      if (!targets.some((u) => u.id === t.id && u.type === t.type)) continue
-      const sub = t.type === 'page'
-        ? publishPage(ctx, actor, t.id, { overrideReason: input.overrideReason })
-        : publishSitePart(ctx, actor, t.id, { overrideReason: input.overrideReason })
-      t.reviewId = sub.reviewId
-      t.afterVersionId = sub.versionId
-      published.push({ label: t.label, reviewId: sub.reviewId })
-    }
-    ctx.db.update(agentChanges).set({ targets: nextTargets, status: 'publishing', updatedAt: iso(ctx) }).where(eq(agentChanges.id, fresh.id)).run()
-    audit(ctx, actor, 'agent.change.approved_whole', { type: 'agent_change', id: fresh.id }, { reviews: published.map((p) => p.reviewId), overrideReason: input.overrideReason ?? null })
-    return { approved: published.map((p) => p.label), change: { id: fresh.id, title: fresh.title } }
-  })
-}
-
-/** The agent change a review belongs to, if any, with how many of its reviews are still waiting. */
-export function changeForReview(ctx: ServiceCtx, actor: ActingAs, reviewId: string) {
-  if (!can(actor, 'review.decide')) return { change: null }
-  const rows = ctx.db.select().from(agentChanges).where(and(eq(agentChanges.siteId, ctx.siteId), eq(agentChanges.status, 'review'), like(agentChanges.targets, `%${reviewId}%`))).all()
-  const row = rows.find((r) => changeTargets(r).some((t) => t.reviewId === reviewId))
-  if (!row) return { change: null }
-  const withReview = changeTargets(row).filter((t) => t.reviewId)
-  return { change: { id: row.id, title: row.title, pending: pendingReviewsOf(ctx, row).length, total: withReview.length } }
 }

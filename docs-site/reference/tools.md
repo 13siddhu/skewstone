@@ -4,7 +4,7 @@ title: Tools
 
 # Agent tools
 
-Generated from `docs/agent-gateway-tools.md`. This reference lists **40** tools. The count is produced by the generator.
+Generated from `docs/agent-gateway-tools.md`. This reference lists **39** tools. The count is produced by the generator.
 
 | Tool | Kind | REST | What it does |
 | --- | --- | --- | --- |
@@ -18,7 +18,7 @@ Generated from `docs/agent-gateway-tools.md`. This reference lists **40** tools.
 | `find_links` | read | `GET /agent/v1/links` | Find every link to an address across the whole site, including buttons, menus and the footer. |
 | `list_changes` | read | `GET /agent/v1/changes` | Your recent changes and their state. |
 | `get_change` | read | `GET /agent/v1/changes/{change_id}` | One change: its state and what it does. |
-| `preview_change` | read | `GET /agent/v1/changes/{change_id}/preview` | Show exactly what an open change would do, and whether it could go live by itself. Changes nothing. |
+| `preview_change` | read | `GET /agent/v1/changes/{change_id}/preview` | Show exactly what an open change would do, and whether a rule would refuse it. Changes nothing. |
 | `edit_text` | draft | `POST /agent/v1/edits/text` | Replace words on one page, or everywhere on the site. |
 | `remove_link` | draft | `POST /agent/v1/edits/remove-link` | Take a link down: remove every link to an address on a page or the whole site. |
 | `replace_link` | draft | `POST /agent/v1/edits/replace-link` | Point every link to one address at a different address. |
@@ -42,8 +42,7 @@ Generated from `docs/agent-gateway-tools.md`. This reference lists **40** tools.
 | `import_media` | draft | `POST /agent/v1/media/imports` | Import a photo into the media library from a public address (runs in the background). |
 | `get_media_import` | read | `GET /agent/v1/media/imports/{import_id}` | See whether a photo import has finished, and get its media_id. |
 | `set_alt_text` | draft | `POST /agent/v1/media/{media_id}/alt` | Set the alt text of a photo in the library (or mark it decorative). |
-| `request_publish` | decide | `POST /agent/v1/changes/{change_id}/request-publish` | Send a change to a person for approval. It does NOT go live until they approve. |
-| `publish_change` | decide | `POST /agent/v1/changes/{change_id}/publish` | Make a change live NOW if a rule allows it; otherwise send it for approval. |
+| `publish_change` | decide | `POST /agent/v1/changes/{change_id}/publish` | Make a change live NOW, as the person you act for. |
 | `discard_change` | decide | `POST /agent/v1/changes/{change_id}/discard` | Throw away an open change you do not want. Live pages are untouched. |
 | `undo_change` | decide | `POST /agent/v1/changes/{change_id}/undo` | Undo a change that went live: restore the earlier content as a new change. |
 | `update_soul` | draft | `POST /agent/v1/soul` | Propose a new AI personality. A person must approve it. |

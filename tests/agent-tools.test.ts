@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { evaluateTargets, type ChangeTarget } from '../server/services/agent/changes'
 import { callOperation } from '../server/services/agent/operations'
 import { AppError } from '../server/services/errors'
 import { applyPageOps, createPage, getPage, readDoc, requirePage, restoreVersion } from '../server/services/pages'
-import { authenticateAgent, enableAlwaysAllow } from '../server/services/agent/tokens'
+import { authenticateAgent } from '../server/services/agent/tokens'
 import { createSitePart, editSitePart, requireSitePart } from '../server/services/site-parts'
 import { richTextToMarkdown } from '../shared/agent/content'
 import { richTextFromParagraphs } from '../shared/richtext'
@@ -21,7 +20,10 @@ describe('reading', () => {
     const w = await world()
     const r = call(w, 'get_site', {})
     expect(r.site.name).toBe('Test charity')
-    expect(r.you).toMatchObject({ token_name: 'Claude at 3am', access: 'draft', can_publish_by_yourself: true })
+    expect(r.you).toMatchObject({ token_name: 'Claude at 3am', access: 'draft', acting_for_user_id: w.admin.id })
+    expect(r.you.always_allow).toBeUndefined()
+    expect(r.you.can_publish_by_yourself).toBeUndefined()
+    expect(r.start_here).toContain('not enforced')
     expect(r.personality).toContain('Write in plain English, with British spelling.')
     expect(r.personality).not.toContain('<!--')
     expect(r.never_list.sections_that_cannot_be_touched).toEqual(['DonationEmbed', 'Embed'])
@@ -29,7 +31,7 @@ describe('reading', () => {
     expect(r.never_list.also.join(' ')).not.toContain('Raw HTML, CSS')
     expect(r.never_list.also.join(' ')).toContain('set_block_css')
     expect(r.never_list.also.join(' ')).toContain('Site-wide CSS has no agent tool')
-    expect(r.actions.edit_css).toBe('Change custom CSS on a section. Always needs a person.')
+    expect(r.actions.edit_css).toBe('Change custom CSS on a section (needs an admin owner, like everyone)')
     expect(r.actions.remove_link).toBeTruthy()
     expect(JSON.stringify(r)).not.toContain(w.secret)
   })
@@ -56,7 +58,7 @@ describe('reading', () => {
     expect(menu.links[0].kind).toBe('menu_target')
     const comps = call(w, 'list_components', {}).components
     expect(comps.find((c: any) => c.type === 'DonationEmbed').agent_access).toBe('never')
-    expect(comps.find((c: any) => c.type === 'ImpactTiers').agent_access).toBe('draft_only')
+    expect(comps.find((c: any) => c.type === 'ImpactTiers').agent_access).toBe('ok')
     expect(comps.find((c: any) => c.type === 'RichText')).toMatchObject({ agent_access: 'ok' })
     expect(comps.find((c: any) => c.type === 'RichText').props_schema).toBeTruthy()
     expect(call(w, 'list_page_types', {}).page_types.map((t: any) => t.key)).toContain('standard')
@@ -94,8 +96,8 @@ describe('editing text', () => {
     expect(full.change.targets[0].text_changes.length + full.change.targets[1].text_changes.length).toBeGreaterThan(0)
     expect(JSON.stringify(r).length).toBeLessThan(JSON.stringify(full).length)
     expect(JSON.stringify(draftDoc(w))).toContain('Join in')
-    expect(r.if_you_publish.outcome).toBe('goes_to_review')
-    expect(r.next_steps[0]).toMatch(/NOT make this live|publish_change would NOT/)
+    expect(r.if_you_publish.outcome).toBe('goes_live')
+    expect(r.next_steps[0]).toMatch(/not a rule|suggestion/)
   })
 
   it('refuses a wrong count without changing anything, and a missing phrase', async () => {
@@ -130,21 +132,20 @@ describe('editing text', () => {
 })
 
 describe('editing links', () => {
-  it('replaces an address everywhere, and tells the owner a new link needs approval', async () => {
-    const w = await world([{ label: 'All but links', actions: ['edit_text', 'remove_link'], result: 'publish' }])
+  it('replaces an address everywhere, and a new link needs no approval', async () => {
+    const w = await world()
     const r = call(w, 'replace_link', { url: SIGNUP, new_url: 'https://new.example.org/winter', everywhere: true, expected_matches: 3, reason: REASON })
     expect(r.result.links_changed).toBe(3)
     expect(JSON.stringify(draftDoc(w))).not.toContain(SIGNUP)
-    expect(r.if_you_publish.outcome).toBe('goes_to_review')
+    expect(r.if_you_publish.outcome).toBe('goes_live')
     expect(await code(() => call(w, 'replace_link', { url: 'https://new.example.org/winter', new_url: 'javascript:alert(1)', everywhere: true, reason: REASON }))).toBe('validation_failed')
   })
 
-  it('lets a rule allow replacing links to one domain only', async () => {
-    const w = await world([{ label: 'Own domain', actions: ['add_link'], result: 'publish', limits: { allowNewLinks: true, allowedLinkDomains: ['new.example.org'] } }])
-    const ok = call(w, 'replace_link', { url: SIGNUP, new_url: 'https://new.example.org/x', everywhere: true, reason: REASON })
-    expect(ok.if_you_publish.outcome).toBe('goes_live')
-    const w2 = await world([{ label: 'Own domain', actions: ['add_link'], result: 'publish', limits: { allowNewLinks: true, allowedLinkDomains: ['new.example.org'] } }])
-    expect(call(w2, 'replace_link', { url: SIGNUP, new_url: 'https://elsewhere.example.net/x', everywhere: true, reason: REASON }).if_you_publish.outcome).toBe('goes_to_review')
+  it('lets a deny rule stop adding links, and nothing else about links', async () => {
+    const w = await world([{ label: 'No new links', actions: ['add_link'], result: 'deny' }])
+    expect(await code(() => call(w, 'replace_link', { url: SIGNUP, new_url: 'https://new.example.org/x', everywhere: true, reason: REASON }))).toBe('rule_denied')
+    const w2 = await world([{ label: 'No new links', actions: ['add_link'], result: 'deny' }])
+    expect(call(w2, 'remove_link', { url: SIGNUP, everywhere: true, reason: REASON }).if_you_publish.outcome).toBe('goes_live')
   })
 
   it('reports links a section cannot lose, and removes the rest on request', async () => {
@@ -193,11 +194,11 @@ describe('sections, details, pages, menus and banner', () => {
     expect(await code(() => call(w, 'set_page_details', { path: '/whats-on', reason: REASON }))).toBe('validation_failed')
   })
 
-  it('creates a page as a draft that needs a person, and discarding removes it', async () => {
-    const w = await world(PUBLISH_ALL.map((r) => ({ ...r, actions: ['edit_text'] })))
+  it('creates a page as a draft, and discarding removes it', async () => {
+    const w = await world()
     const r = call(w, 'create_page', { title: 'Our volunteers', page_type: 'standard', sections: [{ type: 'RichText', props: { content: richTextFromParagraphs(['Thank you.']) } }], reason: REASON })
     expect(r.result.path).toBe('/our-volunteers')
-    expect(r.if_you_publish.outcome).toBe('goes_to_review')
+    expect(r.if_you_publish.outcome).toBe('goes_live')
     const created = call(w, 'get_page', { path: '/our-volunteers' })
     expect(created.page).toMatchObject({ is_live: false, state: 'draft' })
     expect(created.sections.at(-1).type).toBe('RichText')
@@ -363,16 +364,11 @@ describe('sections, details, pages, menus and banner', () => {
 
 describe('custom CSS', () => {
   const SHEET = 'a { text-underline-offset: 0.15em; }'
-  const REASON_CSS = 'Custom CSS always needs a person to review it.'
-  const asSections = (w: World): ChangeTarget => {
-    const page = requirePage(w.ctx, w.pageId)
-    return { type: 'page', id: page.id, label: page.title, path: page.path, actions: ['edit_sections'], revision: page.draftRevision, foreignDraft: false, opIds: [] }
-  }
-  const judge = (w: World) => evaluateTargets(w.ctx, w.agent.token, [asSections(w)])
   async function publishDraft(w: World) {
-    const sub = publishPage(w.ctx, w.admin, w.pageId)
+    publishPage(w.ctx, w.admin, w.pageId)
     await drain(w)
   }
+
   async function thrown(fn: () => unknown): Promise<AppError> {
     try {
       await fn()
@@ -383,37 +379,34 @@ describe('custom CSS', () => {
     throw new Error('expected an error')
   }
 
-  it('writes the author text on the draft and still needs a person under a publish-all rule', async () => {
-    const w = await world(PUBLISH_ALL)
+  it('writes the author text on the draft and publishes it like any other edit: no CSS-only review', async () => {
+    const w = await world()
     const hero = blockOf(w, 'Hero')
     const r = call(w, 'set_block_css', { path: '/events', block_id: hero.id, css: SHEET, reason: REASON })
     expect(blockOf(w, 'Hero').css).toBe(SHEET)
     expect(r.change.targets[0].actions).toEqual(['edit_css'])
-    expect(r.if_you_publish.outcome).toBe('goes_to_review')
-    expect(r.if_you_publish.reasons[0]).toBe(`${REASON_CSS} (the page "Events" (/events))`)
+    expect(r.if_you_publish.outcome).toBe('goes_live')
     const page = call(w, 'get_page', { path: '/events' })
     expect(page.sections.find((s: any) => s.block_id === hero.id)).toMatchObject({ custom_css: true, css: SHEET })
     expect(page.sections.find((s: any) => s.type === 'RichText')).toMatchObject({ custom_css: false })
     expect(page.sections.find((s: any) => s.type === 'RichText').css).toBeUndefined()
     const later = call(w, 'edit_component', { path: '/events', block_id: hero.id, props: { heading: 'Events this winter' }, change_id: r.change.id, reason: REASON })
     expect(later.change.targets[0].actions).toEqual(['edit_css', 'edit_sections'])
-    expect(later.if_you_publish.outcome).toBe('goes_to_review')
     const sent = call(w, 'publish_change', { change_id: r.change.id })
-    expect(sent.result).toMatchObject({ published: false, sent_for_review: true })
-    expect(sent.change.status).toBe('review')
-    const live = readDoc(w.ctx, requirePage(w.ctx, w.pageId).publishedVersionId!)
-    expect(live.blocks.find((b) => b.id === hero.id)?.css).toBeUndefined()
+    expect(sent.result).toMatchObject({ published: true })
+    await drain(w)
+    expect(call(w, 'get_change', { change_id: r.change.id }).change.status).toBe('published')
+    expect(readDoc(w.ctx, requirePage(w.ctx, w.pageId).publishedVersionId!).blocks.find((b) => b.id === hero.id)?.css).toBe(SHEET)
   })
 
-  it('clears CSS with blank text and still needs a person because the action is edit_css', async () => {
-    const w = await world(PUBLISH_ALL)
+  it('clears CSS with blank text', async () => {
+    const w = await world()
     const hero = blockOf(w, 'Hero')
     const set = call(w, 'set_block_css', { path: '/events', block_id: hero.id, css: SHEET, reason: REASON })
     const cleared = call(w, 'set_block_css', { path: '/events', block_id: hero.id, css: '  \n  ', change_id: set.change.id, reason: REASON })
     expect(blockOf(w, 'Hero').css).toBeUndefined()
     expect(cleared.result.custom_css).toBe(false)
-    expect(cleared.if_you_publish.outcome).toBe('goes_to_review')
-    expect(cleared.if_you_publish.reasons).toEqual([REASON_CSS])
+    expect(cleared.if_you_publish.outcome).toBe('goes_live')
     const page = call(w, 'get_page', { path: '/events' })
     expect(page.sections.find((s: any) => s.block_id === hero.id).custom_css).toBe(false)
   })
@@ -455,137 +448,31 @@ describe('custom CSS', () => {
     expect(call(w, 'list_changes', {}).changes).toHaveLength(0)
   })
 
-  it('flags a CSS text change even when the recorded action is edit_sections', async () => {
-    const changed = await world(PUBLISH_ALL)
-    const hero = blockOf(changed, 'Hero')
-    applyPageOps(changed.ctx, changed.admin, changed.pageId, requirePage(changed.ctx, changed.pageId).draftRevision, [{ op: 'set_block_css', blockId: hero.id, css: SHEET }])
-    const changedEv = judge(changed)
-    expect(changedEv.targets[0]!.facts.actions).toEqual(['edit_sections'])
-    expect(changedEv.targets[0]!.facts.floor).toEqual(['custom_css'])
-    expect(changedEv.decision.outcome).toBe('review')
-    expect(changedEv.decision.reasons[0]).toMatch(/^Custom CSS always needs a person to review it\./)
-
-    applyPageOps(changed.ctx, changed.admin, changed.pageId, requirePage(changed.ctx, changed.pageId).draftRevision, [{ op: 'set_block_css', blockId: hero.id, css: '' }])
-    applyPageOps(changed.ctx, changed.admin, changed.pageId, requirePage(changed.ctx, changed.pageId).draftRevision, [{ op: 'add_block', block: { type: 'Quote', props: changed.ctx.registry.get('Quote')!.sample, css: SHEET } }])
-    const added = judge(changed)
-    expect(added.targets[0]!.facts.floor).toContain('custom_css')
-    expect(added.decision.outcome).toBe('review')
-
-    const cleared = await world(PUBLISH_ALL)
-    const liveHero = blockOf(cleared, 'Hero')
-    applyPageOps(cleared.ctx, cleared.admin, cleared.pageId, requirePage(cleared.ctx, cleared.pageId).draftRevision, [{ op: 'set_block_css', blockId: liveHero.id, css: SHEET }])
-    await publishDraft(cleared)
-    applyPageOps(cleared.ctx, cleared.admin, cleared.pageId, requirePage(cleared.ctx, cleared.pageId).draftRevision, [{ op: 'set_block_css', blockId: liveHero.id, css: '' }])
-    const clearedEv = judge(cleared)
-    expect(clearedEv.targets[0]!.facts.floor).toEqual(['custom_css'])
-    expect(clearedEv.decision.outcome).toBe('review')
-  })
-
-  const SECTIONS = [{ label: 'Sections', actions: ['edit_sections'], result: 'publish' }]
-
-  async function publishCss(w: World) {
+  it('lets a deny rule refuse removal of a section that has CSS before a draft is written', async () => {
+    const w = await world([{ label: 'No sections', actions: ['edit_sections'], result: 'deny' }])
     const hero = blockOf(w, 'Hero')
     applyPageOps(w.ctx, w.admin, w.pageId, requirePage(w.ctx, w.pageId).draftRevision, [{ op: 'set_block_css', blockId: hero.id, css: SHEET }])
     await publishDraft(w)
-    return hero.id
-  }
-
-  it('sends removal of a section that has CSS to review under an edit_sections publish rule', async () => {
-    const w = await world(SECTIONS)
-    const heroId = await publishCss(w)
-    const r = call(w, 'remove_component', { path: '/events', block_id: heroId, reason: REASON })
-    expect(r.change.targets[0].actions).toEqual(['edit_sections'])
-    expect(r.if_you_publish.outcome).toBe('goes_to_review')
-    expect(r.if_you_publish.reasons[0]).toMatch(/^Custom CSS always needs a person to review it\./)
-    const ev = judge(w)
-    expect(ev.targets[0]!.facts.actions).toEqual(['edit_sections'])
-    expect(ev.targets[0]!.facts.floor).toContain('custom_css')
-    expect(ev.decision.outcome).toBe('review')
-    const sent = call(w, 'publish_change', { change_id: r.change.id })
-    expect(sent.result).toMatchObject({ published: false, sent_for_review: true })
-    expect(sent.change.status).toBe('review')
-    const live = readDoc(w.ctx, requirePage(w.ctx, w.pageId).publishedVersionId!)
-    expect(live.blocks.find((b) => b.id === heroId)?.css).toBe(SHEET)
-  })
-
-  it('sends removal of a section that has CSS to review under always-allow', async () => {
-    const w = await world([])
-    await publishCss(w)
-    enableAlwaysAllow(w.ctx, w.admin, w.tokenId, { permanent: true, siteName: 'Test charity', password: PASSWORD_FOR_TESTS })
-    w.agent = authenticateAgent(w.ctx, w.secret, null)
-    const heroId = blockOf(w, 'Hero').id
-    const r = call(w, 'remove_component', { path: '/events', block_id: heroId, reason: REASON })
-    expect(r.if_you_publish.outcome).toBe('goes_to_review')
-    expect(r.if_you_publish.always_allow).toBe(false)
-    expect(r.if_you_publish.reasons[0]).toMatch(/^Custom CSS always needs a person to review it\./)
-    const ev = judge(w)
-    expect(ev.targets[0]!.facts.floor).toContain('custom_css')
-    expect(ev.decision.outcome).toBe('review')
-    expect(ev.decision.viaAlwaysAllow).toBe(false)
-  })
-
-  it('sends removal of a section that has CSS to review under a publish rule for every action', async () => {
-    const w = await world(PUBLISH_ALL)
-    const heroId = await publishCss(w)
-    applyPageOps(w.ctx, w.admin, w.pageId, requirePage(w.ctx, w.pageId).draftRevision, [{ op: 'remove_block', blockId: heroId }])
-    const ev = judge(w)
-    expect(ev.targets[0]!.facts.actions).toEqual(['edit_sections'])
-    expect(ev.targets[0]!.facts.floor).toContain('custom_css')
-    expect(ev.decision.outcome).toBe('review')
-    expect(ev.decision.reasons[0]).toMatch(/^Custom CSS always needs a person to review it\./)
-  })
-
-  it('still auto-publishes removal of a section that has no CSS under an edit_sections publish rule', async () => {
-    const w = await world(SECTIONS)
-    const richId = blockOf(w, 'RichText').id
-    const r = call(w, 'remove_component', { path: '/events', block_id: richId, reason: REASON })
-    expect(r.if_you_publish.outcome).toBe('goes_live')
-    const ev = judge(w)
-    expect(ev.targets[0]!.facts.floor).not.toContain('custom_css')
-    expect(ev.decision.outcome).toBe('publish')
-  })
-
-  it('lets a deny rule refuse removal of a section that has CSS before a draft is written', async () => {
-    const w = await world([{ label: 'No sections', actions: ['edit_sections'], result: 'deny' }, { label: 'Everything', actions: '*', result: 'publish' }])
-    const heroId = await publishCss(w)
     const before = JSON.stringify(draftDoc(w))
-    expect(await code(() => call(w, 'remove_component', { path: '/events', block_id: heroId, reason: REASON }))).toBe('rule_denied')
+    expect(await code(() => call(w, 'remove_component', { path: '/events', block_id: hero.id, reason: REASON }))).toBe('rule_denied')
     expect(JSON.stringify(draftDoc(w))).toBe(before)
     expect(call(w, 'list_changes', {}).changes).toHaveLength(0)
   })
 
-  it('treats a page restore that drops a CSS section as a CSS change, including for undo', async () => {
-    const w = await world(PUBLISH_ALL)
-    const beforeId = requirePage(w.ctx, w.pageId).publishedVersionId!
-    applyPageOps(w.ctx, w.admin, w.pageId, requirePage(w.ctx, w.pageId).draftRevision, [{ op: 'add_block', block: { type: 'Quote', props: w.ctx.registry.get('Quote')!.sample, css: SHEET } }])
+  it('publishes removal of a section that has CSS, and an undo puts it back, both without a person', async () => {
+    const w = await world()
+    const hero = blockOf(w, 'Hero')
+    applyPageOps(w.ctx, w.admin, w.pageId, requirePage(w.ctx, w.pageId).draftRevision, [{ op: 'set_block_css', blockId: hero.id, css: SHEET }])
     await publishDraft(w)
-    restoreVersion(w.ctx, w.admin, w.pageId, beforeId)
-    const ev = evaluateTargets(w.ctx, w.agent.token, [asSections(w)], { actions: ['undo_change'] })
-    expect(ev.targets[0]!.facts.actions).toEqual(['undo_change'])
-    expect(ev.targets[0]!.facts.floor).toContain('custom_css')
-    expect(ev.decision.outcome).toBe('review')
-    expect(ev.decision.reasons[0]).toMatch(/^Custom CSS always needs a person to review it\./)
-  })
-
-  it('sends an undo that removes a section added with CSS to review', async () => {
-    const { approveWholeChange } = await import('../server/services/agent/admin')
-    const w = await world([{ label: 'Sections and undo', actions: ['edit_sections', 'undo_change'], result: 'publish' }])
-    const add = call(w, 'add_component', { path: '/events', type: 'Quote', props: w.ctx.registry.get('Quote')!.sample, reason: REASON })
-    const quoteId = add.result.sections_now.find((s: { type: string }) => s.type === 'Quote').block_id as string
-    const set = call(w, 'set_block_css', { path: '/events', block_id: quoteId, css: SHEET, change_id: add.change.id, reason: REASON })
-    expect(set.if_you_publish.outcome).toBe('goes_to_review')
-    const sent = call(w, 'publish_change', { change_id: add.change.id })
-    expect(sent.result.sent_for_review).toBe(true)
-    approveWholeChange(w.ctx, w.admin, add.change.id)
+    const r = call(w, 'remove_component', { path: '/events', block_id: hero.id, reason: REASON })
+    expect(r.if_you_publish.outcome).toBe('goes_live')
+    call(w, 'publish_change', { change_id: r.change.id })
     await drain(w)
-    const published = call(w, 'get_change', { change_id: add.change.id })
-    expect(published.change.status).toBe('published')
-    const u = call(w, 'undo_change', { change_id: add.change.id, reason: REASON })
-    expect(u.result.undo_goes_live).toBe(false)
-    expect(u.result.undo_sent_for_review).toBe(true)
-    expect(u.decision.reasons[0]).toMatch(/^Custom CSS always needs a person to review it\./)
-    const live = readDoc(w.ctx, requirePage(w.ctx, w.pageId).publishedVersionId!)
-    expect(live.blocks.find((b) => b.id === quoteId)?.css).toBe(SHEET)
+    expect(readDoc(w.ctx, requirePage(w.ctx, w.pageId).publishedVersionId!).blocks.find((b) => b.id === hero.id)).toBeUndefined()
+    const u = call(w, 'undo_change', { change_id: r.change.id, reason: REASON })
+    expect(u.result.undo_goes_live).toBe(true)
+    await drain(w)
+    expect(readDoc(w.ctx, requirePage(w.ctx, w.pageId).publishedVersionId!).blocks.find((b) => b.id === hero.id)?.css).toBe(SHEET)
   })
 })
 

@@ -171,9 +171,9 @@ describe('set_footer', () => {
     expect(JSON.stringify(call(w, 'get_site_part', { kind: 'footer' }))).not.toContain('old@example.org')
   })
 
-  it('goes to a person without an edit_footer rule, and refuses bad values without making a change', async () => {
-    const w = await withFooter([{ label: 'Text', actions: ['edit_text'], result: 'publish' }])
-    expect(call(w, 'set_footer', { charity_number: '12345', reason: REASON }).if_you_publish.outcome).toBe('goes_to_review')
+  it('obeys a deny rule for edit_footer, and refuses bad values without making a change', async () => {
+    const w = await withFooter([{ label: 'Leave the footer', actions: ['edit_footer'], result: 'deny' }])
+    expect(await code(() => call(w, 'set_footer', { charity_number: '12345', reason: REASON }))).toBe('rule_denied')
     const w2 = await withFooter()
     expect(await code(() => call(w2, 'set_footer', { contact: { phone: 'call us!' }, reason: REASON }))).toBe('validation_failed')
     expect(await code(() => call(w2, 'set_footer', { social: [{ network: 'x', url: 'http://x.com/a' }], reason: REASON }))).toBe('validation_failed')
@@ -320,29 +320,23 @@ describe('set_header', () => {
     expect(await code(() => call(bare, 'get_site_part', { kind: 'header' }))).toBe('not_found')
   })
 
-  it('publishes a new small link only when the rule allows new links, and see-through or the heart do not count as a new link', async () => {
-    const allow = await withHeader([{ label: 'Header', actions: ['edit_header'], result: 'publish', limits: { allowNewLinks: true } }])
+  it('publishes a new small link like any other header change, with no rule needed', async () => {
+    const allow = await withHeader()
     const published = call(allow, 'set_header', { utility: { label: 'Helpline', url: 'https://example.org/help' }, reason: REASON })
     expect(published.if_you_publish.outcome).toBe('goes_live')
     call(allow, 'publish_change', { change_id: published.change.id })
     await drain(allow)
     expect(call(allow, 'get_site_part', { kind: 'header' }).document.utility).toEqual({ label: 'Helpline', target: { type: 'url', url: 'https://example.org/help' } })
 
-    const review = await withHeader([{ label: 'Header', actions: ['edit_header'], result: 'publish' }])
-    const held = call(review, 'set_header', { utility: { label: 'Helpline', url: 'https://example.org/help' }, reason: REASON })
-    expect(held.if_you_publish.outcome).toBe('goes_to_review')
-    expect(held.if_you_publish.reasons.join(' ')).toMatch(/adds a link/)
-    expect(held.result.header_now.utility.label).toBe('Helpline')
-
-    const seeThrough = await withHeader([{ label: 'Header', actions: ['edit_header'], result: 'publish' }])
+    const seeThrough = await withHeader()
     expect(call(seeThrough, 'set_header', { over_hero: true, reason: REASON }).if_you_publish.outcome).toBe('goes_live')
-    const heart = await withHeader([{ label: 'Header', actions: ['edit_header'], result: 'publish' }])
+    const heart = await withHeader()
     const hearted = call(heart, 'set_header', { icon: 'heart', reason: REASON })
     expect(hearted.if_you_publish.outcome).toBe('goes_live')
     expect(hearted.result.header_now.cta).toEqual({ ...HEADER.cta, icon: 'heart' })
 
-    const footerOnly = await withHeader([{ label: 'Footer only', actions: ['edit_header'], result: 'publish', targets: { siteParts: ['footer'] } }])
-    expect(call(footerOnly, 'set_header', { over_hero: true, reason: REASON }).if_you_publish.outcome).toBe('goes_to_review')
+    const headerDenied = await withHeader([{ label: 'Not the header', actions: ['edit_header'], result: 'deny', targets: { siteParts: ['header'] } }])
+    expect(await code(() => call(headerDenied, 'set_header', { over_hero: true, reason: REASON }))).toBe('rule_denied')
   })
 
   it('obeys a deny rule for edit_header and does not make a change', async () => {

@@ -15,7 +15,7 @@ const emit = defineEmits<{ submitted: [] }>()
 
 const { user } = useSession()
 const canCss = computed(() => !!user.value && can(user.value, 'design.css'))
-const canPublish = computed(() => !!user.value && can(user.value, 'page.publish') && stateAllowsPublish(props.editor.state))
+const canPublish = computed(() => !!user.value && can(user.value, 'page.edit') && stateAllowsPublish(props.editor.state))
 
 function onCssSave(css: string) {
   const id = props.editor.selectedId

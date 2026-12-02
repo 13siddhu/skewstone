@@ -23,14 +23,14 @@ async function expectErr(fn: () => unknown, code: string) {
 
 const handlers = { publish: createPublishHandler(), send_email: { run: () => ({ skipped: true }) }, purge_cache: { run: () => ({ skipped: true }) } }
 
-function campaign(s: ReturnType<typeof setup>, by = s.editor) {
-  const { page } = createPage(s.ctx, by, { title: 'Winter appeal', template: 'campaign' })
+function campaign(s: ReturnType<typeof setup>, by = s.editor, title = 'Winter appeal') {
+  const { page } = createPage(s.ctx, by, { title, template: 'campaign' })
   const r = applyPageOps(s.ctx, by, page.id, 0, [{ op: 'add_block', block: { type: 'Hero', props: { heading: 'Keep them warm', image: IMG } } }])
   return { page, revision: r.revision, heroId: r.doc.blocks[0]!.id }
 }
 
-function ready(s: ReturnType<typeof setup>, by = s.editor) {
-  const { page, revision, heroId } = campaign(s, by)
+function ready(s: ReturnType<typeof setup>, by = s.editor, title = 'Winter appeal') {
+  const { page, revision, heroId } = campaign(s, by, title)
   applyPageOps(s.ctx, by, page.id, revision, [
     { op: 'add_block', block: { type: 'DonationEmbed', props: { embed: EMB } } },
     { op: 'update_props', blockId: heroId, props: { image: IMG } },
@@ -45,25 +45,51 @@ async function goLive(s: ReturnType<typeof setup>, pageId: string, by = s.approv
 }
 
 describe('publish is the last gate', () => {
-  it('an editor cannot publish, even a page they wrote', async () => {
+  it('access is the only rule: an editor publishes a page they wrote, and the record says who and how', async () => {
     const s = setup()
     const page = ready(s, s.editor)
-    expect(can(s.editor, 'page.publish')).toBe(false)
-    await expectErr(() => publishPage(s.ctx, s.editor, page.id), 'forbidden')
-    expect(getPage(s.ctx, page.id).page.workflowState).toBe('draft')
+    expect(can(s.editor, 'page.edit')).toBe(true)
+    const sub = await goLive(s, page.id, s.editor)
+    expect(getPage(s.ctx, page.id).page.workflowState).toBe('published')
+    expect(getPage(s.ctx, page.id).page.publishedVersionId).toBe(sub.versionId)
+    const record = s.ctx.db.select().from(reviews).where(eq(reviews.id, sub.reviewId)).get()!
+    expect(record.state).toBe('published')
+    expect(record.submittedBy).toBe(s.editor.id)
+    expect(record.decidedBy).toBe(s.editor.id)
   })
 
-  it('an approver can publish their own work, and an operator can too', async () => {
+  it('an approver, an admin and an operator publish their own work too, and the audit log carries who and via', async () => {
     const s = setup()
     const page = ready(s, s.approver)
     const sub = await goLive(s, page.id, s.approver)
     expect(getPage(s.ctx, page.id).page.workflowState).toBe('published')
     expect(getPage(s.ctx, page.id).page.publishedVersionId).toBe(sub.versionId)
-    const record = s.ctx.db.select().from(reviews).where(eq(reviews.id, sub.reviewId)).get()!
-    expect(record.state).toBe('published')
-    expect(record.submittedBy).toBe(s.approver.id)
-    expect(record.decidedBy).toBe(s.approver.id)
-    expect(s.ctx.db.select().from(auditEvents).all().some((e) => e.action === 'publish.requested' && e.actorId === s.approver.id)).toBe(true)
+    const publishes = () => s.ctx.db.select().from(auditEvents).all().filter((e) => e.action === 'publish.requested')
+    const first = publishes().find((e) => e.actorId === s.approver.id)!
+    expect((first.details as { via?: string }).via).toBe('human')
+  })
+
+  it('the assistant and an agent token publish as the person they act for: same check, via recorded, never more than that person', async () => {
+    const s = setup()
+    const forAi = ready(s)
+    const asAi = { ...s.editor, aiSessionId: 'ses_1' }
+    await goLive(s, forAi.id, asAi)
+    expect(getPage(s.ctx, forAi.id).page.workflowState).toBe('published')
+
+    const forToken = ready(s, s.editor, 'Spring appeal')
+    const asToken = { ...s.editor, agent: { tokenId: 'tok_1', tokenName: 'Copy bot' } }
+    await goLive(s, forToken.id, asToken)
+    expect(getPage(s.ctx, forToken.id).page.workflowState).toBe('published')
+
+    const vias = s.ctx.db.select().from(auditEvents).all().filter((e) => e.action === 'publish.requested').map((e) => (e.details as { via?: string }).via)
+    expect(vias).toEqual(['ai', 'token'])
+
+    // Exactly the user's access: a user who cannot edit cannot publish, and neither can the AI or a token acting as them.
+    const reader = { ...s.editor, role: 'none' as const, isOperator: false }
+    const page = ready(s, s.editor, 'Summer appeal')
+    await expectErr(() => publishPage(s.ctx, reader, page.id), 'forbidden')
+    await expectErr(() => publishPage(s.ctx, { ...reader, aiSessionId: 'ses_2' }, page.id), 'forbidden')
+    await expectErr(() => publishPage(s.ctx, { ...reader, agent: { tokenId: 'tok_2', tokenName: 'x' } }, page.id), 'forbidden')
   })
 
   it('an approver can publish a draft an editor wrote', async () => {
@@ -84,12 +110,6 @@ describe('publish is the last gate', () => {
     ])
     const e2 = await expectErr(() => publishPage(s.ctx, s.approver, page.id), 'validation_failed')
     expect(e2.fields?.[0]?.message).toMatch(/alt text/)
-  })
-
-  it('the assistant cannot publish, even when the session belongs to an admin', async () => {
-    const s = setup()
-    const page = ready(s)
-    await expectErr(() => publishPage(s.ctx, { ...s.admin, aiSessionId: 'ses_1' }, page.id), 'forbidden')
   })
 
   it('publishes through the job, records a release, and then allows a new draft', async () => {
@@ -153,13 +173,12 @@ describe('publish is the last gate', () => {
     expect(s.ctx.db.select().from(auditEvents).all().some((e) => e.action === 'site.rolled_back')).toBe(true)
   })
 
-  it('unpublish takes a page offline through the publish queue and can leave a redirect', async () => {
+  it('unpublish needs only edit access, goes through the publish queue and can leave a redirect', async () => {
     const s = setup()
     const a = createPage(s.ctx, s.editor, { title: 'Old', template: 'standard' }).page
     applyPageOps(s.ctx, s.editor, a.id, 0, [{ op: 'add_block', block: { type: 'Quote', props: { text: 'x' } } }])
     await goLive(s, a.id)
-    await expectErr(() => unpublishPage(s.ctx, s.editor, a.id), 'forbidden')
-    unpublishPage(s.ctx, s.approver, a.id, '/')
+    unpublishPage(s.ctx, s.editor, a.id, '/')
     while (await runJobsOnce(s.ctx, handlers)) {}
     const p = getPage(s.ctx, a.id).page
     expect(p.workflowState).toBe('unpublished')

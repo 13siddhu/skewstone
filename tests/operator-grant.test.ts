@@ -85,7 +85,7 @@ describe('an operator has full access, with or without a site role', () => {
   })
 
   it('a person who is not an operator still gets only what their role gives', () => {
-    expect(can({ role: 'editor', isOperator: false }, 'review.decide')).toBe(false)
+    expect(can({ role: 'editor', isOperator: false }, 'template.edit')).toBe(false)
     expect(can({ role: 'approver', isOperator: false }, 'users.manage')).toBe(false)
     for (const action of ACTION_NAMES) expect(can({ role: 'none', isOperator: false }, action), action).toBe(false)
   })
@@ -117,14 +117,17 @@ describe('an operator has full access, with or without a site role', () => {
     expect(getPage(w.ctx, page.id).page.workflowState).toBe('unpublished')
   })
 
-  it('an operator can publish their own work; an editor still cannot', () => {
+  it('an operator can publish their own work, and so can an editor: edit access is publish access', () => {
     const w = world()
     const op = actorOf(createUser(w.ctx, { email: 'noc2@example.org', name: 'NOC', role: 'none', isOperator: true, password: 'a-long-test-password' }).user)
     const { page } = createPage(w.ctx, op, { title: 'By the operator', template: 'campaign' })
     const r = applyPageOps(w.ctx, op, page.id, 0, [{ op: 'add_block', block: { type: 'Hero', props: { heading: 'Hi', image: IMG } } }])
     applyPageOps(w.ctx, op, page.id, r.revision, [{ op: 'add_block', block: { type: 'DonationEmbed', props: { embed: EMB } } }])
-    expect(code(() => publishPage(w.ctx, w.editor, page.id))).toBe('forbidden')
     expect(code(() => publishPage(w.ctx, op, page.id))).toBe('ok')
+    const { page: theirs } = createPage(w.ctx, w.editor, { title: 'By the editor', template: 'campaign' })
+    const e = applyPageOps(w.ctx, w.editor, theirs.id, 0, [{ op: 'add_block', block: { type: 'Hero', props: { heading: 'Hi', image: IMG } } }])
+    applyPageOps(w.ctx, w.editor, theirs.id, e.revision, [{ op: 'add_block', block: { type: 'DonationEmbed', props: { embed: EMB } } }])
+    expect(code(() => publishPage(w.ctx, w.editor, theirs.id))).toBe('ok')
   })
 
   it('an operator with no site role passes the user-management check too, and manages users', () => {

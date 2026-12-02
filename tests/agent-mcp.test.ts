@@ -162,7 +162,7 @@ describe('rules inside the agent context budget', () => {
   it('refuses rules too long to load, and get_site with the longest rules still fits', async () => {
     const w = await world()
     const paths = Array.from({ length: 50 }, (_, i) => `/a-long-section-name-for-budget-tests/page-${i}/*`)
-    const rule = (i: number) => ({ label: `Rule ${i}`, actions: ['edit_text'], result: 'publish', targets: { pagePaths: paths } })
+    const rule = (i: number) => ({ label: `Rule ${i}`, actions: ['edit_text'], result: 'deny', targets: { pagePaths: paths } })
     const big = Array.from({ length: 50 }, (_, i) => rule(i))
     expect(JSON.stringify(big).length).toBeGreaterThan(AGENT_RULES_MAX_CHARS)
     expect(() => createAgentToken(w.ctx, w.admin, { name: 'Too many rules', access: 'draft', rules: big } as never)).toThrow(/too long for an AI/)
@@ -172,5 +172,28 @@ describe('rules inside the agent context budget', () => {
     const made = createAgentToken(w.ctx, w.admin, { name: 'Many rules', access: 'draft', rules: fits } as never)
     const agent = authenticateAgent(w.ctx, made.secret, null)
     expect(JSON.stringify(getSite(w.ctx, agent), null, 2).length).toBeLessThan(budgetChars(AGENT_BUDGET_TOKENS.rules))
+  })
+})
+
+describe('process is hinted to the AI, never enforced', () => {
+  const hinted = ['publish_change', 'undo_change', 'create_pages', 'remove_link', 'remove_component', 'remove_menu_item', 'edit_text', 'replace_link']
+
+  it('puts a soft "not enforced" hint on the publish, delete and bulk-edit tools', () => {
+    for (const name of hinted) {
+      const op = OPERATIONS.find((o) => o.name === name)
+      expect(op, name).toBeDefined()
+      expect(toolDescription(op!), name).toMatch(/not enforced/i)
+    }
+  })
+
+  it('says in the server instructions that the person is responsible and that confirming is a suggestion', () => {
+    expect(SERVER_INSTRUCTIONS).toMatch(/responsible/i)
+    expect(SERVER_INSTRUCTIONS).toMatch(/not enforced/i)
+    expect(SERVER_INSTRUCTIONS).toMatch(/no approval step|exactly their access/i)
+  })
+
+  it('has no tool that asks a person to approve, review or request a publish', () => {
+    const names = OPERATIONS.map((o) => o.name)
+    for (const gone of ['request_publish', 'approve_change', 'submit_for_review']) expect(names).not.toContain(gone)
   })
 })

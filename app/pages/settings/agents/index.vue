@@ -21,7 +21,6 @@ const router = useRouter()
 const tab = computed<Tab>(() => (TABS.some((t) => t.key === route.query.tab) ? (route.query.tab as Tab) : 'tokens'))
 const message = ref('')
 const error = ref('')
-const siteName = ref('')
 
 function say(text: string) {
   error.value = ''
@@ -36,14 +35,6 @@ function open(key: Tab) {
   error.value = ''
   void router.replace({ query: key === 'tokens' ? {} : { tab: key } })
 }
-
-onMounted(async () => {
-  try {
-    siteName.value = (await api<{ name: string }>('/settings')).name ?? ''
-  } catch {
-    /* the always-allow dialog will say it cannot confirm */
-  }
-})
 </script>
 
 <template>
@@ -70,7 +61,7 @@ onMounted(async () => {
     </nav>
     <FwbAlert v-if="error" type="danger" class="mb-4">{{ error }}</FwbAlert>
     <FwbAlert v-else-if="message" type="success" class="mb-4">{{ message }}</FwbAlert>
-    <AgentTokens v-if="tab === 'tokens'" :site-name="siteName" @message="say" @error="fail" />
+    <AgentTokens v-if="tab === 'tokens'" @message="say" @error="fail" />
     <AgentChanges v-else-if="tab === 'changes'" @message="say" @error="fail" />
     <AgentActivity v-else-if="tab === 'activity'" @error="fail" />
     <AgentAlerts v-else @message="say" @error="fail" />

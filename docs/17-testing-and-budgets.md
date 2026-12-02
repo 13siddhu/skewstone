@@ -40,7 +40,7 @@ The speed advisor in the builder uses the same numbers, so what CI enforces on s
 
 The same checks run in the editor (as warnings while you work), at submit, and on the review screen.
 
-**Blocking** (cannot submit until fixed; an approver can override with a reason, which is logged):
+**Blocking** (cannot publish until fixed; anyone who may edit can override with a reason, which is logged):
 
 - An image with no alt text that is not marked decorative.
 - A required section missing for the template.

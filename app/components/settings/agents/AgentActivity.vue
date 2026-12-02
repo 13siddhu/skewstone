@@ -32,14 +32,10 @@ function detail(e: AgentAuditItem): string {
   if (typeof d.code === 'string') bits.push(String(d.code))
   if (typeof d.message === 'string') bits.push(d.message)
   if (typeof d.title === 'string') bits.push(d.title)
-  if (d.permanent === true) bits.push('permanent, no end date')
-  if (typeof d.until === 'string') bits.push(`until ${when(d.until)}`)
-  if (d.wasPermanent === true) bits.push('it had been permanent')
   if (typeof d.name === 'string' && !bits.length) bits.push(d.name)
   return bits.join(' · ')
 }
 const flag = (e: AgentAuditItem) => e.action === 'agent.call.blocked' || e.action === 'agent.token.auto_paused'
-const permanent = (e: AgentAuditItem) => e.action === 'agent.token.always_allow_on' && e.details?.permanent === true
 
 onMounted(load)
 </script>
@@ -52,7 +48,7 @@ onMounted(load)
     <ul v-else class="m-0 list-none divide-y divide-gray-200 dark:divide-gray-700 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-0" data-testid="agent-activity">
       <li v-for="e in items" :key="e.id" class="px-4 py-3 text-sm">
         <div class="flex flex-wrap items-center gap-2">
-          <span class="font-medium" :class="flag(e) ? 'text-red-700 dark:text-red-300' : permanent(e) ? 'text-amber-700 dark:text-amber-300' : 'text-gray-900 dark:text-gray-100'">{{ AUDIT_LABELS[e.action] ?? e.action }}</span>
+          <span class="font-medium" :class="flag(e) ? 'text-red-700 dark:text-red-300' : 'text-gray-900 dark:text-gray-100'">{{ AUDIT_LABELS[e.action] ?? e.action }}</span>
           <span v-if="e.tokenName" class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-700 dark:bg-gray-700 dark:text-gray-200">{{ e.tokenName }}</span>
           <span class="text-xs text-gray-500 dark:text-gray-400">{{ when(e.at) }}</span>
         </div>

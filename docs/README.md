@@ -37,7 +37,7 @@ Each with an ADR in [decisions/](decisions/):
 - No Varnish, Cloudflare mandatory: [ADR 0002](decisions/0002-no-varnish-cloudflare-mandatory.md)
 - Static output served by nginx: [ADR 0003](decisions/0003-static-output.md)
 - Compile once, render only changed pages: [ADR 0004](decisions/0004-incremental-publish.md)
-- Rollback follows releases; Publish is the last gate (no two-person review): [ADR 0005](decisions/0005-rollback-and-approval.md)
+- Rollback follows releases; Publish is the last gate, and access is the only rule (no approvers): [ADR 0005](decisions/0005-rollback-and-approval.md)
 - Custom code in a `site/` layer: [ADR 0006](decisions/0006-site-layer.md)
 - One site per install, operator role, Cloudflare Access: [ADR 0007](decisions/0007-single-site-install.md)
 - Editor shape for v1: [ADR 0008](decisions/0008-editor-shape.md)

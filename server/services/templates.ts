@@ -111,7 +111,7 @@ function assertKnownBlocks(ctx: ServiceCtx, doc: TemplateRules) {
 }
 
 export function createTemplateDraft(ctx: ServiceCtx, actor: ActingAs, input: { key: string; rules: TemplateRules }) {
-  if (actor.aiSessionId || !can(actor, 'template.edit')) throw forbidden('Only admins can change page types.')
+  if (!can(actor, 'template.edit')) throw forbidden('You can\'t change page types.')
   const key = input.key.trim().toLowerCase()
   if (!/^[a-z][a-z0-9-]{0,39}$/.test(key)) throw new AppError('validation_failed', 'Use a short key like "campaign", starting with a letter.', [{ path: 'key', message: 'Use letters, numbers and hyphens.' }])
   const parsed = templateRulesSchema.parse(input.rules)
@@ -131,7 +131,7 @@ export function createTemplateDraft(ctx: ServiceCtx, actor: ActingAs, input: { k
 }
 
 export function editTemplate(ctx: ServiceCtx, actor: ActingAs, id: string, baseRevision: number, doc: unknown) {
-  if (actor.aiSessionId || !can(actor, 'template.edit')) throw forbidden('Only admins can change page types.')
+  if (!can(actor, 'template.edit')) throw forbidden('You can\'t change page types.')
   return inTx(ctx, () => {
     const pack = requireTemplate(ctx, id)
     if (pack.workflowState === 'approved') throw new AppError('invalid_state', 'This is being published. Try again in a moment.')

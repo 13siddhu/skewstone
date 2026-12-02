@@ -11,14 +11,13 @@ import { readSettings } from '../../shared/settings'
 import { canPublish, restingState, type WorkflowState } from '../../shared/workflow'
 import { brandPacks, pages, reviewComments, reviews, siteParts, sites, templates, users } from '../db/schema'
 import { audit } from './audit'
-import { inTx, iso, type ActingAs, type ServiceCtx } from './context'
+import { inTx, iso, viaOf, type ActingAs, type ServiceCtx } from './context'
 import { AppError, forbidden, notFound } from './errors'
 import { enqueueJob } from './jobs'
 import { readDoc, requirePage, sealDraft } from './pages'
 import { getOrCreateBrand, readBrandDoc } from './brand'
 import { readSitePartDoc, requireSitePart, sitePartChecks } from './site-parts'
 import { brandContrastChecks } from '../../shared/brand'
-import { assertCanApproveCustomCss } from './css-gate'
 import { getTemplateRules, readTemplateDoc, requireTemplate } from './templates'
 import { templateChecks } from '../../shared/templates'
 
@@ -112,8 +111,6 @@ export function checksFor(ctx: ServiceCtx, template: string, doc: PageDoc) {
   return checks
 }
 
-export type PublishVia = 'person' | 'agent' | 'admin_undo'
-
 export function sealPageForPublish(ctx: ServiceCtx, actor: ActingAs, pageId: string, input: { overrideReason?: string } = {}) {
   const page = requirePage(ctx, pageId)
   if (!canPublish(page.workflowState)) throw new AppError('invalid_state', 'This page is being published. Try again in a moment.')
@@ -122,7 +119,6 @@ export function sealPageForPublish(ctx: ServiceCtx, actor: ActingAs, pageId: str
   const checks = checksFor(ctx, page.template, doc)
   if (checks.blocking.length) {
     if (!input.overrideReason) throw new AppError('validation_failed', 'Fix these before publishing.', checks.blocking, { warnings: checks.warnings })
-    if (!can(actor, 'page.publish')) throw forbidden('Only approvers and admins can publish with problems left in.')
   }
   const live = page.publishedVersionId ? readDoc(ctx, page.publishedVersionId) : null
   const changes = summariseDiff(diffPages(live, doc), (t) => ctx.registry.get(t)?.label.toLowerCase() ?? t)
@@ -138,15 +134,15 @@ export function sealPageForPublish(ctx: ServiceCtx, actor: ActingAs, pageId: str
 export function queuePublish(
   ctx: ServiceCtx,
   actor: ActingAs,
-  input: { type: ReviewTarget['type']; id: string; versionId: string; summary: string; note?: string; overrideReason?: string; basis?: string; via: PublishVia },
+  input: { type: ReviewTarget['type']; id: string; versionId: string; summary: string; note?: string; overrideReason?: string; basis?: string },
 ) {
   return inTx(ctx, () => {
     const target = loadReviewTarget(ctx, input.type, input.id)
     const checks = targetChecks(ctx, target, input.versionId)
     if (checks.blocking.length && !input.overrideReason) throw new AppError('validation_failed', 'There are problems to fix first.', checks.blocking)
-    assertCanApproveCustomCss(ctx, actor, { targetType: input.type, targetId: input.id, versionId: input.versionId })
     const id = newId('review', ctx.now().getTime())
     const jobId = enqueueJob(ctx, 'publish', { reviewId: id }, { createdBy: actor.id })
+    // The person it ran as (an agent token is recorded as the token). The audit event says whether it was a human, the assistant or a token.
     const by = actor.agent ? `agent:${actor.agent.tokenId}` : actor.id
     ctx.db
       .insert(reviews)
@@ -170,8 +166,7 @@ export function queuePublish(
       })
       .run()
     setTargetState(ctx, target, 'approved')
-    const action = input.via === 'agent' ? 'review.approved_by_rule' : input.via === 'admin_undo' ? 'review.approved_admin_undo' : 'publish.requested'
-    audit(ctx, actor, action, { type: target.type, id: target.id }, { publishId: id, reviewId: id, versionId: input.versionId, via: input.via, basis: input.basis ?? null, overrideReason: input.overrideReason ?? null })
+    audit(ctx, actor, 'publish.requested', { type: target.type, id: target.id }, { publishId: id, reviewId: id, versionId: input.versionId, via: viaOf(actor), basis: input.basis ?? null, overrideReason: input.overrideReason ?? null })
     return { publishId: id, reviewId: id, versionId: input.versionId, jobId, summary: input.summary, warnings: checks.warnings }
   })
 }
@@ -215,7 +210,7 @@ function namesById(ctx: ServiceCtx, ids: string[]): Map<string, string> {
 }
 
 function decidedByName(names: Map<string, string>, id: string): string {
-  return id.startsWith('agent:') ? 'An agent, by rule' : (names.get(id) ?? 'Someone')
+  return id.startsWith('agent:') ? 'An agent, as its owner' : (names.get(id) ?? 'Someone')
 }
 
 function targetTitle(ctx: ServiceCtx, type: ReviewRow['targetType'], id: string): string {

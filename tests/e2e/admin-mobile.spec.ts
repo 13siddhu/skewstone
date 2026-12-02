@@ -48,19 +48,19 @@ async function visitReviewFlows(page: Page, scheme: 'light' | 'dark') {
   const nav = page.getByRole('navigation', { name: 'Builder' })
   await expect(nav).toBeInViewport()
   await page.screenshot({ path: shot(`admin-mobile-nav-${scheme}.png`) })
-  await nav.getByRole('link', { name: /Approvals/ }).click()
+  await nav.getByRole('link', { name: /Publish history/ }).click()
   await expect(nav).not.toBeInViewport()
-  await expect(page.getByRole('heading', { name: 'Approvals' })).toBeVisible({ timeout: 20_000 })
+  await expect(page.getByRole('heading', { name: 'Publish history' })).toBeVisible({ timeout: 20_000 })
   await assertNoHorizontalOverflow(page)
   await page.screenshot({ path: shot(`admin-mobile-approvals-${scheme}.png`), fullPage: true })
 
   const reviewLink = page.locator('a[href^="/approvals/"]').first()
   if (await reviewLink.count()) {
     await reviewLink.click()
-    await expect(page.getByRole('heading', { name: /Review:/ })).toBeVisible({ timeout: 20_000 })
+    await expect(page.getByRole('heading', { name: /Published:/ })).toBeVisible({ timeout: 20_000 })
     await assertNoHorizontalOverflow(page)
     await page.screenshot({ path: shot(`admin-mobile-review-${scheme}.png`), fullPage: true })
-    await navigate(page, /Approvals/)
+    await navigate(page, /Publish history/)
   }
 
   await navigate(page, /^Pages$/)

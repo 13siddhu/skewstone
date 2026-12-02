@@ -52,7 +52,7 @@ export function createSitePart(ctx: ServiceCtx, kind: SitePartKind, key: string,
  * it is approved, so creating one never changes the published site.
  */
 export function addSitePart(ctx: ServiceCtx, actor: ActingAs, input: { kind: 'menu' | 'banner'; label: string }): { id: string; key: string } {
-  if (actor.aiSessionId || !can(actor, 'sitePart.edit')) throw forbidden('Only approvers and admins can add site parts.')
+  if (!can(actor, 'sitePart.edit')) throw forbidden('You can\'t add site parts.')
   const label = input.label.trim()
   if (!label) throw new AppError('validation_failed', 'Give it a name.', [{ path: 'label', message: 'Give it a name.' }])
   const taken = new Set(ctx.db.select({ key: siteParts.key, kind: siteParts.kind }).from(siteParts).where(eq(siteParts.siteId, ctx.siteId)).all().filter((p) => p.kind === input.kind).map((p) => p.key))
@@ -109,7 +109,7 @@ function withdrawPending(ctx: ServiceCtx, part: SitePartRow, actor: ActingAs): W
  * Conflict if someone else saved since baseRevision.
  */
 export function editSitePart(ctx: ServiceCtx, actor: ActingAs, id: string, baseRevision: number, doc: unknown) {
-  if (actor.aiSessionId || !can(actor, 'sitePart.edit')) throw forbidden('Only approvers and admins can change the header, footer and menus.')
+  if (!can(actor, 'sitePart.edit')) throw forbidden('You can\'t change the header, footer and menus.')
   return inTx(ctx, () => {
     const part = requireSitePart(ctx, id)
     if (part.workflowState === 'approved') throw new AppError('invalid_state', 'This is being published. Try again in a moment.')

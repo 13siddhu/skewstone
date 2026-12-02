@@ -4,7 +4,7 @@ import type { IconName } from '../components/ui/Icon.vue'
 
 export const SETTINGS_AREAS: { to: string; label: string; note: string; need: Action; icon: IconName }[] = [
   { to: '/settings/general', label: 'General', note: 'Site name, domain, and how page titles are written.', need: 'settings.manage', icon: 'settings' },
-  { to: '/settings/workflow', label: 'Publishing', note: 'Who can click Publish, and how an agent waits for a person.', need: 'settings.manage', icon: 'approvals' },
+  { to: '/settings/workflow', label: 'Publishing', note: 'Anyone who can edit a thing can publish it, the assistant and agents too. Releases, rollback and the audit log.', need: 'settings.manage', icon: 'approvals' },
   { to: '/settings/integrations', label: 'Integrations', note: 'Cloudflare token and Google Workspace email.', need: 'settings.manage', icon: 'link' },
   { to: '/settings/ai', label: 'AI', note: 'Provider, key, caps, and a test call.', need: 'settings.manage', icon: 'sparkles' },
   { to: '/settings/ai-personality', label: 'AI personality', note: 'How the assistant writes: tone, spelling, and what it must not invent.', need: 'settings.manage', icon: 'sparkles' },

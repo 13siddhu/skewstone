@@ -72,6 +72,10 @@ The public look is one style sheet in `shared/theme-css.ts`. Brand colours are t
 | `celebrate` | `--celebrate` | `#2e5a3c` | Celebrate banner fill |
 | `highlight` | `--highlight` | `#f3b53f` | Footer rule and tag, focus rings, donate-box border, warm bands |
 
+### Hosted fonts
+
+The brand pack's `fonts.hosted` turns on up to two self-hosted families from a short curated list (`shared/fonts.ts`): `source-serif-4` (serif), `inter` and `atkinson-hyperlegible` (sans). Each is the Latin subset in regular and bold, WOFF2, under the SIL Open Font License (files and licences in `assets/fonts`). The theme CSS gets `@font-face` rules with `font-display: swap` pointing at `/fonts/<file>`, every release that uses them gets the files in `/fonts/`, and the builder serves the same files for previews. Nothing loads from a third party, so `font-src 'self'` is enough. Name the family in `fonts.body` or `fonts.heading` (each font's `stack` is a ready value with fallbacks), for example `{ "heading": "\"Source Serif 4\", Georgia, serif", "hosted": ["source-serif-4"] }`. Without `hosted`, nothing changes.
+
 ### Derived properties
 
 | Property | Value | Where it is used |

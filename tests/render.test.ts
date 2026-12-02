@@ -555,6 +555,17 @@ http {
     })
     expect(rupees.html).toContain('₹50')
     expect(rupees.html).toContain('₹500')
+    // The block can set the preview symbol to match the page, whatever the form's own setting.
+    const pounds = await renderPageHtml({
+      doc: { ...doc, blocks: doc.blocks.map((b) => (b.type === 'DonationEmbed' ? { ...b, props: { ...b.props, currency: '£' } } : b)) },
+      pageId: 'pg_give',
+      versionId: 'ver_1',
+      path: '/give',
+      site: site({ embeds: { emb_00000000000000000000000009: { id: 'emb_00000000000000000000000009', provider: 'virtuous', name: 'Demo form', config: { formId: 'example-form', currency: '₹' } } } }),
+    })
+    expect(pounds.html).toContain('>£50<')
+    expect(pounds.html).toContain('>£500<')
+    expect(pounds.html).not.toContain('₹50<')
     const messy = await renderPageHtml({
       doc,
       pageId: 'pg_give',

@@ -1120,7 +1120,7 @@ function donateSymbol(config: Record<string, unknown>): string {
 }
 
 function donatePreview(symbol: string): VNode {
-  const money = (amount: number) => `${symbol}${amount}`
+  const money = (amount: number) => formatMoney(symbol, String(amount))
   const chips = [50, 100, 250, 500]
   return h('div', { class: 'donate-preview' }, [
     h('div', { class: 'dp-tabs', role: 'group', 'aria-label': 'How often' }, [
@@ -1155,7 +1155,7 @@ function renderEmbed(type: string, p: Record<string, unknown>, site: SiteRenderC
         heading,
         h('div', { class: 'donate-box', 'data-embed': 'virtuous', 'data-src': VIRTUOUS_SCRIPT, 'data-vform': formId }, [
           h('p', { class: 'donate-prefill-hint', hidden: true, 'data-donate-hint': 'true' }),
-          donatePreview(donateSymbol(embed.config)),
+          donatePreview(typeof p.currency === 'string' && p.currency.trim() && !/[\s<>]/.test(p.currency) ? p.currency.trim() : donateSymbol(embed.config)),
         ]),
       ]),
     ])

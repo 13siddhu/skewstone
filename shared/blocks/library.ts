@@ -408,7 +408,7 @@ export const DonationEmbed = defineBlock({
     useWhen: 'The page should take a gift, and a form is already registered under Forms and embeds.',
     pairsWith: ['ImpactTiers', 'DonationProgress', 'MatchBanner', 'CallToAction', 'TrustStrip'],
     avoidWhen: 'No form is registered — use a CallToAction that links to donate instead. Never paste embed code.',
-    fields: 'embed id from the registered list, optional heading, anchor (usually donate).',
+    fields: 'embed id from the registered list, optional heading, anchor (usually donate), optional currency symbol for the preview amounts (match the page, for example £).',
     good: {
       note: 'The registered donation form, anchored at #donate, placed after the story and amounts.',
       props: { heading: 'Give now', embed: SAMPLE_EMBED_ID, anchor: 'donate' },
@@ -423,6 +423,8 @@ export const DonationEmbed = defineBlock({
       embed: embedId,
       heading: text({ max: 80 }),
       anchor: z.string().regex(/^[a-z][a-z0-9-]{0,40}$/, { message: 'Use lower-case letters, numbers and dashes.' }).default('donate'),
+      /** Symbol on the amounts shown while the form loads, to match the page (for example £). Default: the form's own, else $. */
+      currency: z.string().trim().max(4, { message: 'Keep this under 4 characters.' }).optional(),
       background: sectionBackground,
     })
     .strict(),

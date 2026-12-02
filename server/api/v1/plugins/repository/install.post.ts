@@ -9,7 +9,7 @@ const body = z.object({
 })
 
 export default defineApi(async (event, ctx) => {
-  const actor = requireCan(event, 'settings.manage')
+  const actor = requireCan(event, 'plugin.install')
   const input = await parseBody(event, body)
   return installFromRepository(ctx, actor, input)
 })

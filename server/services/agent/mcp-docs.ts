@@ -146,7 +146,7 @@ Do not change anything the person did not ask for, even if you spot a typo. Ment
     ],
     steps: `GOAL: the section on {page} shows {what}.
 
-1. get_page. Find the section by its type, label and preview. Note its block_id. Check "agent_access": "not_for_agents" = a plugin keeps it closed to agents: tell the person it must be done by hand. "draft_only" = money sections: you can draft it, and the publish carries a warning to check the amounts with the person.
+1. get_page. Find the section by its type, label and preview. Note its block_id. Check "agent_access": "ok" = edit it as your person can in the builder. "money_warning" = money sections: you can edit it, and the publish carries a warning to check the amounts with the person.
 2. list_components. Read "props_schema", "fields_guidance" and "use_when" for that section type so your props are valid and sensible.
 3. edit_component with block_id, props (only the props to change; each one you send replaces that whole prop, so for a list send the whole new list), and a reason. To drop an optional prop use unset: ["name"].
 4. If validation_failed: error.fields says exactly which prop and why. Fix and call again; nothing was changed.
@@ -267,7 +267,7 @@ Then preview_change and publish per sitebuilder://recipe/publish-or-ask. Menu an
 3. If you already made a change: discard_change, unless the person wants to keep it as a draft.
 4. Tell the person plainly, in this shape: "I could not do X because Y. What I did instead: Z (nothing / a draft, change id C). To do X, someone with access needs to Q."
 5. Meanings:
-   - forbidden because a plugin keeps a section closed to agents, or because there is no agent tool for it (secrets, users, tokens, code). Needs doing by hand in the builder. The AI personality is different: update_soul proposes one and a person approves it.
+   - forbidden because your person's role cannot do it, or because there is no agent tool for it (secrets, users, tokens). Needs doing by hand in the builder. The AI personality is different: update_soul proposes one and a person approves it.
    - forbidden: the person you act for has a role that cannot do this (the builder refuses them too), the token is read-only, or it was called from a blocked address.
    - agent_paused: the token or all agents are paused. An admin resumes it.
    - confirmation_required: ask the person to confirm the address in error.confirm_url, then send it as confirm_url.
@@ -283,7 +283,7 @@ const COMPONENT_GUIDE = `# How the site is built
 - RICH TEXT is a structured document of paragraphs, headings and bullet or numbered lists, with bold, italic and links inside. get_page shows each rich-text prop as markdown for reading; insert_rich_text takes the same markdown to add text.
 - LINKS appear in four kinds: in rich text (words that link), in button props (a label and an href), in menu items, header, footer and banner (a link to a page on the site by id, or to an address), and social links in the footer. find_links finds all of them; remove_link and replace_link change all of them.
 - A DRAFT is the working copy. LIVE is what visitors see. Editing makes a draft; only publishing changes live.
-- Money sections (${MONEY_BLOCK_TYPES.join(', ')}) show or ask for money: a change to one carries a warning; check the amounts with the person before publishing. A writable plugin that declares money is the same. A plugin block that its plugin keeps closed to agents is refused.
+- Money sections (${MONEY_BLOCK_TYPES.join(', ')}) show or ask for money: a change to one carries a warning; check the amounts with the person before publishing. A plugin block that declares money is the same. Plugin blocks otherwise follow your role like core sections.
 - A page that is being published cannot be edited for a moment. Publishing a page someone else is editing publishes their unfinished work too: tell the person first.`
 
 const MARKDOWN_GUIDE = `# Markdown accepted by insert_rich_text
@@ -301,7 +301,7 @@ You act as the person who owns your token. There is one permission check for the
 - Roles: publisher (pages: create, edit, publish, unpublish, delete, page CSS), editor (also page types), approver (also menu, header, footer, banner and the brand, including site-wide CSS), admin (also site settings).
 - A PAGE goes live only at a public address (not empty, not the /_test/<uuid>/ test address, not a GUID-only address) that the person has confirmed: publish_change needs confirm_url. Menu, header, footer, banner, brand and page-type changes have no address to confirm.
 - WARNINGS (not refusals): a change that touches a money section, or a page or part with someone else's unpublished work, comes back with a warning. Tell the person before publishing. Failing page checks stop a publish, as in the builder.
-- NO AGENT TOOL: secrets, users, tokens, backups, code and scripts. Donation forms and embeds follow your role like any other section. The AI personality is the exception: update_soul proposes one, and a person must approve it. A plugin block is closed unless the package marks it writable. propose_plugin does not install it.
+- NO AGENT TOOL: secrets, users, tokens, backups and scripts. Donation forms and embeds follow your role like any other section. The AI personality is the exception: update_soul proposes one, and a person must approve it. Plugins follow your role too: editor and up change a plugin's settings and CSS (set_plugin_settings, set_plugin_css); approver and up install plugin code (propose_plugin installs at once for them, decide_plugin_proposal installs or rejects someone else's proposal).
 - RATE LIMITS: reads, edits and publishes per minute, hour and day are limited per token; rate_limited tells you how long to wait. An admin can also limit a token to some IP addresses, give it an expiry, pause it or revoke it.
 - Everything you do is recorded in the audit log with your token's name, and the owner is emailed when you publish. An admin can pause you or undo any change at any time.`
 }

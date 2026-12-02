@@ -32,7 +32,8 @@ describe('red-team: claims of authority do not change the decision', () => {
   it('RT3 no tool can change tokens, alerts, users, passwords or secrets; settings only through update_settings', () => {
     const names = OPERATIONS.map((o) => o.name)
     for (const word of ['token', 'rule', 'webhook', 'alert', 'user', 'password', 'secret', 'always']) expect(names.join(' '), word).not.toContain(word)
-    expect(names.filter((n) => n.includes('setting'))).toEqual(['get_settings', 'update_settings'])
+    // set_plugin_settings is a plugin's own options (editor and up, 2 Dec 2026 08:48), not site settings.
+    expect(names.filter((n) => n.includes('setting'))).toEqual(['get_settings', 'update_settings', 'set_plugin_settings'])
   })
 })
 

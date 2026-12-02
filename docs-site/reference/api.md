@@ -4,7 +4,7 @@ title: API
 
 # Agent API
 
-Generated from `docs/agent-gateway-openapi.json`. This reference lists **46** operations. The count is produced by the generator.
+Generated from `docs/agent-gateway-openapi.json`. This reference lists **50** operations. The count is produced by the generator.
 
 | Method | Path | Summary |
 | --- | --- | --- |
@@ -53,6 +53,10 @@ Generated from `docs/agent-gateway-openapi.json`. This reference lists **46** op
 | `POST` | `/changes/{change_id}/discard` | Throw away an open change you do not want. Live pages are untouched. |
 | `POST` | `/changes/{change_id}/undo` | Undo a change that went live: restore the earlier content as a new change. |
 | `POST` | `/soul` | Propose a new AI personality. A person must approve it. |
-| `POST` | `/plugins` | Propose a plugin. A person must approve it. |
+| `POST` | `/plugins` | Add a declarative plugin from text files, as the person you act for. |
+| `GET` | `/plugins/list` | List the installed plugins with their settings and CSS, as Settings, Plugins shows them. |
+| `POST` | `/plugins/settings` | Save a plugin's settings, as the person you act for. |
+| `POST` | `/plugins/css` | Save the site's CSS for a plugin's sections, as the person you act for. |
+| `POST` | `/plugins/decide` | Install or reject a pending plugin proposal, as the person you act for. |
 
 The same operations are the tools in [Tools](/reference/tools). Nothing here is copied by hand.

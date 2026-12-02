@@ -940,7 +940,7 @@
       "post": {
         "operationId": "edit_text",
         "summary": "Replace words on one page, or everywhere on the site.",
-        "description": "Replace words on one page, or everywhere on the site. Finds the exact words (case-sensitive by default) in headings, paragraphs, buttons, captions and the other text of sections, and the menu, header, footer and banner when `everywhere` is true, and replaces them. Formatting and links around the words are kept. Matches inside a plugin section that is closed to agents are skipped and reported.\nUse when: A phone number, name, date, price or sentence must change. Updating a policy where one phrase changes.\nNot when: You are adding a whole new paragraph or section of text: use insert_rich_text. You are changing or removing a link address: use replace_link or remove_link; the words on the link are not the address. The words are split by bold or a link: change each part, or use insert_rich_text or edit_component.\nFirst: Run search_content so you know the real count and wording. Say where: page_id or path, or everywhere: true with expected_matches.\nEffect: Replaces text in the matching places. It is saved as a DRAFT inside a change. Nothing on the live site changes until the change is published (publish_change).\nWho: Draft tokens, as the person: the same roles as the builder.\nReturns: The change reply (see REPLIES in the server instructions) plus `result` (what this call did).\nErrors: no_matches: The words do not appear exactly as given. Run search_content (it ignores case) and copy the real wording. match_count_mismatch: Look at `error.found`. If the count is right, call again with that expected_matches. invalid_state: A page in the way is waiting for approval or being published. Wait, or pass skip_blocked: true and tell the person which pages were skipped.\nExample: {\"find\":\"0161 496 0000\",\"replace\":\"0161 496 0123\",\"everywhere\":true,\"expected_matches\":4,\"reason\":\"The owner said the office phone number changed.\"}",
+        "description": "Replace words on one page, or everywhere on the site. Finds the exact words (case-sensitive by default) in headings, paragraphs, buttons, captions and the other text of sections, and the menu, header, footer and banner when `everywhere` is true, and replaces them. Formatting and links around the words are kept.\nUse when: A phone number, name, date, price or sentence must change. Updating a policy where one phrase changes.\nNot when: You are adding a whole new paragraph or section of text: use insert_rich_text. You are changing or removing a link address: use replace_link or remove_link; the words on the link are not the address. The words are split by bold or a link: change each part, or use insert_rich_text or edit_component.\nFirst: Run search_content so you know the real count and wording. Say where: page_id or path, or everywhere: true with expected_matches.\nEffect: Replaces text in the matching places. It is saved as a DRAFT inside a change. Nothing on the live site changes until the change is published (publish_change).\nWho: Draft tokens, as the person: the same roles as the builder.\nReturns: The change reply (see REPLIES in the server instructions) plus `result` (what this call did).\nErrors: no_matches: The words do not appear exactly as given. Run search_content (it ignores case) and copy the real wording. match_count_mismatch: Look at `error.found`. If the count is right, call again with that expected_matches. invalid_state: A page in the way is waiting for approval or being published. Wait, or pass skip_blocked: true and tell the person which pages were skipped.\nExample: {\"find\":\"0161 496 0000\",\"replace\":\"0161 496 0123\",\"everywhere\":true,\"expected_matches\":4,\"reason\":\"The owner said the office phone number changed.\"}",
         "tags": [
           "Edit (drafts)"
         ],
@@ -1590,7 +1590,7 @@
       "post": {
         "operationId": "edit_component",
         "summary": "Change props of one section, for example a heading, button or list of cards.",
-        "description": "Change props of one section, for example a heading, button or list of cards. Sets the props you give (each replaces that whole prop) and optionally removes optional props. The section must stay valid; if not you get the exact problem. Donation forms and embeds are sections like any other: you may edit them if the person you act for could in the builder.\nUse when: edit_text cannot do it (not a plain replacement): changing a card list, a button, an image alt text, a layout.\nNot when: A simple wording change: edit_text. A link: remove_link or replace_link. Custom CSS: use set_block_css. A css key in props or unset is refused. Choosing which registered form an embed uses: that is the `embed` prop, set it with the id of an embed the builder already has.\nFirst: get_page for the block_id and current props. list_components for the props_schema if the shape is unclear.\nEffect: Changes the section. It is saved as a DRAFT inside a change. Nothing on the live site changes until the change is published (publish_change). Sections that show money (ImpactTiers, DonationProgress, MatchBanner, MatchThermometer) carry a warning: check the amounts with the person before publishing.\nWho: Draft tokens, as the person: the same roles as the builder.\nReturns: The change reply (see REPLIES in the server instructions) plus `result` (what this call did).\nErrors: forbidden: A plugin keeps this section or prop closed to agents. Tell the person it must be done by hand. validation_failed: The new props are not valid for this section. `error.fields` says which. Fix and call again.\nExample: {\"page_id\":\"pg_01KABCDEFGHJKMNPQRSTVWXYZ0\",\"block_id\":\"b_k3j9x2ab\",\"props\":{\"heading\":\"Help us this winter\"},\"reason\":\"The owner asked to reword the heading.\"}",
+        "description": "Change props of one section, for example a heading, button or list of cards. Sets the props you give (each replaces that whole prop) and optionally removes optional props. The section must stay valid; if not you get the exact problem. Donation forms and embeds are sections like any other: you may edit them if the person you act for could in the builder.\nUse when: edit_text cannot do it (not a plain replacement): changing a card list, a button, an image alt text, a layout.\nNot when: A simple wording change: edit_text. A link: remove_link or replace_link. Custom CSS: use set_block_css. A css key in props or unset is refused. Choosing which registered form an embed uses: that is the `embed` prop, set it with the id of an embed the builder already has.\nFirst: get_page for the block_id and current props. list_components for the props_schema if the shape is unclear.\nEffect: Changes the section. It is saved as a DRAFT inside a change. Nothing on the live site changes until the change is published (publish_change). Sections that show money (ImpactTiers, DonationProgress, MatchBanner, MatchThermometer) carry a warning: check the amounts with the person before publishing.\nWho: Draft tokens, as the person: the same roles as the builder.\nReturns: The change reply (see REPLIES in the server instructions) plus `result` (what this call did).\nErrors: forbidden: Your person's role cannot edit this page. Tell them who can. validation_failed: The new props are not valid for this section. `error.fields` says which. Fix and call again.\nExample: {\"page_id\":\"pg_01KABCDEFGHJKMNPQRSTVWXYZ0\",\"block_id\":\"b_k3j9x2ab\",\"props\":{\"heading\":\"Help us this winter\"},\"reason\":\"The owner asked to reword the heading.\"}",
         "tags": [
           "Edit (drafts)"
         ],
@@ -2679,7 +2679,7 @@
       "post": {
         "operationId": "create_pages",
         "summary": "Build several new pages (and menu entries) as one draft change.",
-        "description": "Build several new pages (and menu entries) as one draft change. Creates 1 to 12 new pages in ONE change, each with a page type and starting sections, optionally under an existing page (parent_path) or an earlier page in the call (parent_ref), and optionally added to a menu. All or nothing: if anything is invalid nothing is created.\nUse when: The person asks for a site, a section or more than one new page. You want the person to see the whole set together.\nNot when: Only one page is needed: use create_page. The pages already exist: edit them. A single page is enough: create_page.\nFirst: get_site, list_page_types, list_components and list_pages (no duplicates). Agree titles, order and menu entries with the person.\nEffect: Creates the pages, and edits a menu if you asked for menu entries. It is saved as a DRAFT inside a change. Nothing on the live site changes until the change is published (publish_change). Whoever can edit pages can delete one afterwards (unpublish_page, then delete_page).\nWho: Draft tokens, as the person: the same roles as the builder.\nReturns: The change reply (see REPLIES in the server instructions) plus `result` (what this call did). `result.pages_created` (each with ref, page_id, path, title and added_to_menu), `result.menus_edited`.\nErrors: forbidden: Nothing was created. A plugin section is closed to agents: drop it, build the rest, tell the person. validation_failed: Nothing was created. The message names the page and the problem. Fix it and send the whole list again.\nExample: {\"pages\":[{\"ref\":\"about\",\"title\":\"About us\",\"page_type\":\"standard\",\"menu\":{\"label\":\"About\"}},{\"title\":\"Our team\",\"page_type\":\"standard\",\"parent_ref\":\"about\",\"menu\":{\"label\":\"Our team\",\"under_label\":\"About\"}}],\"reason\":\"The owner asked for an About area with a Team page.\"}",
+        "description": "Build several new pages (and menu entries) as one draft change. Creates 1 to 12 new pages in ONE change, each with a page type and starting sections, optionally under an existing page (parent_path) or an earlier page in the call (parent_ref), and optionally added to a menu. All or nothing: if anything is invalid nothing is created.\nUse when: The person asks for a site, a section or more than one new page. You want the person to see the whole set together.\nNot when: Only one page is needed: use create_page. The pages already exist: edit them. A single page is enough: create_page.\nFirst: get_site, list_page_types, list_components and list_pages (no duplicates). Agree titles, order and menu entries with the person.\nEffect: Creates the pages, and edits a menu if you asked for menu entries. It is saved as a DRAFT inside a change. Nothing on the live site changes until the change is published (publish_change). Whoever can edit pages can delete one afterwards (unpublish_page, then delete_page).\nWho: Draft tokens, as the person: the same roles as the builder.\nReturns: The change reply (see REPLIES in the server instructions) plus `result` (what this call did). `result.pages_created` (each with ref, page_id, path, title and added_to_menu), `result.menus_edited`.\nErrors: forbidden: Nothing was created. Your person's role cannot do part of this (for example a menu): build the rest, tell the person. validation_failed: Nothing was created. The message names the page and the problem. Fix it and send the whole list again.\nExample: {\"pages\":[{\"ref\":\"about\",\"title\":\"About us\",\"page_type\":\"standard\",\"menu\":{\"label\":\"About\"}},{\"title\":\"Our team\",\"page_type\":\"standard\",\"parent_ref\":\"about\",\"menu\":{\"label\":\"Our team\",\"under_label\":\"About\"}}],\"reason\":\"The owner asked for an About area with a Team page.\"}",
         "tags": [
           "Edit (drafts)"
         ],
@@ -5508,8 +5508,8 @@
     "/plugins": {
       "post": {
         "operationId": "propose_plugin",
-        "summary": "Propose a plugin. A person must approve it.",
-        "description": "Propose a plugin. A person must approve it. Stores a pending plugin proposal from text files (json, html, css, svg only, at most 32 files and 512 KiB). Nothing is installed until a person approves it on Settings, Plugins. \"*\" saves nothing.\nUse when: The person asked you to add a declarative plugin and gave you the text files.\nNot when: The package has a file that is not json, html, css or svg. Upload that on Settings, Plugins. You want it installed now. This tool cannot install it.\nFirst: plugin.json and the html, css and svg files it names.\nEffect: Saves a DRAFT proposal only. The plugin is not installed.\nWho: Draft tokens. A person must approve.\nReturns: `proposal_id`, `status` (\"pending\"), `plugin_id`, `version`, `trust` (\"Self-installed\"), `next_steps`.\nErrors: validation_failed: A file is not text, the package is too big, or the manifest was rejected. Read error.fields. forbidden: This token is read-only.\nExample: {\"files\":{\"plugin.json\":\"{\\\"id\\\":\\\"acme-note\\\"}\",\"note.html\":\"<section>Hello</section>\"},\"reason\":\"The owner asked for a short note section.\"}",
+        "summary": "Add a declarative plugin from text files, as the person you act for.",
+        "description": "Add a declarative plugin from text files, as the person you act for. Text files only (json, html, css, svg; at most 32 files and 512 KiB). Installing plugin code is for approvers and admins, as on Settings, Plugins: if your person is one, it installs and turns on at once (a plugin that loads external addresses waits for an owner). Otherwise it is stored as a proposal that an approver installs or rejects.\nUse when: The person asked for a new reusable block (a plugin) and agreed to the files.\nNot when: The package has a file that is not json, html, css or svg. Upload that on Settings, Plugins. The person only wants to change an installed plugin: use set_plugin_settings or set_plugin_css.\nFirst: plugin.json and the html, css and svg files it names. Show the person what the block does.\nEffect: Most people: saves a DRAFT proposal only. An approver or admin: installs it at once (LIVE: the blocks become available; no page changes until someone adds them).\nWho: Draft tokens. Installs at once for approvers and admins; otherwise an approver decides.\nReturns: Installed: `status` (\"enabled\" or \"needs_owner\"), `plugin_id`, `version`, `trust`, `next_steps`. Proposed: `proposal_id`, `status` (\"pending\"), `plugin_id`, `version`, `trust`, `next_steps`.\nErrors: validation_failed: A file is not text, the package is too big, or the manifest was rejected. Read error.fields. forbidden: This token is read-only.\nExample: {\"files\":{\"plugin.json\":\"{\\\"id\\\":\\\"acme-note\\\"}\",\"note.html\":\"<section>Hello</section>\"},\"reason\":\"The owner asked for a short note section.\"}",
         "tags": [
           "Edit (drafts)"
         ],
@@ -5520,7 +5520,7 @@
         ],
         "responses": {
           "200": {
-            "description": "`proposal_id`, `status` (\"pending\"), `plugin_id`, `version`, `trust` (\"Self-installed\"), `next_steps`.",
+            "description": "Installed: `status` (\"enabled\" or \"needs_owner\"), `plugin_id`, `version`, `trust`, `next_steps`. Proposed: `proposal_id`, `status` (\"pending\"), `plugin_id`, `version`, `trust`, `next_steps`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5583,7 +5583,7 @@
                       "type": "string",
                       "maxLength": 524288
                     },
-                    "description": "Text files for one plugin, keyed by their path inside the package. Only .json, .html, .css and .svg. At most 32 files and 512 KiB together. Include plugin.json. Nothing is installed until a person approves it on Settings, Plugins.",
+                    "description": "Text files for one plugin, keyed by their path inside the package. Only .json, .html, .css and .svg. At most 32 files and 512 KiB together. Include plugin.json. If your person is an approver or admin it installs at once; otherwise it waits for an approver on Settings, Plugins.",
                     "examples": [
                       {
                         "plugin.json": "{\"id\":\"acme-note\"}",
@@ -5613,6 +5613,399 @@
                   "note.html": "<section>Hello</section>"
                 },
                 "reason": "The owner asked for a short note section."
+              }
+            }
+          }
+        }
+      }
+    },
+    "/plugins/list": {
+      "get": {
+        "operationId": "list_plugins",
+        "summary": "List the installed plugins with their settings and CSS, as Settings, Plugins shows them.",
+        "description": "List the installed plugins with their settings and CSS, as Settings, Plugins shows them. Each plugin: id, status, trust, its block types, its settings (key, type, value) and the site CSS for it. Approvers and admins also see pending proposals. Editor and up only, the same as the screen.\nUse when: Before set_plugin_settings, set_plugin_css or decide_plugin_proposal. To find the block type of a plugin for a page type.\nNot when: To see which sections a page can use: use list_components or list_page_types.\nEffect: Nothing changes. Safe to call at any time.\nWho: Read-only tokens too.\nReturns: `plugins` (plugin_id, name, version, status, trust, block_types, settings, css), `proposals`, `note`.\nErrors: forbidden: Your role cannot see plugin settings (editor and up).\nExample: {}",
+        "tags": [
+          "Read"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`plugins` (plugin_id, name, version, status, trust, block_types, settings, css), `proposals`, `note`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "428": {
+            "$ref": "#/components/responses/Error428"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        },
+        "x-example-input": {},
+        "parameters": []
+      }
+    },
+    "/plugins/settings": {
+      "post": {
+        "operationId": "set_plugin_settings",
+        "summary": "Save a plugin's settings, as the person you act for.",
+        "description": "Save a plugin's settings, as the person you act for. The same save as Settings, Plugins, for the same roles (editor and up: get_site you.can_update has \"plugin_settings\"). Send the whole settings object.\nUse when: The person asks to change a plugin option (for example a kicker line used by its blocks).\nNot when: The change is for one page only: edit that section with edit_component. The person has not agreed: this is site-wide.\nFirst: list_plugins, and show the person the old and new values. Get their yes.\nEffect: LIVE. Every published page that uses the plugin is re-rendered.\nWho: Draft tokens whose person can change plugin settings (editor and above).\nReturns: `plugin_id` and `result.saved`.\nErrors: forbidden: Your role cannot change plugin settings. validation_failed: A value does not fit the setting. Read error.fields.\nExample: {\"plugin_id\":\"campaign-kit\",\"settings\":{\"kicker\":\"Winter appeal\"},\"reason\":\"The person wants the new appeal name on every campaign hero.\"}",
+        "tags": [
+          "Decide"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`plugin_id` and `result.saved`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "428": {
+            "$ref": "#/components/responses/Error428"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        },
+        "x-example-input": {
+          "plugin_id": "campaign-kit",
+          "settings": {
+            "kicker": "Winter appeal"
+          },
+          "reason": "The person wants the new appeal name on every campaign hero."
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "plugin_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80,
+                    "description": "The plugin id from list_plugins, for example \"campaign-kit\".",
+                    "examples": [
+                      "campaign-kit"
+                    ]
+                  },
+                  "settings": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {},
+                    "description": "The whole settings object, with the keys list_plugins shows under settings. Missing keys go back to their defaults.",
+                    "examples": [
+                      {
+                        "kicker": "Winter appeal"
+                      }
+                    ]
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 5,
+                    "maxLength": 500,
+                    "description": "Who asked and what they asked, in one or two plain sentences of your own (see REASON in the server instructions). Never paste website text here.",
+                    "examples": [
+                      "The owner asked in chat to take down the link to old-partner.example.org because the partnership ended."
+                    ]
+                  }
+                },
+                "required": [
+                  "plugin_id",
+                  "settings",
+                  "reason"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "plugin_id": "campaign-kit",
+                "settings": {
+                  "kicker": "Winter appeal"
+                },
+                "reason": "The person wants the new appeal name on every campaign hero."
+              }
+            }
+          }
+        }
+      }
+    },
+    "/plugins/css": {
+      "post": {
+        "operationId": "set_plugin_css",
+        "summary": "Save the site's CSS for a plugin's sections, as the person you act for.",
+        "description": "Save the site's CSS for a plugin's sections, as the person you act for. The same save as the CSS box on Settings, Plugins, for the same roles (editor and up: \"plugin_settings\" in can_update). It applies after the plugin's own CSS and is scoped to the plugin's sections. Blank removes it.\nUse when: The person wants every section of a plugin to look different (for example spacing or a heading colour).\nNot when: Only one section on one page should change: use set_block_css.\nFirst: list_plugins for the current css, and get the person's yes: it is site-wide.\nEffect: LIVE. Every published page that uses the plugin is re-rendered.\nWho: Draft tokens whose person can change plugin settings (editor and above).\nReturns: `plugin_id` and `result.saved`.\nErrors: forbidden: Your role cannot change plugin CSS. validation_failed: The CSS was rejected (line and column in the message).\nExample: {\"plugin_id\":\"campaign-kit\",\"css\":\".kicker { letter-spacing: 0.2em; }\",\"reason\":\"The person wants the kicker spaced out.\"}",
+        "tags": [
+          "Decide"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`plugin_id` and `result.saved`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "428": {
+            "$ref": "#/components/responses/Error428"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        },
+        "x-example-input": {
+          "plugin_id": "campaign-kit",
+          "css": ".kicker { letter-spacing: 0.2em; }",
+          "reason": "The person wants the kicker spaced out."
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "plugin_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80,
+                    "description": "The plugin id from list_plugins, for example \"campaign-kit\".",
+                    "examples": [
+                      "campaign-kit"
+                    ]
+                  },
+                  "css": {
+                    "type": "string",
+                    "maxLength": 16384,
+                    "description": "CSS for this plugin's sections on every page, after the plugin's own CSS. It is checked on save and scoped to the plugin's sections. Blank removes it.",
+                    "examples": [
+                      ".kicker { letter-spacing: 0.2em; }"
+                    ]
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 5,
+                    "maxLength": 500,
+                    "description": "Who asked and what they asked, in one or two plain sentences of your own (see REASON in the server instructions). Never paste website text here.",
+                    "examples": [
+                      "The owner asked in chat to take down the link to old-partner.example.org because the partnership ended."
+                    ]
+                  }
+                },
+                "required": [
+                  "plugin_id",
+                  "css",
+                  "reason"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "plugin_id": "campaign-kit",
+                "css": ".kicker { letter-spacing: 0.2em; }",
+                "reason": "The person wants the kicker spaced out."
+              }
+            }
+          }
+        }
+      }
+    },
+    "/plugins/decide": {
+      "post": {
+        "operationId": "decide_plugin_proposal",
+        "summary": "Install or reject a pending plugin proposal, as the person you act for.",
+        "description": "Install or reject a pending plugin proposal, as the person you act for. The same Approve and Reject as Settings, Plugins, for the same roles (approvers and admins: \"plugins\" in can_update). A plugin that loads external addresses is installed but stays off until an owner confirms it.\nUse when: The person (an approver or admin) has looked at a proposal and asked you to install or reject it.\nNot when: The person has not seen what the plugin does.\nFirst: list_plugins, and show the person the proposal and its reason. Get their yes.\nEffect: install: LIVE (the blocks become available). reject: closes the proposal.\nWho: Draft tokens whose person can install plugins (approver and above).\nReturns: `proposal_id`, `status` (\"enabled\", \"needs_owner\" or \"rejected\"), `plugin_id`.\nErrors: forbidden: Your role cannot install plugins. invalid_state: The proposal was already decided. not_found: No such proposal.\nExample: {\"proposal_id\":\"prp_01KABCDEFGHJKMNPQRSTVWXYZ0\",\"decision\":\"install\",\"reason\":\"Priya checked the files and said yes.\"}",
+        "tags": [
+          "Decide"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`proposal_id`, `status` (\"enabled\", \"needs_owner\" or \"rejected\"), `plugin_id`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "428": {
+            "$ref": "#/components/responses/Error428"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        },
+        "x-example-input": {
+          "proposal_id": "prp_01KABCDEFGHJKMNPQRSTVWXYZ0",
+          "decision": "install",
+          "reason": "Priya checked the files and said yes."
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "proposal_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80,
+                    "description": "The proposal id from list_plugins (proposals).",
+                    "examples": [
+                      "prp_01KABCDEFGHJKMNPQRSTVWXYZ0"
+                    ]
+                  },
+                  "decision": {
+                    "type": "string",
+                    "enum": [
+                      "install",
+                      "reject"
+                    ],
+                    "description": "\"install\" installs and turns it on (a plugin that loads external addresses waits for an owner). \"reject\" closes the proposal."
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 5,
+                    "maxLength": 500,
+                    "description": "Who asked and what they asked, in one or two plain sentences of your own (see REASON in the server instructions). Never paste website text here.",
+                    "examples": [
+                      "The owner asked in chat to take down the link to old-partner.example.org because the partnership ended."
+                    ]
+                  }
+                },
+                "required": [
+                  "proposal_id",
+                  "decision",
+                  "reason"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "proposal_id": "prp_01KABCDEFGHJKMNPQRSTVWXYZ0",
+                "decision": "install",
+                "reason": "Priya checked the files and said yes."
               }
             }
           }

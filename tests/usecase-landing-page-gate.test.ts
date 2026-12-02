@@ -24,7 +24,6 @@ import { createEmbed } from '../server/services/site'
 import { editTemplate, getTemplate, listTemplates } from '../server/services/templates'
 import { setBlockRegistry } from '../server/utils/state'
 import { pluginActions } from '../app/utils/plugin-actions'
-import { SETTINGS_AREAS } from '../app/utils/settings-areas'
 import { addToken, code, world, type World } from './agent-helpers'
 
 const roots: string[] = []
@@ -123,6 +122,7 @@ async function styleAndSetUp(g: Gate) {
     reason: REASON,
   })
   expect(made).toMatchObject({ page_type: { key: PAGE_TYPE, label: 'Campaign landing' }, result: { published: true, created: true } })
+  await g.drain()
   expect(g.ed('list_page_types', {}).page_types.find((t: any) => t.key === PAGE_TYPE)).toMatchObject({ required_section_types: [HERO, 'DonationEmbed'], agent_can_create: true })
 }
 
@@ -265,7 +265,8 @@ describe('landing-page gate: a unique page, its template and its plugin, built f
     expect(pluginActions(g.w.publisher)).toEqual({ configure: false, install: false })
     expect(pluginActions(g.w.editor)).toEqual({ configure: true, install: false })
     expect(pluginActions(g.w.approver)).toEqual({ configure: true, install: true })
-    expect(SETTINGS_AREAS.find((a) => a.to === '/settings/plugins')?.need).toBe('plugin.configure')
+    // settings-areas.ts imports a .vue type, so it is read as text here.
+    expect(readFileSync(new URL('../app/utils/settings-areas.ts', import.meta.url), 'utf8')).toMatch(/to: '\/settings\/plugins'[^}]*need: 'plugin\.configure'/)
     expect(can(g.w.publisher, 'template.edit')).toBe(false)
   })
 })

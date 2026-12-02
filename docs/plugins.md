@@ -10,7 +10,23 @@ The product name is Skewstone. The repository, the package format and the signat
 
 `plugin.json` is the manifest. The id is a short name: a letter, then lowercase letters, numbers or hyphens. `version` is `1.2.3`. `sitebuilder` is a core range such as `>=0.1.0 <0.2.0`. `permissions` lists `blocks`, and `head` or `settings` only when the package uses those. `csp` lists https origins for images, frames, connections and fonts. Each list can be empty. A non-empty `script` list is refused.
 
-A block has a capitalised `type`, a version `v` starting at 1, a label, a category, a props schema, a template path, an example that matches the props, and an optional CSS path. `money: true` marks a block that shows an amount, so the agent floor treats it like a core money section. `agent.writable` and a short `describe` (200 characters at most) say whether an agent may draft the block.
+A block has a capitalised `type`, a version `v` starting at 1, a label, a category, a props schema, a template path, an example that matches the props, and an optional CSS path. `money: true` marks a block that shows an amount, so a change to it carries the same money warning as a core money section. `agent.describe` (200 characters at most) is the purpose agents read in `list_components`. `agent.writable` and `agentNever` are deprecated and ignored since 2 Dec 2026: a token edits a plugin block exactly as its owner could in the builder. They are still parsed and checked, so older and signed packages (including the official ones) install unchanged.
+
+## Who does what
+
+The same `can()` for the builder and for tokens:
+
+| Action | Role | Builder | Agent tool |
+| --- | --- | --- | --- |
+| See plugins, their settings and CSS | editor and up | Settings, Plugins | `list_plugins` |
+| Change a plugin's settings | editor and up | Settings, Plugins | `set_plugin_settings` |
+| Change a plugin's site CSS | editor and up | Settings, Plugins (CSS box) | `set_plugin_css` |
+| Install a package (upload or repository) | approver and up | Settings, Plugins | `propose_plugin` (installs at once for approvers) |
+| Install or reject a proposal | approver and up | Settings, Plugins | `decide_plugin_proposal` |
+| Turn on or off, uninstall, remove data | approver and up | Settings, Plugins | none |
+| Confirm a plugin that loads external addresses | owner (operator) | Settings, Plugins | none |
+
+A plugin's site CSS is kept apart from the package. It is checked like any custom CSS, emitted after the package's own CSS and scoped to each of the plugin's blocks (`[data-sb-plugin="plugin-id/Type"]`). The package CSS plus the site CSS must fit in the per-page plugin CSS budget. Saving settings or CSS re-renders the live pages that use the plugin.
 
 The stored type is `plugin-id/BlockType`. The official gift package is `gift-tiers` with block type `Tiers`, stored as `gift-tiers/Tiers`. That is a new plugin. It is not the core Gift picker.
 

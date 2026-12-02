@@ -37,7 +37,10 @@ export interface PluginBlock {
   css?: string
   example: Record<string, unknown>
   computed: ComputedField[]
+  /** `describe` is shown to agents. `writable` is deprecated and ignored (2 Dec 2026): a token edits a plugin block
+   *  exactly as its owner could in the builder. Still parsed so older and signed packages stay valid. */
   agent: { writable: boolean; describe: string }
+  /** Deprecated and ignored (2 Dec 2026), for the same reason. Still parsed and checked so older packages install. */
   agentNever: string[]
   money: boolean
   imageSlots?: Record<string, { width: number; height: number }>
@@ -576,9 +579,7 @@ export function blockDefinitions(manifest: PluginManifest, trust: 'official' | '
         id: manifest.id,
         trust,
         money: block.money,
-        writable: block.agent.writable,
         describe: block.agent.describe,
-        agentNever: block.agentNever,
       },
     })
     return definition

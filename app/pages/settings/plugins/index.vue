@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { api, ApiError } from '../../../utils/api'
 import SettingsNav from '../../../components/settings/SettingsNav.vue'
+import { pluginActions } from '../../../utils/plugin-actions'
 
 definePageMeta({ layout: 'builder' })
 
@@ -26,6 +27,8 @@ interface PluginRow {
   origins: Origin[]
   status: 'enabled' | 'disabled' | 'pending_owner'
   settings: SettingField[]
+  blockTypes: string[]
+  css: string
 }
 
 interface ProposalRow {
@@ -61,6 +64,8 @@ const DIRECTIVES: Record<string, string> = {
 
 const { user } = useSession()
 const isOperator = computed(() => user.value?.isOperator === true)
+// Editor and up: settings and CSS. Approver and up: install, approve, turn on or off, uninstall, remove data.
+const actions = computed(() => (user.value ? pluginActions(user.value) : { configure: false, install: false }))
 
 const loading = ref(true)
 const busy = ref(false)
@@ -76,6 +81,7 @@ const catalogueLoading = ref(false)
 const catalogueErrors = ref<Issue[]>([])
 const installErrors = ref<Issue[]>([])
 const drafts = reactive<Record<string, Record<string, string | boolean>>>({})
+const cssDrafts = reactive<Record<string, string>>({})
 const confirmPhrase = reactive<Record<string, string>>({})
 const archiveFile = ref<File | null>(null)
 const signatureFile = ref<File | null>(null)
@@ -105,6 +111,7 @@ function issuesFrom(err: unknown): Issue[] {
 
 function fillDrafts(rows: PluginRow[]) {
   for (const key of Object.keys(drafts)) delete drafts[key]
+  for (const key of Object.keys(cssDrafts)) delete cssDrafts[key]
   for (const plugin of rows) {
     const draft: Record<string, string | boolean> = {}
     for (const field of plugin.settings) {
@@ -112,6 +119,7 @@ function fillDrafts(rows: PluginRow[]) {
       else draft[field.key] = field.value == null ? '' : String(field.value)
     }
     drafts[plugin.id] = draft
+    cssDrafts[plugin.id] = plugin.css ?? ''
   }
 }
 
@@ -265,6 +273,25 @@ async function saveSettings(plugin: PluginRow) {
   }
 }
 
+function setCss(id: string, value: unknown) {
+  cssDrafts[id] = typeof value === 'string' ? value : ''
+}
+
+async function saveCss(plugin: PluginRow) {
+  cardErrors.value = { ...cardErrors.value, [plugin.id]: [] }
+  notice.value = ''
+  busy.value = true
+  try {
+    await api(`/plugins/${plugin.id}/css`, { method: 'PUT', body: { css: cssDrafts[plugin.id] ?? '' } })
+    notice.value = 'Plugin CSS saved.'
+    await load()
+  } catch (err) {
+    cardErrors.value = { ...cardErrors.value, [plugin.id]: issuesFrom(err) }
+  } finally {
+    busy.value = false
+  }
+}
+
 async function removeData(pluginId: string, errorKey: string) {
   cardErrors.value = { ...cardErrors.value, [errorKey]: [] }
   notice.value = ''
@@ -283,7 +310,7 @@ async function removeData(pluginId: string, errorKey: string) {
 
 onMounted(() => {
   void load()
-  void loadCatalogue()
+  if (actions.value.install) void loadCatalogue()
 })
 </script>
 
@@ -294,12 +321,13 @@ onMounted(() => {
         <h1 class="m-0 text-2xl font-semibold text-gray-900 dark:text-gray-100">Plugins</h1>
       </template>
     </SettingsNav>
-    <p class="mb-6 max-w-2xl text-gray-600 dark:text-gray-400">Install a declarative plugin from a .tar.gz file. Official and Self-installed are the only trust labels. A plugin that asks for an external address stays off until an owner confirms it.</p>
+    <p v-if="actions.install" class="mb-6 max-w-2xl text-gray-600 dark:text-gray-400">Install a declarative plugin from a .tar.gz file. Official and Self-installed are the only trust labels. A plugin that asks for an external address stays off until an owner confirms it.</p>
+    <p v-else class="mb-6 max-w-2xl text-gray-600 dark:text-gray-400">Set the options and CSS of the plugins on this site. Changes go live on every page that uses the plugin. An approver installs, turns on and removes plugins.</p>
     <FwbAlert v-if="loadError" type="danger" class="mb-4">{{ loadError }}</FwbAlert>
     <FwbAlert v-else-if="notice" type="success" class="mb-4">{{ notice }}</FwbAlert>
     <p v-if="loading" class="text-gray-500 dark:text-gray-400">Loading plugins...</p>
     <div v-else class="space-y-8">
-      <section class="max-w-xl space-y-4">
+      <section v-if="actions.install" class="max-w-xl space-y-4">
         <h2 class="m-0 text-lg font-semibold text-gray-900 dark:text-gray-100">Add from the Skewstone repository</h2>
         <p v-if="catalogueLoading" class="m-0 text-sm text-gray-500 dark:text-gray-400">Loading the repository...</p>
         <ul v-if="catalogueErrors.length" class="m-0 list-none space-y-1 p-0">
@@ -321,7 +349,7 @@ onMounted(() => {
         </article>
       </section>
 
-      <form class="max-w-xl space-y-3" @submit.prevent="addPlugin">
+      <form v-if="actions.install" class="max-w-xl space-y-3" @submit.prevent="addPlugin">
         <h2 class="m-0 text-lg font-semibold text-gray-900 dark:text-gray-100">Add a plugin</h2>
         <div :key="formKey" class="space-y-3">
           <label class="block text-sm text-gray-800 dark:text-gray-200">
@@ -339,7 +367,7 @@ onMounted(() => {
         <FwbButton type="submit" :disabled="busy">{{ busy ? 'Working...' : 'Install' }}</FwbButton>
       </form>
 
-      <section v-if="proposals.length" class="space-y-4">
+      <section v-if="actions.install && proposals.length" class="space-y-4">
         <h2 class="m-0 text-lg font-semibold text-gray-900 dark:text-gray-100">Proposals</h2>
         <article v-for="proposal in proposals" :key="proposal.id" class="rounded-lg border border-gray-200 p-4 dark:border-gray-700">
           <h3 class="m-0 text-base font-semibold text-gray-900 dark:text-gray-100">{{ proposal.agentLabel }}</h3>
@@ -358,7 +386,7 @@ onMounted(() => {
       <section class="space-y-4">
         <h2 class="m-0 text-lg font-semibold text-gray-900 dark:text-gray-100">Installed</h2>
         <p v-if="!plugins.length" class="m-0 text-sm text-gray-500 dark:text-gray-400">No plugins are installed.</p>
-        <article v-for="plugin in plugins" :key="plugin.id" class="rounded-lg border border-gray-200 p-4 dark:border-gray-700">
+        <article v-for="plugin in plugins" :key="plugin.id" :data-testid="`plugin-card-${plugin.pluginId}`" class="rounded-lg border border-gray-200 p-4 dark:border-gray-700">
           <h3 class="m-0 text-base font-semibold text-gray-900 dark:text-gray-100">{{ plugin.name }}</h3>
           <p class="mt-1 mb-0 text-sm text-gray-600 dark:text-gray-400">{{ plugin.pluginId }}, version {{ plugin.version }}, {{ plugin.trust }}</p>
           <p class="mt-2 mb-0 text-sm text-gray-700 dark:text-gray-300">Permissions: {{ plugin.permissions.join(', ') }}</p>
@@ -371,7 +399,7 @@ onMounted(() => {
           <ul v-if="cardErrors[plugin.id]?.length" class="mt-3 mb-0 list-none space-y-1 p-0">
             <li v-for="issue in cardErrors[plugin.id]" :key="`${issue.path}-${issue.message}`" class="text-sm text-red-700 dark:text-red-400">{{ issue.path }}: {{ issue.message }}</li>
           </ul>
-          <div class="mt-4 flex flex-wrap gap-2">
+          <div v-if="actions.install" class="mt-4 flex flex-wrap gap-2">
             <FwbButton v-if="plugin.status === 'pending_owner' && isOperator" type="button" :disabled="busy" @click="run(plugin.id, 'approve')">Confirm</FwbButton>
             <FwbButton v-if="plugin.status !== 'disabled'" color="light" type="button" :disabled="busy" @click="run(plugin.id, 'disable')">Disable</FwbButton>
             <FwbButton v-if="plugin.status === 'disabled'" type="button" :disabled="busy" @click="run(plugin.id, 'enable')">Enable</FwbButton>
@@ -402,7 +430,24 @@ onMounted(() => {
             <FwbButton type="submit" :disabled="busy">Save</FwbButton>
           </form>
 
-          <div class="mt-4 space-y-3 border-t border-gray-200 pt-4 dark:border-gray-700">
+          <form v-if="plugin.blockTypes.length" class="mt-4 space-y-3" @submit.prevent="saveCss(plugin)">
+            <h4 class="m-0 text-sm font-semibold text-gray-900 dark:text-gray-100">CSS</h4>
+            <p class="m-0 text-sm text-gray-600 dark:text-gray-400">Applies to this plugin's sections on every page, after the plugin's own CSS. Leave it empty to use only the plugin's own.</p>
+            <label class="block text-sm text-gray-800 dark:text-gray-200">
+              CSS for {{ plugin.name }}
+              <textarea
+                :value="cssDrafts[plugin.id] ?? ''"
+                data-testid="plugin-css"
+                rows="6"
+                spellcheck="false"
+                class="mt-1 block w-full rounded-lg border border-gray-300 p-2 font-mono text-sm dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100"
+                @input="setCss(plugin.id, ($event.target as HTMLTextAreaElement).value)"
+              />
+            </label>
+            <FwbButton type="submit" data-testid="plugin-css-save" :disabled="busy">Save CSS</FwbButton>
+          </form>
+
+          <div v-if="actions.install" class="mt-4 space-y-3 border-t border-gray-200 pt-4 dark:border-gray-700">
             <p class="m-0 text-sm text-gray-600 dark:text-gray-400">Uninstall removes the plugin files. Sections that use it stay on the page until you remove them.</p>
             <FwbButton color="light" type="button" :disabled="busy" @click="run(plugin.id, 'uninstall')">Uninstall</FwbButton>
             <p class="m-0 text-sm text-gray-600 dark:text-gray-400">This is not undone from this screen. The activity log keeps a copy of these settings. To put the database back, use <NuxtLink to="/settings/backups" class="text-blue-700 underline dark:text-blue-300">Backups</NuxtLink>.</p>
@@ -412,7 +457,7 @@ onMounted(() => {
         </article>
       </section>
 
-      <section v-if="leftovers.length" class="space-y-4">
+      <section v-if="actions.install && leftovers.length" class="space-y-4">
         <h2 class="m-0 text-lg font-semibold text-gray-900 dark:text-gray-100">Saved settings left behind</h2>
         <article v-for="item in leftovers" :key="item.pluginId" class="rounded-lg border border-gray-200 p-4 dark:border-gray-700">
           <h3 class="m-0 text-base font-semibold text-gray-900 dark:text-gray-100">{{ item.pluginId }}</h3>

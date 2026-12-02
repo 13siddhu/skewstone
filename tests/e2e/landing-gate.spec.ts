@@ -67,7 +67,7 @@ test('a token builds a plugin, a page type and a unique page; a person restyles 
     'hero.html': '<section class="campaign-hero"><p class="kicker">{{kicker}}</p><h2>{{heading}}</h2><p class="lede">{{lede}}</p></section>',
     'hero.css': '.campaign-hero { padding: 3rem 1rem; }',
   }
-  const listed = (await agent('GET', '/plugins')).body
+  const listed = (await agent('GET', '/plugins/list')).body
   if (!listed.plugins.some((p: any) => p.plugin_id === 'campaign-kit')) {
     const installed = (await agent('POST', '/plugins', { files, reason: 'Gate test' })).body
     expect(installed.status).toBe('enabled')

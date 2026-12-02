@@ -26,7 +26,6 @@ import {
 import { clearPluginRuntimes } from '../server/services/plugins/runtime'
 import { setBlockRegistry } from '../server/utils/state'
 import { pluginActions } from '../app/utils/plugin-actions'
-import { SETTINGS_AREAS } from '../app/utils/settings-areas'
 import { setup } from './helpers'
 import { code } from './agent-helpers'
 
@@ -138,7 +137,8 @@ describe('services follow the table', () => {
 
 describe('the GUI uses the same table', () => {
   it('Settings shows Plugins to editors; install controls only to approvers and up', () => {
-    expect(SETTINGS_AREAS.find((a) => a.to === '/settings/plugins')?.need).toBe('plugin.configure')
+    // settings-areas.ts imports a .vue type, so it is read as text here.
+    expect(readFileSync(new URL('../app/utils/settings-areas.ts', import.meta.url), 'utf8')).toMatch(/to: '\/settings\/plugins'[^}]*need: 'plugin\.configure'/)
     const page = readFileSync(new URL('../app/pages/settings/plugins/index.vue', import.meta.url), 'utf8')
     expect(page).toContain('pluginActions(')
     expect(page).toContain('data-testid="plugin-css"')

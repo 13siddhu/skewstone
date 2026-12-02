@@ -536,10 +536,34 @@ export const setAltTextInput = z
 export const proposePluginInput = z
   .object({
     files: z.record(z.string().trim().min(1).max(120), z.string().max(512 * 1024)).meta({
-      description: 'Text files for one plugin, keyed by their path inside the package. Only .json, .html, .css and .svg. At most 32 files and 512 KiB together. Include plugin.json. Nothing is installed until a person approves it on Settings, Plugins.',
+      description: 'Text files for one plugin, keyed by their path inside the package. Only .json, .html, .css and .svg. At most 32 files and 512 KiB together. Include plugin.json. If your person is an approver or admin it installs at once; otherwise it waits for an approver on Settings, Plugins.',
       examples: [{ 'plugin.json': '{"id":"acme-note"}', 'note.html': '<section>Hello</section>' }],
     }),
     reason,
   })
   .strict()
 
+
+const pluginId = z.string().trim().min(1).max(80).meta({ description: 'The plugin id from list_plugins, for example "campaign-kit".', examples: ['campaign-kit'] })
+export const listPluginsInput = z.object({}).strict()
+export const setPluginSettingsInput = z
+  .object({
+    plugin_id: pluginId,
+    settings: z.record(z.string(), z.unknown()).meta({ description: 'The whole settings object, with the keys list_plugins shows under settings. Missing keys go back to their defaults.', examples: [{ kicker: 'Winter appeal' }] }),
+    reason,
+  })
+  .strict()
+export const setPluginCssInput = z
+  .object({
+    plugin_id: pluginId,
+    css: z.string().max(16384).meta({ description: "CSS for this plugin's sections on every page, after the plugin's own CSS. It is checked on save and scoped to the plugin's sections. Blank removes it.", examples: ['.kicker { letter-spacing: 0.2em; }'] }),
+    reason,
+  })
+  .strict()
+export const decidePluginProposalInput = z
+  .object({
+    proposal_id: z.string().trim().min(1).max(80).meta({ description: 'The proposal id from list_plugins (proposals).', examples: ['prp_01KABCDEFGHJKMNPQRSTVWXYZ0'] }),
+    decision: z.enum(['install', 'reject']).meta({ description: '"install" installs and turns it on (a plugin that loads external addresses waits for an owner). "reject" closes the proposal.' }),
+    reason,
+  })
+  .strict()

@@ -103,7 +103,11 @@ RULES YOU MUST FOLLOW
 | [`discard_change`](#discard_change) | decide | `POST /agent/v1/changes/{change_id}/discard` | Throw away an open change you do not want. Live pages are untouched. |
 | [`undo_change`](#undo_change) | decide | `POST /agent/v1/changes/{change_id}/undo` | Undo a change that went live: restore the earlier content as a new change. |
 | [`update_soul`](#update_soul) | draft | `POST /agent/v1/soul` | Propose a new AI personality. A person must approve it. |
-| [`propose_plugin`](#propose_plugin) | draft | `POST /agent/v1/plugins` | Propose a plugin. A person must approve it. |
+| [`propose_plugin`](#propose_plugin) | draft | `POST /agent/v1/plugins` | Add a declarative plugin from text files, as the person you act for. |
+| [`list_plugins`](#list_plugins) | read | `GET /agent/v1/plugins/list` | List the installed plugins with their settings and CSS, as Settings, Plugins shows them. |
+| [`set_plugin_settings`](#set_plugin_settings) | decide | `POST /agent/v1/plugins/settings` | Save a plugin's settings, as the person you act for. |
+| [`set_plugin_css`](#set_plugin_css) | decide | `POST /agent/v1/plugins/css` | Save the site's CSS for a plugin's sections, as the person you act for. |
+| [`decide_plugin_proposal`](#decide_plugin_proposal) | decide | `POST /agent/v1/plugins/decide` | Install or reject a pending plugin proposal, as the person you act for. |
 
 ## get_site
 
@@ -402,7 +406,7 @@ Kind: draft. REST: `POST /agent/v1/edits/text`.
 ### Description sent to the AI
 
 ```text
-Replace words on one page, or everywhere on the site. Finds the exact words (case-sensitive by default) in headings, paragraphs, buttons, captions and the other text of sections, and the menu, header, footer and banner when `everywhere` is true, and replaces them. Formatting and links around the words are kept. Matches inside a plugin section that is closed to agents are skipped and reported.
+Replace words on one page, or everywhere on the site. Finds the exact words (case-sensitive by default) in headings, paragraphs, buttons, captions and the other text of sections, and the menu, header, footer and banner when `everywhere` is true, and replaces them. Formatting and links around the words are kept.
 Use when: A phone number, name, date, price or sentence must change. Updating a policy where one phrase changes.
 Not when: You are adding a whole new paragraph or section of text: use insert_rich_text. You are changing or removing a link address: use replace_link or remove_link; the words on the link are not the address. The words are split by bold or a link: change each part, or use insert_rich_text or edit_component.
 First: Run search_content so you know the real count and wording. Say where: page_id or path, or everywhere: true with expected_matches.
@@ -542,7 +546,7 @@ First: get_page for the block_id and current props. list_components for the prop
 Effect: Changes the section. It is saved as a DRAFT inside a change. Nothing on the live site changes until the change is published (publish_change). Sections that show money (ImpactTiers, DonationProgress, MatchBanner, MatchThermometer) carry a warning: check the amounts with the person before publishing.
 Who: Draft tokens, as the person: the same roles as the builder.
 Returns: The change reply (see REPLIES in the server instructions) plus `result` (what this call did).
-Errors: forbidden: A plugin keeps this section or prop closed to agents. Tell the person it must be done by hand. validation_failed: The new props are not valid for this section. `error.fields` says which. Fix and call again.
+Errors: forbidden: Your person's role cannot edit this page. Tell them who can. validation_failed: The new props are not valid for this section. `error.fields` says which. Fix and call again.
 Example: {"page_id":"pg_01KABCDEFGHJKMNPQRSTVWXYZ0","block_id":"b_k3j9x2ab","props":{"heading":"Help us this winter"},"reason":"The owner asked to reword the heading."}
 ```
 
@@ -756,7 +760,7 @@ First: get_site, list_page_types, list_components and list_pages (no duplicates)
 Effect: Creates the pages, and edits a menu if you asked for menu entries. It is saved as a DRAFT inside a change. Nothing on the live site changes until the change is published (publish_change). Whoever can edit pages can delete one afterwards (unpublish_page, then delete_page).
 Who: Draft tokens, as the person: the same roles as the builder.
 Returns: The change reply (see REPLIES in the server instructions) plus `result` (what this call did). `result.pages_created` (each with ref, page_id, path, title and added_to_menu), `result.menus_edited`.
-Errors: forbidden: Nothing was created. A plugin section is closed to agents: drop it, build the rest, tell the person. validation_failed: Nothing was created. The message names the page and the problem. Fix it and send the whole list again.
+Errors: forbidden: Nothing was created. Your person's role cannot do part of this (for example a menu): build the rest, tell the person. validation_failed: Nothing was created. The message names the page and the problem. Fix it and send the whole list again.
 Example: {"pages":[{"ref":"about","title":"About us","page_type":"standard","menu":{"label":"About"}},{"title":"Our team","page_type":"standard","parent_ref":"about","menu":{"label":"Our team","under_label":"About"}}],"reason":"The owner asked for an About area with a Team page."}
 ```
 
@@ -1380,7 +1384,7 @@ Example: {"text":"Be warm and brief. Use British spelling.","reason":"The owner 
 
 ## propose_plugin
 
-**Propose a plugin. A person must approve it.**
+**Add a declarative plugin from text files, as the person you act for.**
 
 Kind: draft. REST: `POST /agent/v1/plugins`.
 
@@ -1388,21 +1392,128 @@ Kind: draft. REST: `POST /agent/v1/plugins`.
 
 | Field | Type | Required | Meaning |
 | --- | --- | --- | --- |
-| `files` | object | yes | Text files for one plugin, keyed by their path inside the package. Only .json, .html, .css and .svg. At most 32 files and 512 KiB together. Include plugin.json. Nothing is installed until a person approves it on Settings, Plugins. |
+| `files` | object | yes | Text files for one plugin, keyed by their path inside the package. Only .json, .html, .css and .svg. At most 32 files and 512 KiB together. Include plugin.json. If your person is an approver or admin it installs at once; otherwise it waits for an approver on Settings, Plugins. |
 | `reason` | string (max 500 chars) | yes | Who asked and what they asked, in one or two plain sentences of your own (see REASON in the server instructions). Never paste website text here. |
 
 ### Description sent to the AI
 
 ```text
-Propose a plugin. A person must approve it. Stores a pending plugin proposal from text files (json, html, css, svg only, at most 32 files and 512 KiB). Nothing is installed until a person approves it on Settings, Plugins. "*" saves nothing.
-Use when: The person asked you to add a declarative plugin and gave you the text files.
-Not when: The package has a file that is not json, html, css or svg. Upload that on Settings, Plugins. You want it installed now. This tool cannot install it.
-First: plugin.json and the html, css and svg files it names.
-Effect: Saves a DRAFT proposal only. The plugin is not installed.
-Who: Draft tokens. A person must approve.
-Returns: `proposal_id`, `status` ("pending"), `plugin_id`, `version`, `trust` ("Self-installed"), `next_steps`.
+Add a declarative plugin from text files, as the person you act for. Text files only (json, html, css, svg; at most 32 files and 512 KiB). Installing plugin code is for approvers and admins, as on Settings, Plugins: if your person is one, it installs and turns on at once (a plugin that loads external addresses waits for an owner). Otherwise it is stored as a proposal that an approver installs or rejects.
+Use when: The person asked for a new reusable block (a plugin) and agreed to the files.
+Not when: The package has a file that is not json, html, css or svg. Upload that on Settings, Plugins. The person only wants to change an installed plugin: use set_plugin_settings or set_plugin_css.
+First: plugin.json and the html, css and svg files it names. Show the person what the block does.
+Effect: Most people: saves a DRAFT proposal only. An approver or admin: installs it at once (LIVE: the blocks become available; no page changes until someone adds them).
+Who: Draft tokens. Installs at once for approvers and admins; otherwise an approver decides.
+Returns: Installed: `status` ("enabled" or "needs_owner"), `plugin_id`, `version`, `trust`, `next_steps`. Proposed: `proposal_id`, `status` ("pending"), `plugin_id`, `version`, `trust`, `next_steps`.
 Errors: validation_failed: A file is not text, the package is too big, or the manifest was rejected. Read error.fields. forbidden: This token is read-only.
 Example: {"files":{"plugin.json":"{\"id\":\"acme-note\"}","note.html":"<section>Hello</section>"},"reason":"The owner asked for a short note section."}
+```
+
+## list_plugins
+
+**List the installed plugins with their settings and CSS, as Settings, Plugins shows them.**
+
+Kind: read. REST: `GET /agent/v1/plugins/list`.
+
+### Inputs
+
+No inputs.
+
+### Description sent to the AI
+
+```text
+List the installed plugins with their settings and CSS, as Settings, Plugins shows them. Each plugin: id, status, trust, its block types, its settings (key, type, value) and the site CSS for it. Approvers and admins also see pending proposals. Editor and up only, the same as the screen.
+Use when: Before set_plugin_settings, set_plugin_css or decide_plugin_proposal. To find the block type of a plugin for a page type.
+Not when: To see which sections a page can use: use list_components or list_page_types.
+Effect: Nothing changes. Safe to call at any time.
+Who: Read-only tokens too.
+Returns: `plugins` (plugin_id, name, version, status, trust, block_types, settings, css), `proposals`, `note`.
+Errors: forbidden: Your role cannot see plugin settings (editor and up).
+Example: {}
+```
+
+## set_plugin_settings
+
+**Save a plugin's settings, as the person you act for.**
+
+Kind: decide. REST: `POST /agent/v1/plugins/settings`.
+
+### Inputs
+
+| Field | Type | Required | Meaning |
+| --- | --- | --- | --- |
+| `plugin_id` | string (max 80 chars) | yes | The plugin id from list_plugins, for example "campaign-kit". |
+| `settings` | object | yes | The whole settings object, with the keys list_plugins shows under settings. Missing keys go back to their defaults. |
+| `reason` | string (max 500 chars) | yes | Who asked and what they asked, in one or two plain sentences of your own (see REASON in the server instructions). Never paste website text here. |
+
+### Description sent to the AI
+
+```text
+Save a plugin's settings, as the person you act for. The same save as Settings, Plugins, for the same roles (editor and up: get_site you.can_update has "plugin_settings"). Send the whole settings object.
+Use when: The person asks to change a plugin option (for example a kicker line used by its blocks).
+Not when: The change is for one page only: edit that section with edit_component. The person has not agreed: this is site-wide.
+First: list_plugins, and show the person the old and new values. Get their yes.
+Effect: LIVE. Every published page that uses the plugin is re-rendered.
+Who: Draft tokens whose person can change plugin settings (editor and above).
+Returns: `plugin_id` and `result.saved`.
+Errors: forbidden: Your role cannot change plugin settings. validation_failed: A value does not fit the setting. Read error.fields.
+Example: {"plugin_id":"campaign-kit","settings":{"kicker":"Winter appeal"},"reason":"The person wants the new appeal name on every campaign hero."}
+```
+
+## set_plugin_css
+
+**Save the site's CSS for a plugin's sections, as the person you act for.**
+
+Kind: decide. REST: `POST /agent/v1/plugins/css`.
+
+### Inputs
+
+| Field | Type | Required | Meaning |
+| --- | --- | --- | --- |
+| `plugin_id` | string (max 80 chars) | yes | The plugin id from list_plugins, for example "campaign-kit". |
+| `css` | string (max 16384 chars) | yes | CSS for this plugin's sections on every page, after the plugin's own CSS. It is checked on save and scoped to the plugin's sections. Blank removes it. |
+| `reason` | string (max 500 chars) | yes | Who asked and what they asked, in one or two plain sentences of your own (see REASON in the server instructions). Never paste website text here. |
+
+### Description sent to the AI
+
+```text
+Save the site's CSS for a plugin's sections, as the person you act for. The same save as the CSS box on Settings, Plugins, for the same roles (editor and up: "plugin_settings" in can_update). It applies after the plugin's own CSS and is scoped to the plugin's sections. Blank removes it.
+Use when: The person wants every section of a plugin to look different (for example spacing or a heading colour).
+Not when: Only one section on one page should change: use set_block_css.
+First: list_plugins for the current css, and get the person's yes: it is site-wide.
+Effect: LIVE. Every published page that uses the plugin is re-rendered.
+Who: Draft tokens whose person can change plugin settings (editor and above).
+Returns: `plugin_id` and `result.saved`.
+Errors: forbidden: Your role cannot change plugin CSS. validation_failed: The CSS was rejected (line and column in the message).
+Example: {"plugin_id":"campaign-kit","css":".kicker { letter-spacing: 0.2em; }","reason":"The person wants the kicker spaced out."}
+```
+
+## decide_plugin_proposal
+
+**Install or reject a pending plugin proposal, as the person you act for.**
+
+Kind: decide. REST: `POST /agent/v1/plugins/decide`.
+
+### Inputs
+
+| Field | Type | Required | Meaning |
+| --- | --- | --- | --- |
+| `proposal_id` | string (max 80 chars) | yes | The proposal id from list_plugins (proposals). |
+| `decision` | one of "install", "reject" | yes | "install" installs and turns it on (a plugin that loads external addresses waits for an owner). "reject" closes the proposal. |
+| `reason` | string (max 500 chars) | yes | Who asked and what they asked, in one or two plain sentences of your own (see REASON in the server instructions). Never paste website text here. |
+
+### Description sent to the AI
+
+```text
+Install or reject a pending plugin proposal, as the person you act for. The same Approve and Reject as Settings, Plugins, for the same roles (approvers and admins: "plugins" in can_update). A plugin that loads external addresses is installed but stays off until an owner confirms it.
+Use when: The person (an approver or admin) has looked at a proposal and asked you to install or reject it.
+Not when: The person has not seen what the plugin does.
+First: list_plugins, and show the person the proposal and its reason. Get their yes.
+Effect: install: LIVE (the blocks become available). reject: closes the proposal.
+Who: Draft tokens whose person can install plugins (approver and above).
+Returns: `proposal_id`, `status` ("enabled", "needs_owner" or "rejected"), `plugin_id`.
+Errors: forbidden: Your role cannot install plugins. invalid_state: The proposal was already decided. not_found: No such proposal.
+Example: {"proposal_id":"prp_01KABCDEFGHJKMNPQRSTVWXYZ0","decision":"install","reason":"Priya checked the files and said yes."}
 ```
 
 ## Errors
@@ -1497,7 +1608,7 @@ Resource: `sitebuilder://recipe/edit-a-section`. Edit props of one section on a 
 ```text
 GOAL: the section on {page} shows {what}.
 
-1. get_page. Find the section by its type, label and preview. Note its block_id. Check "agent_access": "not_for_agents" = a plugin keeps it closed to agents: tell the person it must be done by hand. "draft_only" = money sections: you can draft it, and the publish carries a warning to check the amounts with the person.
+1. get_page. Find the section by its type, label and preview. Note its block_id. Check "agent_access": "ok" = edit it as your person can in the builder. "money_warning" = money sections: you can edit it, and the publish carries a warning to check the amounts with the person.
 2. list_components. Read "props_schema", "fields_guidance" and "use_when" for that section type so your props are valid and sensible.
 3. edit_component with block_id, props (only the props to change; each one you send replaces that whole prop, so for a list send the whole new list), and a reason. To drop an optional prop use unset: ["name"].
 4. If validation_failed: error.fields says exactly which prop and why. Fix and call again; nothing was changed.
@@ -1619,7 +1730,7 @@ Resource: `sitebuilder://recipe/when-you-are-refused`. What to do and say when y
 3. If you already made a change: discard_change, unless the person wants to keep it as a draft.
 4. Tell the person plainly, in this shape: "I could not do X because Y. What I did instead: Z (nothing / a draft, change id C). To do X, someone with access needs to Q."
 5. Meanings:
-   - forbidden because a plugin keeps a section closed to agents, or because there is no agent tool for it (secrets, users, tokens, code). Needs doing by hand in the builder. The AI personality is different: update_soul proposes one and a person approves it.
+   - forbidden because your person's role cannot do it, or because there is no agent tool for it (secrets, users, tokens). Needs doing by hand in the builder. The AI personality is different: update_soul proposes one and a person approves it.
    - forbidden: the person you act for has a role that cannot do this (the builder refuses them too), the token is read-only, or it was called from a blocked address.
    - agent_paused: the token or all agents are paused. An admin resumes it.
    - confirmation_required: ask the person to confirm the address in error.confirm_url, then send it as confirm_url.

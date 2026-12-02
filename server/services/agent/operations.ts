@@ -294,7 +294,7 @@ export const OPERATIONS: Operation[] = [
     run: (ctx, agent, input) => G.editText(ctx, agent, input),
     doc: {
       summary: 'Replace words on one page, or everywhere on the site.',
-      what: 'Finds the exact words (case-sensitive by default) in headings, paragraphs, buttons, captions and the other text of sections, and the menu, header, footer and banner when `everywhere` is true, and replaces them. Formatting and links around the words are kept. Matches inside a plugin section that is closed to agents are skipped and reported.',
+      what: 'Finds the exact words (case-sensitive by default) in headings, paragraphs, buttons, captions and the other text of sections, and the menu, header, footer and banner when `everywhere` is true, and replaces them. Formatting and links around the words are kept.',
       useWhen: ['A phone number, name, date, price or sentence must change.', 'Updating a policy where one phrase changes.'],
       dontUseWhen: ['You are adding a whole new paragraph or section of text: use insert_rich_text.', 'You are changing or removing a link address: use replace_link or remove_link; the words on the link are not the address.', 'The words are split by bold or a link: change each part, or use insert_rich_text or edit_component.'],
       before: ['Run search_content so you know the real count and wording.', 'Say where: page_id or path, or everywhere: true with expected_matches.'],
@@ -381,7 +381,7 @@ export const OPERATIONS: Operation[] = [
       before: ['get_page for the block_id and current props.', 'list_components for the props_schema if the shape is unclear.'],
       effect: DRAFT_EFFECT('Changes the section.') + ` Sections that show money (${MONEY_BLOCK_TYPES.join(', ')}) carry a warning: check the amounts with the person before publishing.`,
       returns: CHANGE_RETURNS,
-      errors: { forbidden: 'A plugin keeps this section or prop closed to agents. Tell the person it must be done by hand.', validation_failed: 'The new props are not valid for this section. `error.fields` says which. Fix and call again.' },
+      errors: { forbidden: 'Your person\'s role cannot edit this page. Tell them who can.', validation_failed: 'The new props are not valid for this section. `error.fields` says which. Fix and call again.' },
       example: { input: { page_id: 'pg_01KABCDEFGHJKMNPQRSTVWXYZ0', block_id: 'b_k3j9x2ab', props: { heading: 'Help us this winter' }, reason: 'The owner asked to reword the heading.' }, note: 'Change one prop.' },
     },
   }),
@@ -522,7 +522,7 @@ export const OPERATIONS: Operation[] = [
       before: ['get_site, list_page_types, list_components and list_pages (no duplicates).', 'Agree titles, order and menu entries with the person.'],
       effect: DRAFT_EFFECT('Creates the pages, and edits a menu if you asked for menu entries.') + ' Whoever can edit pages can delete one afterwards (unpublish_page, then delete_page).',
       returns: `${CHANGE_RETURNS} \`result.pages_created\` (each with ref, page_id, path, title and added_to_menu), \`result.menus_edited\`.`,
-      errors: { forbidden: 'Nothing was created. A plugin section is closed to agents: drop it, build the rest, tell the person.', validation_failed: 'Nothing was created. The message names the page and the problem. Fix it and send the whole list again.' },
+      errors: { forbidden: 'Nothing was created. Your person\'s role cannot do part of this (for example a menu): build the rest, tell the person.', validation_failed: 'Nothing was created. The message names the page and the problem. Fix it and send the whole list again.' },
       example: {
         input: {
           pages: [
@@ -967,18 +967,94 @@ export const OPERATIONS: Operation[] = [
     input: S.proposePluginInput,
     run: (ctx, agent, input) => G.proposePluginFor(ctx, agent, input),
     doc: {
-      summary: 'Propose a plugin. A person must approve it.',
-      what: 'Stores a pending plugin proposal from text files (json, html, css, svg only, at most 32 files and 512 KiB). Nothing is installed until a person approves it on Settings, Plugins. "*" saves nothing.',
-      useWhen: ['The person asked you to add a declarative plugin and gave you the text files.'],
-      dontUseWhen: ['The package has a file that is not json, html, css or svg. Upload that on Settings, Plugins.', 'You want it installed now. This tool cannot install it.'],
-      before: ['plugin.json and the html, css and svg files it names.'],
-      effect: 'Saves a DRAFT proposal only. The plugin is not installed.',
-      returns: '`proposal_id`, `status` ("pending"), `plugin_id`, `version`, `trust` ("Self-installed"), `next_steps`.',
+      summary: 'Add a declarative plugin from text files, as the person you act for.',
+      what: 'Text files only (json, html, css, svg; at most 32 files and 512 KiB). Installing plugin code is for approvers and admins, as on Settings, Plugins: if your person is one, it installs and turns on at once (a plugin that loads external addresses waits for an owner). Otherwise it is stored as a proposal that an approver installs or rejects.',
+      useWhen: ['The person asked for a new reusable block (a plugin) and agreed to the files.'],
+      dontUseWhen: ['The package has a file that is not json, html, css or svg. Upload that on Settings, Plugins.', 'The person only wants to change an installed plugin: use set_plugin_settings or set_plugin_css.'],
+      before: ['plugin.json and the html, css and svg files it names. Show the person what the block does.'],
+      effect: 'Most people: saves a DRAFT proposal only. An approver or admin: installs it at once (LIVE: the blocks become available; no page changes until someone adds them).',
+      returns: 'Installed: `status` ("enabled" or "needs_owner"), `plugin_id`, `version`, `trust`, `next_steps`. Proposed: `proposal_id`, `status` ("pending"), `plugin_id`, `version`, `trust`, `next_steps`.',
       errors: {
         validation_failed: 'A file is not text, the package is too big, or the manifest was rejected. Read error.fields.',
         forbidden: 'This token is read-only.',
       },
-      example: { input: { files: { 'plugin.json': '{"id":"acme-note"}', 'note.html': '<section>Hello</section>' }, reason: 'The owner asked for a short note section.' }, note: 'A person still has to approve it. Nothing is installed.' },
+      example: { input: { files: { 'plugin.json': '{"id":"acme-note"}', 'note.html': '<section>Hello</section>' }, reason: 'The owner asked for a short note section.' }, note: 'Installs at once only when your person can install plugins.' },
+    },
+  }),
+  op({
+    name: 'list_plugins',
+    level: 'read',
+    method: 'GET',
+    path: '/plugins/list',
+    input: S.listPluginsInput,
+    run: (ctx, agent) => G.listPluginsFor(ctx, agent),
+    doc: {
+      summary: "List the installed plugins with their settings and CSS, as Settings, Plugins shows them.",
+      what: 'Each plugin: id, status, trust, its block types, its settings (key, type, value) and the site CSS for it. Approvers and admins also see pending proposals. Editor and up only, the same as the screen.',
+      useWhen: ['Before set_plugin_settings, set_plugin_css or decide_plugin_proposal.', 'To find the block type of a plugin for a page type.'],
+      dontUseWhen: ['To see which sections a page can use: use list_components or list_page_types.'],
+      before: [],
+      effect: READ_EFFECT,
+      returns: '`plugins` (plugin_id, name, version, status, trust, block_types, settings, css), `proposals`, `note`.',
+      errors: { forbidden: 'Your role cannot see plugin settings (editor and up).' },
+      example: { input: {}, note: 'No input.' },
+    },
+  }),
+  op({
+    name: 'set_plugin_settings',
+    level: 'decide',
+    method: 'POST',
+    path: '/plugins/settings',
+    input: S.setPluginSettingsInput,
+    run: (ctx, agent, input) => G.setPluginSettingsFor(ctx, agent, input),
+    doc: {
+      summary: "Save a plugin's settings, as the person you act for.",
+      what: 'The same save as Settings, Plugins, for the same roles (editor and up: get_site you.can_update has "plugin_settings"). Send the whole settings object.',
+      useWhen: ['The person asks to change a plugin option (for example a kicker line used by its blocks).'],
+      dontUseWhen: ['The change is for one page only: edit that section with edit_component.', 'The person has not agreed: this is site-wide.'],
+      before: ['list_plugins, and show the person the old and new values. Get their yes.'],
+      effect: 'LIVE. Every published page that uses the plugin is re-rendered.',
+      returns: '`plugin_id` and `result.saved`.',
+      errors: { forbidden: 'Your role cannot change plugin settings.', validation_failed: 'A value does not fit the setting. Read error.fields.' },
+      example: { input: { plugin_id: 'campaign-kit', settings: { kicker: 'Winter appeal' }, reason: 'The person wants the new appeal name on every campaign hero.' }, note: 'Use the plugin_id from list_plugins.' },
+    },
+  }),
+  op({
+    name: 'set_plugin_css',
+    level: 'decide',
+    method: 'POST',
+    path: '/plugins/css',
+    input: S.setPluginCssInput,
+    run: (ctx, agent, input) => G.setPluginCssFor(ctx, agent, input),
+    doc: {
+      summary: "Save the site's CSS for a plugin's sections, as the person you act for.",
+      what: 'The same save as the CSS box on Settings, Plugins, for the same roles (editor and up: "plugin_settings" in can_update). It applies after the plugin\'s own CSS and is scoped to the plugin\'s sections. Blank removes it.',
+      useWhen: ["The person wants every section of a plugin to look different (for example spacing or a heading colour)."],
+      dontUseWhen: ['Only one section on one page should change: use set_block_css.'],
+      before: ['list_plugins for the current css, and get the person\'s yes: it is site-wide.'],
+      effect: 'LIVE. Every published page that uses the plugin is re-rendered.',
+      returns: '`plugin_id` and `result.saved`.',
+      errors: { forbidden: 'Your role cannot change plugin CSS.', validation_failed: 'The CSS was rejected (line and column in the message).' },
+      example: { input: { plugin_id: 'campaign-kit', css: '.kicker { letter-spacing: 0.2em; }', reason: 'The person wants the kicker spaced out.' }, note: 'Selectors are scoped to the plugin sections.' },
+    },
+  }),
+  op({
+    name: 'decide_plugin_proposal',
+    level: 'decide',
+    method: 'POST',
+    path: '/plugins/decide',
+    input: S.decidePluginProposalInput,
+    run: (ctx, agent, input) => G.decidePluginProposalFor(ctx, agent, input),
+    doc: {
+      summary: 'Install or reject a pending plugin proposal, as the person you act for.',
+      what: 'The same Approve and Reject as Settings, Plugins, for the same roles (approvers and admins: "plugins" in can_update). A plugin that loads external addresses is installed but stays off until an owner confirms it.',
+      useWhen: ['The person (an approver or admin) has looked at a proposal and asked you to install or reject it.'],
+      dontUseWhen: ['The person has not seen what the plugin does.'],
+      before: ['list_plugins, and show the person the proposal and its reason. Get their yes.'],
+      effect: 'install: LIVE (the blocks become available). reject: closes the proposal.',
+      returns: '`proposal_id`, `status` ("enabled", "needs_owner" or "rejected"), `plugin_id`.',
+      errors: { forbidden: 'Your role cannot install plugins.', invalid_state: 'The proposal was already decided.', not_found: 'No such proposal.' },
+      example: { input: { proposal_id: 'prp_01KABCDEFGHJKMNPQRSTVWXYZ0', decision: 'install', reason: 'Priya checked the files and said yes.' }, note: 'Use the proposal_id from list_plugins.' },
     },
   }),
 ]
@@ -1026,7 +1102,10 @@ export function operationAnnotations(o: Operation) {
 
 function permissionText(o: Operation): string {
   if (o.level === 'read') return 'Read-only tokens too.'
-  if (o.name === 'update_soul' || o.name === 'propose_plugin') return 'Draft tokens. A person must approve.'
+  if (o.name === 'update_soul') return 'Draft tokens. A person must approve.'
+  if (o.name === 'propose_plugin') return 'Draft tokens. Installs at once for approvers and admins; otherwise an approver decides.'
+  if (o.name === 'set_plugin_settings' || o.name === 'set_plugin_css') return 'Draft tokens whose person can change plugin settings (editor and above).'
+  if (o.name === 'decide_plugin_proposal') return 'Draft tokens whose person can install plugins (approver and above).'
   if (o.name === 'publish_change') return 'Draft tokens, as the person: what their role can edit. Pages need a public address the person confirmed.'
   if (o.name === 'save_page_type') return 'Draft tokens whose person can change page types (editor and above).'
   if (o.name === 'discard_change') return 'Draft tokens, own changes only.'

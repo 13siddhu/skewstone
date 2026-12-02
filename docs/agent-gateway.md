@@ -153,7 +153,7 @@ curl -s -X POST https://builder.example.org/agent/v1/edits/remove-link -H "Autho
 
 On connect the MCP server sends instructions, and offers:
 
-- **Tools**: 46 of them, each with a long description (what, when, when not, before, effect, permission, returns, errors, example) and a full input schema with a description and example on every field.
+- **Tools**: 50 of them, each with a long description (what, when, when not, before, effect, permission, returns, errors, example) and a full input schema with a description and example on every field.
 - **Resources**: guides at `sitebuilder://guide/overview`, `tools`, `rules`, `content-model`, `markdown`, `errors`, and `sitebuilder://you` (who it acts for and what that role may do).
 - `get_site.personality` and `sitebuilder://soul` are the tone of voice. `update_soul` proposes a new one. A person approves it on Settings, AI personality. It does not change what the token may do. An admin's token can change other site settings with `update_settings`.
 - **Prompts and recipes**, with the same text as resources at `sitebuilder://recipe/<name>`: `take_a_link_down`, `update_policy_text`, `change_words`, `edit_a_section`, `create_a_page`, `publish_or_ask`, `undo_a_change`, `menu_and_banner`, `when_you_are_refused`.
@@ -174,7 +174,7 @@ A proposal is audited as `agent.soul.proposed`. The decision is `agent.soul.appr
 
 ## Plugins
 
-A draft token can propose a declarative plugin with `propose_plugin` (`POST /agent/v1/plugins`). Send text files only (json, html, css, svg), at most 32 files and 512 KiB, plus a reason. The gateway checks the package and stores a pending proposal. It does not install the plugin. Nothing is installed until a person approves it on Settings, Plugins, whoever owns the token. Plugin blocks are closed to agents unless the package marks them writable. A writable block that shows money can be drafted and published, with the money warning. Props named in `agentNever` are refused on that block only.
+Plugins follow the owner's role, like everything else (Spencer, 2 Dec 2026 08:48). A draft token sends a declarative plugin with `propose_plugin` (`POST /agent/v1/plugins`): text files only (json, html, css, svg), at most 32 files and 512 KiB, plus a reason. Installing plugin code is an approver action, so for a token whose owner is an approver or admin the package installs at once, as an upload on Settings, Plugins would (a plugin that loads external addresses still waits for an owner). For anyone else it is a pending proposal, which an approver installs or rejects on Settings, Plugins or with `decide_plugin_proposal` (`POST /agent/v1/plugins/decide`). Editor and up read plugins with `list_plugins` (`GET /agent/v1/plugins/list`) and change a plugin's settings and site CSS with `set_plugin_settings` and `set_plugin_css` (`POST /agent/v1/plugins/settings`, `/plugins/css`): the same services as the screen, live at once on every page that uses the plugin. Plugin blocks on pages are edited like core sections; a block that shows money carries the money warning. The manifest's `agent.writable` and `agentNever` are deprecated and ignored.
 
 ## The 3am takedown, as it looks
 
@@ -262,7 +262,7 @@ Some clients cut text shorter than this. Claude Code keeps 2,048 characters of e
 | `401 unauthenticated` | Token missing, wrong, expired or revoked. |
 | `403 agent_paused` | The token was paused (by an admin, or after 3 blocked attempts) or all agents are paused. |
 | `403 forbidden` | The token is read-only, its owner's role cannot do this, or the call came from an address not on its list. |
-| `403 forbidden` | The owner's role cannot do it, there is no agent tool for it, or a plugin keeps that section closed to agents. See the message. |
+| `403 forbidden` | The owner's role cannot do it, or there is no agent tool for it. See the message. |
 | `428 confirmation_required` | The person has not confirmed the page address. Ask them, then send `confirm_url`. |
 | `validation_failed` with `needs_public_url` | The page has no public address (empty, `/_test/...` or a GUID). Give it a real one with `set_page_details`. |
 | `409 match_count_mismatch` | The site changed since the AI looked. It should look again. |

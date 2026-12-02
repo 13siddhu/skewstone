@@ -52,9 +52,7 @@ export interface BlockDefinition<TProps extends z.ZodObject = z.ZodObject> {
     id: string
     trust: 'official' | 'self'
     money: boolean
-    writable: boolean
     describe: string
-    agentNever: string[]
   }
 }
 

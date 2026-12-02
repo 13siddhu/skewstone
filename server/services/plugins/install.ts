@@ -131,7 +131,7 @@ export async function installPluginArchive(
   signature: Buffer | null,
   repository?: { via: 'repository'; repo: string },
 ): Promise<InstallResult> {
-  if (!can(actor, 'settings.manage')) throw forbidden()
+  if (!can(actor, 'plugin.install')) throw forbidden()
   const prepared = await preparePluginArchive(archive, signature)
   const { files, hashed, manifest, origins, verdict } = prepared
 

@@ -7,6 +7,8 @@ export interface PluginBlockRuntime {
   storedType: string
   pluginId: string
   css: string
+  /** The site's own CSS for this plugin (Settings, Plugins), emitted after the package's. */
+  siteCss?: string
   head: PluginHead[]
   csp: { img: string[]; frame: string[]; connect: string[]; font: string[] }
   settings: Record<string, unknown>

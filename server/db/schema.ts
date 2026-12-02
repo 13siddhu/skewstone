@@ -578,6 +578,8 @@ export const pluginSettings = sqliteTable(
     siteId: text('site_id').notNull().references(() => sites.id),
     pluginId: text('plugin_id').notNull(),
     doc: json<Record<string, unknown>>('doc').notNull(),
+    /** Site CSS for this plugin's blocks, kept on top of the package's own. Null when there is none. */
+    css: text('css'),
     updatedAt: text('updated_at').notNull(),
     updatedBy: text('updated_by').notNull().references(() => users.id),
   },

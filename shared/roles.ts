@@ -33,6 +33,10 @@ const ACTIONS = {
   'release.read': 'approver',
   'template.read': 'publisher',
   'template.edit': 'editor',
+  /** A plugin's settings and site CSS: site-wide like a page type (Spencer, 2 Dec 2026 08:48). */
+  'plugin.configure': 'editor',
+  /** Install, approve or reject a proposal, turn on or off, uninstall, remove data: plugin code. */
+  'plugin.install': 'approver',
   'brand.edit': 'approver',
   // No separate CSS permission (2 Dec 2026): CSS follows the edit right of what it sits on (page.edit, brand.edit).
   'users.manage': 'admin',

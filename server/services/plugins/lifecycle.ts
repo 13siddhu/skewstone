@@ -6,6 +6,7 @@ import { zodIssues, type FieldIssue } from '../../../shared/issues'
 import type { PluginManifest, PluginOrigin } from '../../../shared/plugins/manifest'
 import { compileObjectSchema } from '../../../shared/plugins/schema-subset'
 import { decideTrust } from '../../../shared/plugins/signature'
+import { CssRejected, cssIssueMessage, PLUGIN_CSS_PAGE_MAX_BYTES, sanitizeCss } from '../../../shared/css/sanitize'
 import { can } from '../../../shared/roles'
 import { pluginFiles, pluginProposals, pluginSettings, plugins } from '../../db/schema'
 import { audit } from '../audit'
@@ -15,6 +16,7 @@ import { queuePluginRebuild } from '../publish'
 import { installPluginArchive, type InstallResult } from './install'
 import { officialKeys } from './official-keys'
 import { applyPluginRegistry } from './load'
+import { getPluginRuntime } from './runtime'
 
 const SCRIPT_MESSAGE = 'This plugin asks to load scripts. Version 1 plugins cannot add scripts.'
 const CONFIRM_PHRASE = 'remove plugin data'
@@ -38,6 +40,10 @@ export interface PluginListItem {
   origins: PluginOrigin[]
   status: 'enabled' | 'disabled' | 'pending_owner'
   settings: PluginSettingField[]
+  /** Block types this plugin adds, as stored on pages ("plugin-id/Type"). */
+  blockTypes: string[]
+  /** The site's own CSS for this plugin's blocks, on top of the package's. Empty when there is none. */
+  css: string
 }
 
 export interface PluginProposalItem {
@@ -191,16 +197,24 @@ function scrubIssues(fields: FieldIssue[], submitted: unknown): FieldIssue[] {
   })
 }
 
-function requireManager(actor: ActingAs): void {
-  if (!can(actor, 'settings.manage')) throw forbidden()
+/** Plugin code: install, approve or reject a proposal, turn on or off, uninstall, remove data. Approver and up. */
+function requireInstaller(actor: ActingAs): void {
+  if (!can(actor, 'plugin.install')) throw forbidden()
+}
+
+/** A plugin's settings and site CSS. Editor and up, the same tier as page types. */
+function requireConfigurer(actor: ActingAs): void {
+  if (!can(actor, 'plugin.configure')) throw forbidden()
 }
 
 export function listPlugins(ctx: ServiceCtx, actor: ActingAs): { plugins: PluginListItem[]; proposals: PluginProposalItem[]; leftovers: { pluginId: string }[] } {
-  requireManager(actor)
+  requireConfigurer(actor)
+  const installer = can(actor, 'plugin.install')
   const rows = ctx.db.select().from(plugins).where(eq(plugins.siteId, ctx.siteId)).all()
   rows.sort((a, b) => a.name.localeCompare(b.name) || a.pluginId.localeCompare(b.pluginId))
   const saved = ctx.db.select().from(pluginSettings).where(eq(pluginSettings.siteId, ctx.siteId)).all()
   const docs = new Map(saved.map((row) => [row.pluginId, isRecord(row.doc) ? row.doc : {}]))
+  const sheets = new Map(saved.map((row) => [row.pluginId, row.css ?? '']))
   const installed = new Set(rows.map((row) => row.pluginId))
   const proposals = ctx.db
     .select()
@@ -223,8 +237,11 @@ export function listPlugins(ctx: ServiceCtx, actor: ActingAs): { plugins: Plugin
       origins: originsOf(row),
       status: row.status,
       settings: settingFields(asManifest(row), docs.get(row.pluginId) ?? {}),
+      blockTypes: asManifest(row).blocks.map((block) => `${row.pluginId}/${block.type}`),
+      css: sheets.get(row.pluginId) ?? '',
     })),
-    proposals: proposals.map((row) => ({
+    // Proposals and left-behind data are install decisions: approver and up only.
+    proposals: (installer ? proposals : []).map((row) => ({
       id: row.id,
       agentLabel: row.agentLabel,
       pluginId: row.pluginId,
@@ -232,7 +249,7 @@ export function listPlugins(ctx: ServiceCtx, actor: ActingAs): { plugins: Plugin
       trust: proposalTrust(row),
       reason: row.reason,
     })),
-    leftovers,
+    leftovers: installer ? leftovers : [],
   }
 }
 
@@ -250,7 +267,7 @@ async function turnOn(ctx: ServiceCtx, actor: ActingAs, row: PluginRow, action: 
 }
 
 export async function enablePlugin(ctx: ServiceCtx, actor: ActingAs, id: string) {
-  requireManager(actor)
+  requireInstaller(actor)
   const row = requirePlugin(ctx, id)
   if (row.status === 'enabled') throw new AppError('invalid_state', 'This plugin is already on.')
   if ((row.status === 'pending_owner' || originsOf(row).length > 0) && !actor.isOperator) throw forbidden()
@@ -258,7 +275,7 @@ export async function enablePlugin(ctx: ServiceCtx, actor: ActingAs, id: string)
 }
 
 export async function disablePlugin(ctx: ServiceCtx, actor: ActingAs, id: string) {
-  requireManager(actor)
+  requireInstaller(actor)
   const row = requirePlugin(ctx, id)
   if (row.status === 'disabled') throw new AppError('invalid_state', 'This plugin is already off.')
   inTx(ctx, () => {
@@ -271,7 +288,7 @@ export async function disablePlugin(ctx: ServiceCtx, actor: ActingAs, id: string
 }
 
 export async function uninstallPlugin(ctx: ServiceCtx, actor: ActingAs, id: string) {
-  requireManager(actor)
+  requireInstaller(actor)
   const row = requirePlugin(ctx, id)
   inTx(ctx, () => {
     ctx.db.delete(pluginFiles).where(and(eq(pluginFiles.siteId, ctx.siteId), eq(pluginFiles.pluginId, row.pluginId))).run()
@@ -284,7 +301,7 @@ export async function uninstallPlugin(ctx: ServiceCtx, actor: ActingAs, id: stri
 }
 
 export async function savePluginSettings(ctx: ServiceCtx, actor: ActingAs, id: string, doc: unknown) {
-  requireManager(actor)
+  requireConfigurer(actor)
   const row = requirePlugin(ctx, id)
   const manifest = asManifest(row)
   if (!manifest.settings) throw new AppError('validation_failed', 'This plugin has no settings.', [{ path: 'settings', message: 'This plugin has no settings.' }])
@@ -321,8 +338,59 @@ export async function savePluginSettings(ctx: ServiceCtx, actor: ActingAs, id: s
   return { pluginId: row.pluginId, pageIds }
 }
 
+/**
+ * The site's own CSS for a plugin's blocks (Spencer, 2 Dec 2026 08:48: plugins have settings and CSS that editors
+ * change). It is checked like any custom CSS and scoped to each of the plugin's blocks when a page is rendered, after
+ * the package's own CSS. Blank clears it. Saving re-renders the live pages that use the plugin, as settings do.
+ */
+export async function savePluginCss(ctx: ServiceCtx, actor: ActingAs, id: string, css: string) {
+  requireConfigurer(actor)
+  const row = requirePlugin(ctx, id)
+  const manifest = asManifest(row)
+  const text = typeof css === 'string' ? css.trim() : ''
+  if (text) {
+    for (const block of manifest.blocks) {
+      const storedType = `${row.pluginId}/${block.type}`
+      try {
+        const emitted = sanitizeCss(text, { scope: 'plugin', pluginType: storedType, mode: 'emit' })
+        const own = getPluginRuntime(storedType)?.css ?? ''
+        const ownBytes = own ? Buffer.byteLength(sanitizeCss(own, { scope: 'plugin', pluginType: storedType, mode: 'emit' }), 'utf8') : 0
+        if (ownBytes + Buffer.byteLength(emitted, 'utf8') > PLUGIN_CSS_PAGE_MAX_BYTES) {
+          throw new CssRejected(1, 1, `This plugin's CSS and the package's own are over the ${PLUGIN_CSS_PAGE_MAX_BYTES.toLocaleString('en-GB')} byte limit.`)
+        }
+      } catch (error) {
+        if (error instanceof CssRejected) {
+          const message = cssIssueMessage(error)
+          throw new AppError('validation_failed', message, [{ path: 'css', message }])
+        }
+        throw error
+      }
+    }
+  }
+  inTx(ctx, () => {
+    const existing = ctx.db
+      .select()
+      .from(pluginSettings)
+      .where(and(eq(pluginSettings.siteId, ctx.siteId), eq(pluginSettings.pluginId, row.pluginId)))
+      .get()
+    if (existing) {
+      ctx.db
+        .update(pluginSettings)
+        .set({ css: text || null, updatedAt: iso(ctx), updatedBy: actor.id })
+        .where(and(eq(pluginSettings.siteId, ctx.siteId), eq(pluginSettings.pluginId, row.pluginId)))
+        .run()
+    } else if (text) {
+      ctx.db.insert(pluginSettings).values({ siteId: ctx.siteId, pluginId: row.pluginId, doc: {}, css: text, updatedAt: iso(ctx), updatedBy: actor.id }).run()
+    }
+    audit(ctx, actor, 'plugin.css', { type: 'plugin', id: row.id }, { pluginId: row.pluginId, bytes: Buffer.byteLength(text, 'utf8') })
+  })
+  await applyPluginRegistry(ctx)
+  const pageIds = queuePluginRebuild(ctx, actor)
+  return { pluginId: row.pluginId, css: text, pageIds }
+}
+
 export function removePluginData(ctx: ServiceCtx, actor: ActingAs, id: string, confirm: string) {
-  requireManager(actor)
+  requireInstaller(actor)
   if (confirm !== CONFIRM_PHRASE) {
     throw new AppError('validation_failed', 'Type the confirm phrase to remove plugin data.', [{ path: 'confirm', message: 'Type the confirm phrase to remove plugin data.' }])
   }
@@ -351,7 +419,7 @@ async function approveInstalled(ctx: ServiceCtx, actor: ActingAs, id: string) {
 }
 
 async function approveProposal(ctx: ServiceCtx, actor: ActingAs, id: string): Promise<InstallResult> {
-  requireManager(actor)
+  requireInstaller(actor)
   const row = ctx.db.select().from(pluginProposals).where(and(eq(pluginProposals.siteId, ctx.siteId), eq(pluginProposals.id, id))).get()
   if (!row) throw notFound('That proposal')
   if (row.status !== 'pending') throw new AppError('invalid_state', 'This proposal is not waiting for a decision.')
@@ -373,7 +441,7 @@ export async function approvePlugin(ctx: ServiceCtx, actor: ActingAs, id: string
 }
 
 export function rejectPluginProposal(ctx: ServiceCtx, actor: ActingAs, id: string) {
-  requireManager(actor)
+  requireInstaller(actor)
   const row = ctx.db.select().from(pluginProposals).where(and(eq(pluginProposals.siteId, ctx.siteId), eq(pluginProposals.id, id))).get()
   if (!row) throw notFound('That proposal')
   if (row.status !== 'pending') throw new AppError('invalid_state', 'This proposal is not waiting for a decision.')

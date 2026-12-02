@@ -29,10 +29,12 @@ import type { PageDoc } from '../../../shared/page'
 import { isSafeHref } from '../../../shared/richtext'
 import type { FieldIssue } from '../../../shared/issues'
 import { validateSitePartDoc, type MenuDoc, type SitePartDoc, type SitePartKind, type BannerDoc, type FooterDoc, type HeaderDoc } from '../../../shared/site-parts'
-import { agentChanges, pages, sites, siteParts } from '../../db/schema'
+import { agentChanges, pages, pluginProposals, sites, siteParts } from '../../db/schema'
 import { strippedSoul } from '../soul'
 import { soulProposalSummaryForToken, proposeSoul } from '../soul-proposals'
 import { proposePlugin } from '../plugins/propose'
+import { approvePlugin, listPlugins, rejectPluginProposal, savePluginCss, savePluginSettings } from '../plugins/lifecycle'
+import { hasPrefix } from '../../../shared/ids'
 import type { ServiceCtx } from '../context'
 import { AppError, notFound } from '../errors'
 import { binPage, createPage, getPage, listPages, readDoc, requirePage } from '../pages'
@@ -70,96 +72,19 @@ const GATEWAY_VERSION = '1'
 // ---------------------------------------------------------------------------------------------------------------------
 // Shared helpers
 
-// There is no agent-only list of forbidden sections or props (Spencer, 2 Dec 2026, "bin it"): donation forms, embeds
-// and the props that bind them are edited by a token exactly as their owner could in the builder. The one thing left
-// is a plugin author's own "not open to agents" setting (writable, agentNever in the plugin manifest).
-const PLUGIN_CLOSED = 'This plugin block is not open to agents.'
-
-function closedByPlugin(message: string): AppError {
-  return new AppError('forbidden', `${message} The plugin keeps it closed to agents. Tell the person it needs doing by hand in the builder.`)
-}
-
-function pluginClosed(): AppError {
-  return closedByPlugin(PLUGIN_CLOSED)
-}
-
-/** A slash type that is missing or not marked writable. Core blocks are never this. */
-function closedToAgents(ctx: ServiceCtx, type: string): boolean {
-  if (!type.includes('/')) return false
-  const plugin = ctx.registry.get(type)?.plugin
-  return !plugin?.writable
-}
-
-function checkBlockType(ctx: ServiceCtx, type: string) {
-  if (closedToAgents(ctx, type)) throw pluginClosed()
-}
-
-function refuseProp(key: string): never {
-  throw closedByPlugin(`The prop "${key}" is closed on this plugin.`)
-}
-
-/** First key from `keys` in this value, walking objects and arrays. */
-function findPropKey(value: unknown, keys: Set<string>): string | null {
-  if (Array.isArray(value)) {
-    for (const item of value) {
-      const hit = findPropKey(item, keys)
-      if (hit) return hit
-    }
-    return null
-  }
-  if (!value || typeof value !== 'object') return null
-  for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
-    if (keys.has(key)) return key
-    const hit = findPropKey(child, keys)
-    if (hit) return hit
-  }
-  return null
-}
-
-/** Props a plugin keeps closed to agents (its manifest's agentNever list). */
-function extraNeverKeys(ctx: ServiceCtx, type: string): Set<string> {
-  const names = ctx.registry.get(type)?.plugin?.agentNever ?? []
-  return new Set(names)
-}
-
-function checkProps(ctx: ServiceCtx, type: string, props: Record<string, unknown>, unset: string[] = []) {
-  const closed = extraNeverKeys(ctx, type)
-  if (!closed.size) return
-  const hit = findPropKey(props, closed) ?? unset.find((key) => closed.has(key))
-  if (hit) refuseProp(hit)
-}
-
-/** An edit may not set, change or unset a prop the plugin keeps closed to agents (even to the same value). */
-function checkEditProps(ctx: ServiceCtx, type: string, current: Record<string, unknown>, patch: Record<string, unknown>, unset: string[] = []) {
-  const closed = extraNeverKeys(ctx, type)
-  if (!closed.size) return
-  const inPatch = findPropKey(patch, closed)
-  if (inPatch) refuseProp(inPatch)
-  const inUnset = unset.find((key) => closed.has(key))
-  if (inUnset) refuseProp(inUnset)
-  for (const key of unset) {
-    if (!(key in current)) continue
-    const nested = findPropKey(current[key], closed)
-    if (nested) refuseProp(nested)
-  }
-}
-
-type AgentAccess = 'ok' | 'draft_only' | 'not_for_agents'
+// There is no agent-only list of forbidden sections or props, and no plugin closure (Spencer, 2 Dec 2026: "bin it";
+// 08:48: the plugin manifest's old agent fields are ignored). A token edits every section, core or plugin,
+// exactly as its owner could in the builder. Money sections carry a warning, the same as in the builder.
+type AgentAccess = 'ok' | 'money_warning'
 
 function accessOf(ctx: ServiceCtx, type: string): AgentAccess {
-  if (type.includes('/')) {
-    const plugin = ctx.registry.get(type)?.plugin
-    if (!plugin?.writable) return 'not_for_agents'
-    if (plugin.money) return 'draft_only'
-    return 'ok'
-  }
-  return isMoneyBlockType(type) ? 'draft_only' : 'ok'
+  if (type.includes('/')) return ctx.registry.get(type)?.plugin?.money ? 'money_warning' : 'ok'
+  return isMoneyBlockType(type) ? 'money_warning' : 'ok'
 }
 
 const ACCESS_MEANING: Record<AgentAccess, string> = {
-  ok: 'You may add, edit, move and remove it.',
-  draft_only: 'You may draft changes, but a person must approve them: it shows or asks for money.',
-  not_for_agents: 'You cannot add, change, move or remove it. This plugin block is not open to agents.',
+  ok: 'You may add, edit, move and remove it, as your person can in the builder.',
+  money_warning: 'You may add, edit, move and remove it, as your person can. It shows or asks for money: a change carries a warning, so check the amounts with the person before publishing.',
 }
 
 function origin(ctx: ServiceCtx): string | null {
@@ -345,6 +270,8 @@ const AREAS: { area: string; action: Action; agentTool: boolean }[] = [
   { area: 'footer', action: 'sitePart.edit', agentTool: true },
   { area: 'banner', action: 'sitePart.edit', agentTool: true },
   { area: 'templates', action: 'template.edit', agentTool: true },
+  { area: 'plugin_settings', action: 'plugin.configure', agentTool: true },
+  { area: 'plugins', action: 'plugin.install', agentTool: true },
   { area: 'branding', action: 'brand.edit', agentTool: true },
   { area: 'settings', action: 'settings.manage', agentTool: true },
 ]
@@ -404,6 +331,58 @@ export function updateSoul(ctx: ServiceCtx, agent: SignedInAgent, input: In<type
 
 export function proposePluginFor(ctx: ServiceCtx, agent: SignedInAgent, input: In<typeof S.proposePluginInput>) {
   return proposePlugin(ctx, agent, input)
+}
+
+// Plugins: the same services as Settings, Plugins, under the same can() (Spencer, 2 Dec 2026 08:48). Editor and up:
+// settings and CSS. Approver and up: install or reject a proposal. A plugin that loads external addresses still
+// waits for an owner (operator), as in the GUI.
+
+export function listPluginsFor(ctx: ServiceCtx, agent: SignedInAgent) {
+  const r = listPlugins(ctx, agent.actor)
+  return {
+    plugins: r.plugins.map((p) => ({
+      plugin_id: p.pluginId,
+      name: p.name,
+      version: p.version,
+      status: p.status,
+      trust: p.trust,
+      block_types: p.blockTypes,
+      settings: p.settings,
+      css: p.css,
+    })),
+    proposals: r.proposals.map((p) => ({ proposal_id: p.id, plugin_id: p.pluginId, version: p.version, from: p.agentLabel, reason: p.reason, trust: p.trust })),
+    note: can(agent.actor, 'plugin.install')
+      ? 'Settings and CSS change every live page that uses the plugin. Pending proposals can be installed or rejected with decide_plugin_proposal.'
+      : 'Settings and CSS change every live page that uses the plugin. Installing or removing plugins is for approvers and admins.',
+  }
+}
+
+export async function setPluginSettingsFor(ctx: ServiceCtx, agent: SignedInAgent, input: In<typeof S.setPluginSettingsInput>) {
+  const r = await savePluginSettings(ctx, agent.actor, input.plugin_id, input.settings)
+  return { plugin_id: r.pluginId, result: { saved: true, live_pages_updating: r.pageIds.length } }
+}
+
+export async function setPluginCssFor(ctx: ServiceCtx, agent: SignedInAgent, input: In<typeof S.setPluginCssInput>) {
+  const r = await savePluginCss(ctx, agent.actor, input.plugin_id, input.css)
+  return { plugin_id: r.pluginId, result: { saved: true, custom_css: !!r.css, live_pages_updating: r.pageIds.length } }
+}
+
+export async function decidePluginProposalFor(ctx: ServiceCtx, agent: SignedInAgent, input: In<typeof S.decidePluginProposalInput>) {
+  if (!can(agent.actor, 'plugin.install')) throw new AppError('forbidden', `Your role (${agent.actor.role}) cannot install or reject plugins. Ask an approver or admin.`)
+  if (!hasPrefix(input.proposal_id, 'pluginProposal')) throw new AppError('not_found', 'That proposal does not exist. Use list_plugins to see the pending proposals.')
+  const row = ctx.db.select().from(pluginProposals).where(and(eq(pluginProposals.siteId, ctx.siteId), eq(pluginProposals.id, input.proposal_id))).get()
+  if (input.decision === 'reject') {
+    const r = rejectPluginProposal(ctx, agent.actor, input.proposal_id)
+    return { proposal_id: r.id, status: r.status, plugin_id: row?.pluginId ?? null }
+  }
+  const r = await approvePlugin(ctx, agent.actor, input.proposal_id)
+  return {
+    proposal_id: input.proposal_id,
+    status: r.status,
+    plugin_id: r.pluginId,
+    version: r.version,
+    next_steps: r.status === 'enabled' ? 'Installed and turned on. Its blocks can go on page types and pages now.' : 'Installed, but it asks for an external address, so it stays off until an owner confirms it on Settings, Plugins.',
+  }
 }
 
 export function listPagesFor(ctx: ServiceCtx, input: In<typeof S.listPagesInput>) {
@@ -501,14 +480,13 @@ export function listPageTypes(ctx: ServiceCtx) {
       .map((t) => {
         const rules = getTemplateRules(ctx, t.key)
         const required = rules?.requiredBlocks ?? []
-        const blocked = required.filter((b) => closedToAgents(ctx, b))
         return {
           key: t.key,
           label: t.label,
           allowed_section_types: rules?.allowedBlocks ?? [],
           required_section_types: required,
           starting_sections: rules?.startingBlocks.map((b) => b.type) ?? [],
-          ...(blocked.length ? { agent_can_create: false, agent_note: `This page type needs ${blocked.join(' and ')}, which the plugin keeps closed to agents. Do not create pages of this type; use another type, or ask a person to make it in the builder.` } : { agent_can_create: true }),
+          agent_can_create: true,
         }
       }),
     note: 'Required section types are checked when a change is sent for review or published, not while you are drafting.',
@@ -686,7 +664,6 @@ export function editText(ctx: ServiceCtx, agent: SignedInAgent, input: In<typeof
   interface PagePlan { page: typeof pages.$inferSelect; ops: InternalOp[]; count: number; samples: { where: string; before: string; after: string }[] }
   const pagePlans: PagePlan[] = []
   const partPlans: { part: typeof siteParts.$inferSelect; doc: SitePartDoc; count: number; samples: { where: string; before: string; after: string }[] }[] = []
-  const skippedNever: { page: string; block_type: string; matches: number }[] = []
   let found = 0
 
   for (const p of c.pages.filter((x) => !x.blocked)) {
@@ -699,10 +676,6 @@ export function editText(ctx: ServiceCtx, agent: SignedInAgent, input: In<typeof
       const matches = r.replacements.reduce((s, x) => s + x.count, 0)
       if (!matches) return b
       found += matches
-      if (closedToAgents(ctx, b.type)) {
-        skippedNever.push({ page: p.title, block_type: b.type, matches })
-        return b
-      }
       count += matches
       for (const x of r.replacements.slice(0, 3)) samples.push({ where: `${b.id}.${pathString(x.path)}`, before: x.before, after: x.after })
       return { ...b, props: r.value }
@@ -723,9 +696,6 @@ export function editText(ctx: ServiceCtx, agent: SignedInAgent, input: In<typeof
   if (found === 0) throw new AppError('no_matches', `"${input.find}" was not found in ${input.everywhere ? 'the draft of any page or site part' : `"${c.pages[0]!.title}"`}. Use search_content to see how the text is actually written. Text split by bold or a link must be edited run by run, or use insert_rich_text or edit_component.`)
   checkExpected(found, input.expected_matches, detail)
   const replaceable = pagePlans.reduce((s, p) => s + p.count, 0) + partPlans.reduce((s, p) => s + p.count, 0)
-  if (replaceable === 0) {
-    throw pluginClosed()
-  }
 
   const done = runInChange(ctx, agent, { changeId: input.change_id, title: `Change text: "${input.find.slice(0, 40)}" to "${input.replace.slice(0, 40)}"`, reason: input.reason }, (h) => {
     for (const p of pagePlans) h.editPage(p.page.id, 'edit_text', p.ops)
@@ -737,7 +707,6 @@ export function editText(ctx: ServiceCtx, agent: SignedInAgent, input: In<typeof
       replaced: replaceable,
       pages: pagePlans.map((p) => ({ page_id: p.page.id, title: p.page.title, path: p.page.path, replacements: p.count, examples: p.samples })),
       site_parts: partPlans.map((p) => ({ part_id: p.part.id, label: p.part.label, replacements: p.count, examples: p.samples })),
-      skipped_protected_sections: skippedNever,
       skipped,
     },
   }
@@ -771,16 +740,9 @@ function linkPlan(ctx: ServiceCtx, input: { url: string; match: 'exact' | 'prefi
 
 const blockPath = (hit: LinkHit, blocks: PageDoc['blocks']) => `${blocks[hit.path[0] as number]?.id ?? '?'}.${pathString(hit.path.slice(2))}`
 
-function assertLinksOpen(ctx: ServiceCtx, blocks: PageDoc['blocks'], hits: LinkHit[]) {
-  for (const hit of hits) {
-    const block = blocks[hit.path[0] as number]
-    if (block && closedToAgents(ctx, block.type)) throw pluginClosed()
-  }
-}
 
 export function removeLink(ctx: ServiceCtx, agent: SignedInAgent, input: In<typeof S.removeLinkInput>) {
   const plan = linkPlan(ctx, input)
-  for (const pp of plan.pagePlans) assertLinksOpen(ctx, pp.doc.blocks, pp.hits)
   const couldNot: { where: string; label: string | null; href: string; why: string }[] = []
   let removedCount = 0
   const pageOps = plan.pagePlans.map((pp) => {
@@ -834,7 +796,6 @@ export function removeLink(ctx: ServiceCtx, agent: SignedInAgent, input: In<type
 export function replaceLink(ctx: ServiceCtx, agent: SignedInAgent, input: In<typeof S.replaceLinkInput>) {
   if (!isSafeHref(input.new_url)) throw new AppError('validation_failed', 'new_url must start with https://, http://, mailto:, tel:, / or #.', [{ path: 'new_url', message: 'Not a safe link.' }])
   const plan = linkPlan(ctx, input)
-  for (const pp of plan.pagePlans) assertLinksOpen(ctx, pp.doc.blocks, pp.hits)
   const pageOps = plan.pagePlans.map((pp) => {
     const r = replaceLinks(pp.doc.blocks, pp.hits, input.new_url)
     return { pp, ops: updateOps(pp.doc.blocks, r.value), changed: r.changed.length }
@@ -866,8 +827,6 @@ export function insertRichTextInto(ctx: ServiceCtx, agent: SignedInAgent, input:
   const doc = readDoc(ctx, page.draftVersionId!)
   const block = doc.blocks.find((b) => b.id === input.block_id)
   if (!block) throw new AppError('not_found', `The page "${page.title}" has no section ${input.block_id}. Use get_page to see the section ids.`)
-  checkBlockType(ctx, block.type)
-  checkProps(ctx, block.type, { [input.prop]: 1 })
   const current = block.props[input.prop]
   if (!isRichTextValue(current)) throw new AppError('validation_failed', `The "${input.prop}" prop of this ${block.type} section is not rich text. get_page lists rich-text props under rich_text. For other props use edit_component.`, [{ path: 'prop', message: 'Not a rich-text prop.' }])
   const md = markdownToRichText(input.markdown)
@@ -899,12 +858,10 @@ function requireBlock(ctx: ServiceCtx, pageId: string, blockId: string) {
 export function editComponent(ctx: ServiceCtx, agent: SignedInAgent, input: In<typeof S.editComponentInput>) {
   const page = pageOf(ctx, input)
   const { block } = requireBlock(ctx, page.id, input.block_id)
-  checkBlockType(ctx, block.type)
   if (Object.prototype.hasOwnProperty.call(input.props, 'css') || input.unset?.includes('css')) {
     const path = Object.prototype.hasOwnProperty.call(input.props, 'css') ? 'props.css' : 'unset'
     throw new AppError('validation_failed', 'Custom CSS is set with set_block_css, not as a section field.', [{ path, message: 'Use set_block_css.' }])
   }
-  checkEditProps(ctx, block.type, block.props, input.props, input.unset)
   if (!Object.keys(input.props).length && !input.unset?.length) throw new AppError('validation_failed', 'Give props to set or unset.', [{ path: 'props', message: 'Nothing to change.' }])
   const done = runInChange(ctx, agent, { changeId: input.change_id, title: `Edit ${block.type} on ${page.title}`, reason: input.reason }, (h) => {
     h.editPage(page.id, 'edit_sections', [{ op: 'update_props', blockId: block.id, props: input.props, ...(input.unset?.length ? { unset: input.unset } : {}) }])
@@ -915,7 +872,6 @@ export function editComponent(ctx: ServiceCtx, agent: SignedInAgent, input: In<t
 export function setBlockCss(ctx: ServiceCtx, agent: SignedInAgent, input: In<typeof S.setBlockCssInput>) {
   const page = pageOf(ctx, input)
   const { block } = requireBlock(ctx, page.id, input.block_id)
-  checkBlockType(ctx, block.type)
   const done = runInChange(ctx, agent, { changeId: input.change_id, title: `Custom CSS on ${block.type} on ${page.title}`, reason: input.reason }, (h) => {
     return h.editPage(page.id, 'edit_css', [{ op: 'set_block_css', blockId: block.id, css: input.css }])
   })
@@ -925,8 +881,6 @@ export function setBlockCss(ctx: ServiceCtx, agent: SignedInAgent, input: In<typ
 
 export function addComponent(ctx: ServiceCtx, agent: SignedInAgent, input: In<typeof S.addComponentInput>) {
   const page = pageOf(ctx, input)
-  checkBlockType(ctx, input.type)
-  checkProps(ctx, input.type, input.props)
   if (!ctx.registry.has(input.type)) throw new AppError('validation_failed', `"${input.type}" is not a section type. Use list_components for the types.`, [{ path: 'type', message: 'Unknown section type.' }])
   const done = runInChange(ctx, agent, { changeId: input.change_id, title: `Add ${input.type} to ${page.title}`, reason: input.reason }, (h) => {
     return h.editPage(page.id, 'edit_sections', [{ op: 'add_block', block: { type: input.type, props: input.props }, ...(input.after_block_id ? { afterBlockId: input.after_block_id } : {}), ...(input.index !== undefined ? { index: input.index } : {}) }])
@@ -937,7 +891,6 @@ export function addComponent(ctx: ServiceCtx, agent: SignedInAgent, input: In<ty
 export function removeComponent(ctx: ServiceCtx, agent: SignedInAgent, input: In<typeof S.removeComponentInput>) {
   const page = pageOf(ctx, input)
   const { block } = requireBlock(ctx, page.id, input.block_id)
-  checkBlockType(ctx, block.type)
   const done = runInChange(ctx, agent, { changeId: input.change_id, title: `Remove ${block.type} from ${page.title}`, reason: input.reason }, (h) => h.editPage(page.id, 'edit_sections', [{ op: 'remove_block', blockId: block.id }]))
   return { ...editView(ctx, agent, done.change), result: { page_id: page.id, removed_block_id: block.id, sections_now: done.result.doc.blocks.map((b) => ({ block_id: b.id, type: b.type })) } }
 }
@@ -945,7 +898,6 @@ export function removeComponent(ctx: ServiceCtx, agent: SignedInAgent, input: In
 export function moveComponent(ctx: ServiceCtx, agent: SignedInAgent, input: In<typeof S.moveComponentInput>) {
   const page = pageOf(ctx, input)
   const { block } = requireBlock(ctx, page.id, input.block_id)
-  checkBlockType(ctx, block.type)
   const done = runInChange(ctx, agent, { changeId: input.change_id, title: `Move ${block.type} on ${page.title}`, reason: input.reason }, (h) => h.editPage(page.id, 'edit_sections', [{ op: 'move_block', blockId: block.id, toIndex: input.to_index }]))
   return { ...editView(ctx, agent, done.change), result: { page_id: page.id, sections_now: done.result.doc.blocks.map((b) => ({ block_id: b.id, type: b.type })) } }
 }
@@ -962,10 +914,6 @@ export function setPageDetails(ctx: ServiceCtx, agent: SignedInAgent, input: In<
 }
 
 export function createPageFor(ctx: ServiceCtx, agent: SignedInAgent, input: In<typeof S.createPageInput>) {
-  for (const s of input.sections) {
-    checkBlockType(ctx, s.type)
-    checkProps(ctx, s.type, s.props)
-  }
   const parent = input.parent_path ? resolvePage(ctx, { path: input.parent_path }) : null
   const done = runInChange(ctx, agent, { changeId: input.change_id, title: `Create page: ${input.title}`, reason: input.reason }, (h) => {
     const { page } = createPage(ctx, h.actor, { title: input.title, template: input.page_type, slug: input.slug, parentId: parent?.id ?? null })
@@ -1001,10 +949,6 @@ export function createPagesFor(ctx: ServiceCtx, agent: SignedInAgent, input: In<
     if (p.ref) {
       if (refs.has(p.ref)) throw new AppError('validation_failed', `Two pages share the ref "${p.ref}".`, [{ path: `${at}.ref`, message: 'Refs must be different.' }])
       refs.add(p.ref)
-    }
-    for (const sec of p.sections) {
-      checkBlockType(ctx, sec.type)
-      checkProps(ctx, sec.type, sec.props)
     }
   })
   const done = runInChange(ctx, agent, { changeId: input.change_id, title: input.pages.length === 1 ? `Create page: ${input.pages[0]!.title}` : `Build ${input.pages.length} pages: ${input.pages.map((p) => p.title).join(', ').slice(0, 80)}`, reason: input.reason }, (h) => {

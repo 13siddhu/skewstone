@@ -1,4 +1,6 @@
-// An agent proposes a plugin. A person approves it.
+// An agent proposes a plugin. A token is its owner (Spencer, 2 Dec 2026 08:48): an approver installs plugin code, so
+// an approver's (or admin's) token installs it at once, as the GUI upload does. Anyone else's token leaves a proposal
+// that an approver installs or rejects (Settings, Plugins, or decide_plugin_proposal).
 import { and, eq } from 'drizzle-orm'
 import { newId } from '../../../shared/ids'
 import { ArchiveError, writeTarGz } from '../../../shared/plugins/archive'
@@ -6,11 +8,14 @@ import { pluginProposals } from '../../db/schema'
 import { audit } from '../audit'
 import { inTx, iso, type ServiceCtx } from '../context'
 import { AppError } from '../errors'
-import { preparePluginArchive } from './install'
+import { can } from '../../../shared/roles'
+import { installPluginArchive, preparePluginArchive } from './install'
 import type { SignedInAgent } from '../agent/tokens'
 
 const TEXT_ONLY = 'Upload this plugin from Settings, Plugins. The agent tool accepts text files only.'
 const NEXT_STEPS = 'Nothing is installed until a person approves it on Settings, Plugins.'
+const INSTALLED = 'Installed and turned on, as your person could on Settings, Plugins. Its blocks can go on page types and pages now.'
+const NEEDS_OWNER = 'Installed, but it asks for an external address, so it stays off until an owner confirms it on Settings, Plugins.'
 const MAX_BYTES = 512 * 1024
 const MAX_FILES = 32
 const TEXT_EXT = /\.(json|html|css|svg)$/
@@ -44,6 +49,16 @@ function packFiles(files: Record<string, string>): Buffer {
 export async function proposePlugin(ctx: ServiceCtx, agent: SignedInAgent, input: { files: Record<string, string>; reason: string }) {
   if (agent.token.access !== 'draft') throw new AppError('forbidden', 'This token is read-only. Ask the site owner for a token that can make drafts.')
   const archive = packFiles(input.files)
+  if (can(agent.actor, 'plugin.install')) {
+    const result = await installPluginArchive(ctx, agent.actor, archive, null)
+    return {
+      status: result.status,
+      plugin_id: result.pluginId,
+      version: result.version,
+      trust: result.trust === 'official' ? ('Official' as const) : ('Self-installed' as const),
+      next_steps: result.status === 'enabled' ? INSTALLED : NEEDS_OWNER,
+    }
+  }
   const prepared = await preparePluginArchive(archive, null)
   const { manifest, hashed } = prepared
   const waiting = ctx.db

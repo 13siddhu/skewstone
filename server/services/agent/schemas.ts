@@ -481,32 +481,11 @@ export const importMediaInput = z
 
 export const getMediaImportInput = z.object({ import_id: id('The import_id that import_media returned.', 'job_01KABCDEFGHJKMNPQRSTVWXYZ0') }).strict()
 
-export const updateSoulInput = z
-  .object({
-    text: z.string().meta({
-      description:
-        'The full personality text, comments included. Comments are notes for people and are not counted. The assistant sees at most 48,000 characters. The raw text can be at most 200,000. Nothing changes until a person approves it.',
-      examples: ['Be warm and brief. Use British spelling.'],
-    }),
-    reason,
-  })
-  .strict()
-
 export const setAltTextInput = z
   .object({
     media_id: id('The media_id from list_media or get_media_import.', 'med_01KABCDEFGHJKMNPQRSTVWXYZ0'),
     alt: altText.optional(),
     decorative,
-    reason,
-  })
-  .strict()
-
-export const proposePluginInput = z
-  .object({
-    files: z.record(z.string().trim().min(1).max(120), z.string().max(512 * 1024)).meta({
-      description: 'Text files for one plugin, keyed by their path inside the package. Only .json, .html, .css and .svg. At most 32 files and 512 KiB together. Include plugin.json. Nothing is installed until a person approves it on Settings, Plugins.',
-      examples: [{ 'plugin.json': '{"id":"acme-note"}', 'note.html': '<section>Hello</section>' }],
-    }),
     reason,
   })
   .strict()

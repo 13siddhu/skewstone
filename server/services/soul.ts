@@ -60,6 +60,6 @@ export function applySoul(ctx: ServiceCtx, actor: ActingAs, text: string, extra?
 }
 
 export function saveSoul(ctx: ServiceCtx, actor: ActingAs, text: string): SoulView {
-  if (actor.aiSessionId || !can(actor, 'settings.manage')) throw forbidden()
+  if (!can(actor, 'settings.manage')) throw forbidden()
   return applySoul(ctx, actor, text)
 }

@@ -65,7 +65,6 @@ export function webhookView(ctx: ServiceCtx) {
 const configSchema = z.object({ url: z.string().max(500).nullable(), events: z.array(z.enum(WEBHOOK_EVENTS)).max(4), secret: z.string().min(8).max(200).nullable().optional() }).strict()
 
 function requireManager(actor: ActingAs) {
-  if (actor.agent) throw forbidden('A token cannot manage alerts.')
   if (!can(actor, 'settings.manage')) throw forbidden('Only admins can manage agent alerts.')
 }
 

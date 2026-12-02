@@ -22,7 +22,7 @@ function operationObject(o: Operation) {
     operationId: o.name,
     summary: o.doc.summary,
     description: toolDescription(o),
-    tags: [o.level === 'read' ? 'Read' : o.level === 'draft' ? 'Edit (drafts)' : 'Decide'],
+    tags: [o.level === 'read' ? 'Read' : o.level === 'draft' ? 'Edit (drafts)' : o.level === 'manage' ? 'Manage the site' : 'Decide'],
     security: [{ bearer: [] }],
     responses: {
       '200': { description: o.doc.returns, content: { 'application/json': { schema: { type: 'object', additionalProperties: true } } } },

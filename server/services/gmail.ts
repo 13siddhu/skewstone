@@ -122,7 +122,7 @@ function consumeOAuthState(ctx: ServiceCtx, nonce: string, userId: string): void
 }
 
 export function startGoogleConnect(ctx: ServiceCtx, actor: ActingAs): { url: string } {
-  if (actor.aiSessionId || !can(actor, 'settings.manage')) throw forbidden()
+  if (!can(actor, 'settings.manage')) throw forbidden()
   const clientId = googleClientId(ctx)
   if (!clientId) throw new AppError('not_set_up', 'Add a Google OAuth client id in Settings first.')
   let key: Buffer
@@ -206,7 +206,7 @@ export async function finishGoogleConnect(ctx: ServiceCtx, actor: ActingAs | und
 }
 
 export function disconnectGoogle(ctx: ServiceCtx, actor: ActingAs) {
-  if (actor.aiSessionId || !can(actor, 'settings.manage')) throw forbidden()
+  if (!can(actor, 'settings.manage')) throw forbidden()
   deleteSecret(ctx, 'gmail_oauth')
   const site = ctx.db.select().from(sites).where(eq(sites.id, ctx.siteId)).get()!
   const settings = readSettings(site.settings)

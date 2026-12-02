@@ -163,28 +163,37 @@ curl -s -X POST https://builder.example.org/agent/v1/edits/remove-link -H "Autho
 
 On connect the MCP server sends instructions, and offers:
 
-- **Tools**: 39 of them, each with a long description (what, when, when not, before, effect, permission, returns, errors, example) and a full input schema with a description and example on every field.
+- **Tools**: 94 of them, each with a long description (what, when, when not, before, effect, permission, returns, errors, example) and a full input schema with a description and example on every field.
 - **Resources**: guides at `sitebuilder://guide/overview`, `tools`, `rules`, `content-model`, `markdown`, `errors`, and `sitebuilder://you` (its own live permissions).
-- `get_site.personality` and `sitebuilder://soul` are the tone of voice. `update_soul` proposes a new one. A person approves it on Settings, AI personality. It does not change what the token may do. Other settings stay closed.
+- `get_site.personality` and `sitebuilder://soul` are the tone of voice. `update_soul` replaces it, as the owner would on Settings, AI personality. It does not change what the token may do. Other settings have their own tools (see Managing the site).
 - **Prompts and recipes**, with the same text as resources at `sitebuilder://recipe/<name>`: `take_a_link_down`, `update_policy_text`, `change_words`, `edit_a_section`, `create_a_page`, `publish_or_ask`, `undo_a_change`, `menu_and_banner`, `when_you_are_refused`.
 
 All of it is reproduced in [agent-gateway-tools.md](agent-gateway-tools.md) so a person can read what the AI reads.
 
 ## AI personality
 
-A draft token proposes a new personality with `update_soul` (`POST /agent/v1/soul`). Send the full text and a reason. The gateway stores a pending proposal and tells admins. The personality the assistant sees does not change.
+A token whose owner may manage settings (an admin or an operator) changes the personality with `update_soul` (`POST /agent/v1/soul`). Send the full text and a reason. It applies at once, exactly like a save in the builder, and is audited as `settings.soul.updated` with the token. The text is not copied into the audit log. Read tokens, owners who are not admins and tokens with an owner deny rule on `manage_settings` (or an unscoped deny of every action) are refused. A deny scoped to some pages or parts does not apply.
 
-Deny rules aside, nothing but a person's approval applies it. A deny rule with actions `*` and no page or site-part targets refuses the proposal and saves nothing; a deny scoped to some pages or parts does not. Read tokens cannot propose. There is no tool that approves.
-
-An admin approves or rejects on Settings, AI personality, or with `POST /api/v1/settings/soul/proposals/:id/approve` and `POST /api/v1/settings/soul/proposals/:id/reject`. Approval writes the personality the same way a direct save does. If the stored personality changed after the proposal, approval without `{ "overwrite": true }` is refused as stale.
-
-`get_site.soul_proposal` (and `sitebuilder://you`) shows this token's pending proposal, or its newest one if none is pending. The fields are the id, status, stripped length, limit, whether it is stale, and when it was created. The proposed text is not included. One pending proposal per token: a new one from that token marks the earlier pending one superseded. Other tokens keep their own.
-
-A proposal is audited as `agent.soul.proposed`. The decision is `agent.soul.approved` or `agent.soul.rejected`, with the admin as the actor. Applying it also writes `settings.soul.updated` with `source` `agent_proposal` and the proposal id.
+Proposals made before 2 December 2026 can still be approved or rejected on Settings, AI personality, or with `POST /api/v1/settings/soul/proposals/:id/approve` and `/reject`. Nothing creates new ones, and `get_site` no longer has a `soul_proposal` field.
 
 ## Plugins
 
-A draft token can propose a declarative plugin with `propose_plugin` (`POST /agent/v1/plugins`). Send text files only (json, html, css, svg), at most 32 files and 512 KiB, plus a reason. The gateway checks the package and stores a pending proposal. It does not install the plugin. Nothing is installed until a person approves it on Settings, Plugins. Rules and always-allow cannot install it. A deny rule with actions `*` and no page or site-part targets refuses the proposal and saves nothing. Plugin blocks are closed to agents unless the package marks them writable. A writable block that shows money can be drafted, and a person always has to approve it. Props named in `agentNever` are refused on that block only.
+A token whose owner may manage settings installs a declarative plugin with `install_plugin` (`POST /agent/v1/manage/plugins/install`) or `install_plugin_from_repository`, switches it on or off with `set_plugin_enabled`, removes it with `remove_plugin`, and edits its settings with `save_plugin_settings`. Files are text only (json, html, css, svg), at most 32 files and 512 KiB. The install goes through the same check as a person's upload and is marked "Self-installed". A plugin that asks for outside origins waits for an operator, as it does for a person (`decide_plugin` decides it, for an operator owner). Plugin blocks are ordinary sections for a token. `propose_plugin` no longer exists.
+
+## Managing the site
+
+The "Manage the site" tools do what an owner can do in the builder, as that owner: settings and domain, secrets (write-only), alerts, mail, users and roles, tokens, brand and site-wide CSS, page types, plugins, redirects, embeds, deleting and restoring pages, versions and media, releases and rollback, audit log, memory, backups and, for operator owners, system status. Each calls the core service with the owner's actor, so the owner's role is the limit: a token whose owner is an editor is refused the admin tools exactly as that editor is in the builder. The only narrowing is the owner's deny rules (`manage_settings`, `manage_users`, `manage_tokens`, `manage_brand`, `manage_plugins`, `manage_redirects`, `manage_pages`, `manage_media`, `manage_backups`, `manage_memory`, `rollback_site`, `read_audit`, `operator`), the rate limits and auto-pause.
+
+Descriptions carry "good practice, not enforced" hints for destructive or security-sensitive tools (show the person what will change first). Nothing checks them.
+
+Kept on purpose:
+
+- **Secrets are never returned.** `write_secret` and the alert signing secret are write-only. Alert addresses come back as the host only. The `agent.tool` audit event keeps the tool name and reason, never the input.
+- **No `create_token`.** A new token's secret would land in the model's transcript. A person makes tokens in Settings, Agents. A token can list, rename, narrow, pause and revoke other tokens.
+- **A token cannot change its own access, rules, limits, expiry or address list, or un-pause itself,** because that would undo the owner's deny rules. It can pause or revoke itself.
+- **Backup restore** stays the offline `npm run restore` step. `create_backup` and `list_backups` work.
+- **Undoing someone else's change regardless of its rules** (`adminUndoChange`) stays a person's action. A token undoes its own changes with `undo_change`.
+- **Core rules that bind everyone**: only an operator grants the operator flag, demo-mode limits, and the last-admin rule.
 
 ## The 3am takedown, as it looks
 

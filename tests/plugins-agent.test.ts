@@ -24,8 +24,6 @@ afterEach(() => {
 
 const REASON = 'The owner asked for a short note section.'
 const MARKER = 'Marker sentence for the note block only.'
-const TEXT_ONLY = 'Upload this plugin from Settings, Plugins. The agent tool accepts text files only.'
-const NEXT_STEPS = 'Nothing is installed until a person approves it on Settings, Plugins. Rules and always-allow cannot install it.'
 const FILE_MARKER = 'PACKAGE-MARKER-9'
 
 const call = (w: World, name: string, input: Record<string, unknown>, agent = w.agent) => callOperation(w.ctx, agent, name, input) as any
@@ -155,85 +153,60 @@ function addHuman(w: World, type: string, props: Record<string, unknown>) {
 }
 
 
-describe('propose_plugin', () => {
-  it('stores a pending proposal and does not install', async () => {
+describe('install_plugin', () => {
+  it('installs the plugin as the owner, marked self-installed, and audits the token', async () => {
     const w = await world()
-    const notes = w.ctx.db.select().from(notifications).all().length
-    const doc = manifest('agent-note', [noteBlock()])
-    const r = await call(w, 'propose_plugin', { files: textFiles(doc), reason: REASON })
-    expect(r).toMatchObject({ status: 'pending', plugin_id: 'agent-note', version: '1.0.0', trust: 'Self-installed', next_steps: NEXT_STEPS })
-    expect(r.proposal_id).toMatch(/^prp_/)
+    const r = await call(w, 'install_plugin', { files: textFiles(manifest('agent-note', [noteBlock()])), reason: REASON })
+    expect(r).toMatchObject({ pluginId: 'agent-note', version: '1.0.0' })
     expect(JSON.stringify(r)).not.toContain(FILE_MARKER)
-    expect(w.ctx.db.select().from(plugins).all()).toHaveLength(0)
-    const row = w.ctx.db.select().from(pluginProposals).all()
-    expect(row).toHaveLength(1)
-    expect(row[0]).toMatchObject({ id: r.proposal_id, status: 'pending', pluginId: 'agent-note', version: '1.0.0', tokenId: w.tokenId, signature: null, reason: REASON })
-    expect(row[0]?.archive.length).toBeGreaterThan(0)
-    const audit = w.ctx.db.select().from(auditEvents).where(eq(auditEvents.action, 'plugin.proposal_created')).all()
-    expect(audit).toHaveLength(1)
-    expect(audit[0]).toMatchObject({ actorType: 'agent', actorId: w.admin.id, targetType: 'plugin_proposal', targetId: r.proposal_id })
-    expect(audit[0]?.details).toMatchObject({
-      tokenId: w.tokenId,
-      proposalId: r.proposal_id,
-      pluginId: 'agent-note',
-      version: '1.0.0',
-      reason: REASON,
-      agent: { tokenId: w.tokenId, tokenName: 'Claude at 3am' },
-    })
-    expect(w.ctx.db.select().from(notifications).all()).toHaveLength(notes)
+    const rows = w.ctx.db.select().from(plugins).all()
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({ pluginId: 'agent-note', version: '1.0.0' })
+    expect(w.ctx.db.select().from(pluginProposals).all()).toHaveLength(0)
+    const audit = w.ctx.db.select().from(auditEvents).all().filter((e) => e.action.startsWith('plugin.') && e.actorType === 'agent')
+    expect(audit.length).toBeGreaterThan(0)
+    expect(audit[0]).toMatchObject({ actorId: w.admin.id })
+    expect(audit[0]?.details).toMatchObject({ agent: { tokenId: w.tokenId, tokenName: 'Claude at 3am' } })
+    expect(w.ctx.db.select().from(auditEvents).all().find((e) => e.action === 'agent.tool' && (e.details as any).tool === 'install_plugin')).toBeTruthy()
   })
 
-  it('stays pending for a person to approve, whatever the token can otherwise do', async () => {
-    const w = await world(PUBLISH_ALL)
-    const agent = authenticateAgent(w.ctx, w.secret, null)
-    const r = await call(w, 'propose_plugin', { files: textFiles(manifest('allow-note', [noteBlock()])), reason: REASON }, agent)
-    expect(r.status).toBe('pending')
-    expect(r.next_steps).toBe(NEXT_STEPS)
+  it('removes it again with remove_plugin', async () => {
+    const w = await world()
+    await call(w, 'install_plugin', { files: textFiles(manifest('agent-note', [noteBlock()])), reason: REASON })
+    await call(w, 'remove_plugin', { plugin_id: 'agent-note', reason: REASON })
     expect(w.ctx.db.select().from(plugins).all()).toHaveLength(0)
-    expect(w.ctx.db.select().from(pluginProposals).all()[0]?.status).toBe('pending')
   })
 
-  it('refuses an unscoped deny of every action and stores nothing', async () => {
+  it('is refused by an unscoped deny of every action, and installs nothing', async () => {
     const w = await world([{ label: 'Nothing', actions: '*', result: 'deny' }])
-    const err = await raised(() => call(w, 'propose_plugin', { files: textFiles(manifest('denied-note', [noteBlock()])), reason: REASON }))
+    const err = await raised(() => call(w, 'install_plugin', { files: textFiles(manifest('denied-note', [noteBlock()])), reason: REASON }))
     expect(err.code).toBe('rule_denied')
     expect(err.message).toContain('Nothing')
-    expect(w.ctx.db.select().from(pluginProposals).all()).toHaveLength(0)
     expect(w.ctx.db.select().from(plugins).all()).toHaveLength(0)
-    expect(w.ctx.db.select().from(auditEvents).where(eq(auditEvents.action, 'plugin.proposal_created')).all()).toHaveLength(0)
   })
 
-  it('still stores a proposal when the deny rule is limited to one page', async () => {
+  it('is refused by a manage_plugins deny, and a rule limited to one page does not apply', async () => {
+    const closed = await world([{ label: 'No plugins', actions: ['manage_plugins'], result: 'deny' }])
+    expect((await raised(() => call(closed, 'install_plugin', { files: textFiles(manifest('a-note', [noteBlock()])), reason: REASON }))).code).toBe('rule_denied')
     const w = await world([{ label: 'Not the events page', actions: '*', targets: { pagePaths: ['/events'] }, result: 'deny' }])
-    const r = await call(w, 'propose_plugin', { files: textFiles(manifest('scoped-note', [noteBlock()])), reason: REASON })
-    expect(r.status).toBe('pending')
-    expect(w.ctx.db.select().from(pluginProposals).all()).toHaveLength(1)
+    const r = await call(w, 'install_plugin', { files: textFiles(manifest('scoped-note', [noteBlock()])), reason: REASON })
+    expect(r.pluginId).toBe('scoped-note')
+    expect(w.ctx.db.select().from(plugins).all()).toHaveLength(1)
+  })
+
+  it('refuses a file that is not text, and a read-only token, and installs nothing', async () => {
+    const w = await world()
+    const bad = await raised(() => call(w, 'install_plugin', { files: { 'plugin.json': '{}', 'logo.png': 'not-a-picture' }, reason: REASON }))
+    expect(bad.code).toBe('validation_failed')
+    const ro = addToken(w, { name: 'Reader', access: 'read' })
+    const err = await raised(() => call(w, 'install_plugin', { files: textFiles(manifest('agent-note', [noteBlock()])), reason: REASON }, ro.agent))
+    expect(err.code).toBe('forbidden')
     expect(w.ctx.db.select().from(plugins).all()).toHaveLength(0)
   })
 
-  it('refuses a file that is not text, and a second pending proposal for the same plugin', async () => {
+  it('has no propose_plugin tool any more', async () => {
     const w = await world()
-    const bad = await raised(() => call(w, 'propose_plugin', { files: { 'plugin.json': '{}', 'logo.png': 'not-a-picture' }, reason: REASON }))
-    expect(bad.code).toBe('validation_failed')
-    expect(bad.message).toBe(TEXT_ONLY)
-    expect(w.ctx.db.select().from(pluginProposals).all()).toHaveLength(0)
-    const files = textFiles(manifest('agent-note', [noteBlock()]))
-    const first = await call(w, 'propose_plugin', { files, reason: REASON })
-    const again = await raised(() => call(w, 'propose_plugin', { files, reason: REASON }))
-    expect(again.code).toBe('conflict')
-    expect(again.message).toContain('A proposal for this plugin is already waiting')
-    const rows = w.ctx.db.select().from(pluginProposals).all()
-    expect(rows).toHaveLength(1)
-    expect(rows[0]?.id).toBe(first.proposal_id)
-    expect(rows[0]?.status).toBe('pending')
-  })
-
-  it('refuses a read-only token and stores nothing', async () => {
-    const w = await world()
-    const ro = addToken(w, { name: 'Reader', access: 'read' })
-    const err = await raised(() => call(w, 'propose_plugin', { files: textFiles(manifest('agent-note', [noteBlock()])), reason: REASON }, ro.agent))
-    expect(err.code).toBe('forbidden')
-    expect(w.ctx.db.select().from(pluginProposals).all()).toHaveLength(0)
+    expect((await raised(() => call(w, 'propose_plugin', { files: {}, reason: REASON }))).code).toBe('not_found')
   })
 })
 

@@ -8,10 +8,11 @@ import { ratioFromSize } from '../../shared/crop'
 import { newId } from '../../shared/ids'
 import { opSchema, type Op } from '../../shared/ops'
 import { blockAiSummary } from '../../shared/ai/block-guide'
-import { aiMessages, aiSessions, embeds, media, memoryEntries, pages, templates } from '../db/schema'
+import { aiMessages, aiSessions, embeds, media, pages, templates } from '../db/schema'
 import { audit } from './audit'
 import { inTx, iso, type ActingAs, type ServiceCtx } from './context'
 import { AppError, forbidden, notFound } from './errors'
+import { addMemory } from './memory'
 import { resolveCrop } from './media'
 import { applyPageOps, createPage, getPage, requirePage, sealDraft, slugify } from './pages'
 import { renderSessionPreview } from './preview'
@@ -216,12 +217,9 @@ async function dispatch(ctx: ServiceCtx, actor: ActingAs, session: AiSession, to
     case 'remember': {
       const text = typeof args.text === 'string' ? args.text.trim().slice(0, 300) : ''
       if (!text) throw new AppError('validation_failed', 'Nothing to remember.')
-      const id = newId('memory', ctx.now().getTime())
-      ctx.db
-        .insert(memoryEntries)
-        .values({ id, siteId: ctx.siteId, scope: args.scope === 'site' ? 'site' : 'user', userId: actor.id, text, state: 'proposed', createdBy: actor.id, createdAt: iso(ctx) })
-        .run()
-      return { proposedMemoryId: id, note: 'Shown to the person to accept. Not saved until they do.' }
+      // Saved straight away with the person's own rights (site memory needs an admin). No AI-specific gate (ADR 0005, 2 Dec 2026).
+      const entry = addMemory(ctx, actor, { scope: args.scope === 'site' ? 'site' : 'user', text })
+      return { memoryId: entry.id, note: 'Saved. The person can delete it in Settings, Memory.' }
     }
     case 'create_draft':
       return createDraft(ctx, actor, session, args)

@@ -256,7 +256,7 @@ export async function pruneBackups(store: BackupStore, now = new Date()): Promis
 }
 
 export function requestBackup(ctx: ServiceCtx, actor: ActingAs): { jobId: string } {
-  if (actor.aiSessionId || !can(actor, 'backups.manage')) throw forbidden()
+  if (!can(actor, 'backups.manage')) throw forbidden()
   const jobId = enqueueJob(ctx, 'backup', { reason: 'manual' }, { createdBy: actor.id })
   return { jobId }
 }

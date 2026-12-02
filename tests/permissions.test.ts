@@ -25,7 +25,7 @@ describe('task-scoped AI tools', () => {
     }
   })
 
-  it('never grants dangerous tools in any task', () => {
+  it('never grants a capability that nobody has in the product, in any task', () => {
     for (const task of Object.keys(TASKS) as TaskType[]) for (const t of NEVER_TOOLS) expect(TASKS[task].tools).not.toContain(t)
   })
 

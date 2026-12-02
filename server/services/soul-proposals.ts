@@ -1,10 +1,11 @@
-// Personality proposals from an agent. A person approves every one. Rules and always-allow cannot apply them.
+// Personality proposals made before 2 Dec 2026, when an agent could only propose a personality and a person approved it.
+// Agents now change the personality directly (update_soul), as their owner. This module keeps the old pending rows
+// readable and decidable on Settings, AI personality; nothing creates new ones.
 import { and, desc, eq, ne } from 'drizzle-orm'
 import { can } from '../../shared/roles'
 import { DEFAULT_SOUL, SOUL_CHAR_LIMIT, soulBudgetError, stripSoulComments } from '../../shared/soul'
 import { readSettings } from '../../shared/settings'
 import { newId } from '../../shared/ids'
-import type { AgentRule } from '../../shared/agent/rules'
 import { agentSoulProposals, sites, type SoulProposalStatus } from '../db/schema'
 import { sha256 } from './auth'
 import { audit } from './audit'
@@ -12,10 +13,6 @@ import { inTx, iso, type ActingAs, type ServiceCtx } from './context'
 import { AppError, forbidden, notFound } from './errors'
 import { notify, usersWithRoles } from './notify'
 import { applySoul } from './soul'
-import { tokenRules, type SignedInAgent } from './agent/tokens'
-
-const NEXT_STEPS =
-  'Nothing has changed yet. A person must approve this on Settings, AI personality. Rules and always-allow cannot apply it. Check get_site.soul_proposal for the status.'
 
 /** Null when the site is on the shipped default. Otherwise the hash of the stored raw text. */
 export function soulBaseHash(stored: string | null | undefined): string | null {
@@ -27,115 +24,14 @@ function currentStored(ctx: ServiceCtx): string | null {
   return site ? readSettings(site.settings).soul : null
 }
 
-/**
- * An unscoped deny rule with actions "*" (no page or site-part targets) refuses a proposal. A deny scoped to some
- * pages or parts is about those, not the personality. Other rules, including publish "*", never apply a proposal.
- */
-function denyAllRule(rules: AgentRule[]): AgentRule | undefined {
-  const scoped = (rule: AgentRule) => !!(rule.targets.pageTemplates?.length || rule.targets.pagePaths?.length || rule.targets.siteParts?.length)
-  return rules.find((rule) => rule.result === 'deny' && rule.actions === '*' && !scoped(rule))
-}
-
 function requireAdminPerson(actor: ActingAs): void {
-  if (actor.agent || actor.aiSessionId || !can(actor, 'settings.manage')) throw forbidden()
+  if (!can(actor, 'settings.manage')) throw forbidden()
 }
 
 function requireProposal(ctx: ServiceCtx, id: string) {
   const row = ctx.db.select().from(agentSoulProposals).where(and(eq(agentSoulProposals.id, id), eq(agentSoulProposals.siteId, ctx.siteId))).get()
   if (!row) throw notFound('That proposal')
   return row
-}
-
-export interface SoulProposalSummary {
-  proposal_id: string
-  status: SoulProposalStatus
-  stripped_length: number
-  limit: number
-  stale: boolean
-  created_at: string
-}
-
-/** This token's pending proposal, or its newest one, for get_site. Never includes the text. */
-export function soulProposalSummaryForToken(ctx: ServiceCtx, tokenId: string): SoulProposalSummary | null {
-  const pending = ctx.db
-    .select()
-    .from(agentSoulProposals)
-    .where(and(eq(agentSoulProposals.siteId, ctx.siteId), eq(agentSoulProposals.tokenId, tokenId), eq(agentSoulProposals.status, 'pending')))
-    .get()
-  const row =
-    pending ??
-    ctx.db
-      .select()
-      .from(agentSoulProposals)
-      .where(and(eq(agentSoulProposals.siteId, ctx.siteId), eq(agentSoulProposals.tokenId, tokenId)))
-      .orderBy(desc(agentSoulProposals.createdAt))
-      .get()
-  if (!row) return null
-  const stale = row.status === 'pending' && soulBaseHash(currentStored(ctx)) !== row.baseHash
-  return {
-    proposal_id: row.id,
-    status: row.status,
-    stripped_length: stripSoulComments(row.text).length,
-    limit: SOUL_CHAR_LIMIT,
-    stale,
-    created_at: row.createdAt,
-  }
-}
-
-export function proposeSoul(ctx: ServiceCtx, agent: SignedInAgent, input: { text: string; reason: string }) {
-  if (agent.token.access !== 'draft') throw new AppError('forbidden', 'This token is read-only. Ask the site owner for a token that can make drafts.')
-  const deny = denyAllRule(tokenRules(agent.token))
-  if (deny) {
-    throw new AppError('rule_denied', `Rule "${deny.label}" on this token does not allow a personality proposal, so nothing was saved.`, undefined, { ruleId: deny.id })
-  }
-  const problem = soulBudgetError(input.text)
-  if (problem) throw new AppError('validation_failed', problem)
-  const strippedLength = stripSoulComments(input.text).length
-  return inTx(ctx, () => {
-    const previous = ctx.db
-      .select()
-      .from(agentSoulProposals)
-      .where(and(eq(agentSoulProposals.siteId, ctx.siteId), eq(agentSoulProposals.tokenId, agent.token.id), eq(agentSoulProposals.status, 'pending')))
-      .get()
-    if (previous) ctx.db.update(agentSoulProposals).set({ status: 'superseded' }).where(eq(agentSoulProposals.id, previous.id)).run()
-    const id = newId('agentSoulProposal', ctx.now().getTime())
-    ctx.db
-      .insert(agentSoulProposals)
-      .values({
-        id,
-        siteId: ctx.siteId,
-        tokenId: agent.token.id,
-        agentLabel: agent.token.name,
-        text: input.text,
-        baseHash: soulBaseHash(currentStored(ctx)),
-        reason: input.reason,
-        status: 'pending',
-        createdAt: iso(ctx),
-      })
-      .run()
-    audit(ctx, agent.actor, 'agent.soul.proposed', { type: 'soul_proposal', id }, {
-      tokenId: agent.token.id,
-      proposalId: id,
-      strippedLength,
-      reason: input.reason,
-      ...(previous ? { supersededProposalId: previous.id } : {}),
-    })
-    notify(
-      ctx,
-      usersWithRoles(ctx, ['admin']),
-      'soul_proposal',
-      `Agent "${agent.token.name}" proposed a new AI personality. Open Settings, AI personality to approve or reject it.`,
-      { type: 'soul_proposal', id },
-    )
-    return {
-      proposal_id: id,
-      status: 'pending' as const,
-      stripped_length: strippedLength,
-      limit: SOUL_CHAR_LIMIT,
-      superseded_proposal_id: previous?.id ?? null,
-      next_steps: NEXT_STEPS,
-    }
-  })
 }
 
 export interface SoulProposalView {

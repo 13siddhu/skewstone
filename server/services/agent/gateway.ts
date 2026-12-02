@@ -30,8 +30,6 @@ import type { FieldIssue } from '../../../shared/issues'
 import { validateSitePartDoc, type MenuDoc, type SitePartDoc, type SitePartKind, type BannerDoc, type FooterDoc, type HeaderDoc } from '../../../shared/site-parts'
 import { agentChanges, pages, sites, siteParts } from '../../db/schema'
 import { strippedSoul } from '../soul'
-import { soulProposalSummaryForToken, proposeSoul } from '../soul-proposals'
-import { proposePlugin } from '../plugins/propose'
 import type { ServiceCtx } from '../context'
 import { AppError, notFound } from '../errors'
 import { createPage, getPage, listPages, readDoc, requirePage } from '../pages'
@@ -80,7 +78,7 @@ function origin(ctx: ServiceCtx): string | null {
   return domain ? `https://${domain}` : null
 }
 
-function resolvePage(ctx: ServiceCtx, ref: { page_id?: string; path?: string }) {
+export function resolvePage(ctx: ServiceCtx, ref: { page_id?: string; path?: string }) {
   if (ref.page_id) return requirePage(ctx, ref.page_id)
   if (ref.path) {
     const path = ref.path.length > 1 ? ref.path.replace(/\/+$/, '') : ref.path
@@ -234,6 +232,8 @@ export function getSite(ctx: ServiceCtx, agent: SignedInAgent) {
       access: token.access,
       access_meaning: token.access === 'draft' ? 'You act as the person who owns this token and can do whatever they can do in the builder: draft and publish what they may edit, nothing more. A "deny" rule below can narrow that further.' : 'You can read only. You cannot change anything.',
       acting_for_user_id: agent.actor.id,
+      owner_role: agent.actor.role,
+      owner_is_operator: agent.actor.isOperator,
       expires_at: token.expiresAt,
       rules: rules.map((r) => ({ id: r.id, label: r.label, result: r.result, actions: r.actions, targets: r.targets })),
       rate_limits: effectiveLimits(token),
@@ -243,26 +243,17 @@ export function getSite(ctx: ServiceCtx, agent: SignedInAgent) {
       suggestions: [
         'Show the person a preview and get a yes before you publish a big change, several pages, a delete or a bulk edit.',
         'Be careful with donation forms, embeds and the props that bind a section to a form or data source (embed, source, campaignId, badgeHtml): a mistake there can break giving. Say what you will change and let the person confirm.',
-        'Theme, settings, users, tokens and code have no agent tool. The AI personality is proposed with update_soul and a person approves it; a plugin is proposed with propose_plugin and a person approves it.',
-        'Section CSS is drafted with set_block_css and needs a token owner who is an admin, the same as in the builder. Site-wide CSS has no agent tool.',
+        'Settings, domain, brand and site-wide CSS, users, tokens, plugins, redirects, backups and the rest have tools of their own (the "Manage the site" tools). They do exactly what the builder does for your owner and nothing more. Before changing who can get in, what is exposed or what is deleted, say what you will do and let the person confirm.',
+        'Secrets are write-only. Prefer that the person types a key into Settings themselves. A new agent token can only be made by a person in Settings, Agents, because its secret is shown once.',
+        'Section CSS is drafted with set_block_css and site-wide CSS with edit_brand. Both need an owner who is an admin, the same as in the builder.',
       ],
     },
     actions: Object.fromEntries((Object.keys(ACTION_LABELS) as AgentAction[]).map((a) => [a, ACTION_LABELS[a]])),
     default_rate_limits: DEFAULT_LIMITS,
     gateway_version: GATEWAY_VERSION,
     start_here: 'Read the sitebuilder://guide/overview resource, or use a prompt such as take_link_down. The usual order is: search_content or find_links, an edit tool, preview_change, then publish_change. For a big change, several pages, a delete or a bulk edit, it is good practice to show the person a preview and get a yes first. That is a suggestion, not enforced.',
-    soul_proposal: soulProposalSummaryForToken(ctx, token.id),
     ...(personality ? { personality } : {}),
   }
-}
-
-/** Propose a new personality. A person approves it. This does not change the stored soul. */
-export function updateSoul(ctx: ServiceCtx, agent: SignedInAgent, input: In<typeof S.updateSoulInput>) {
-  return proposeSoul(ctx, agent, input)
-}
-
-export function proposePluginFor(ctx: ServiceCtx, agent: SignedInAgent, input: In<typeof S.proposePluginInput>) {
-  return proposePlugin(ctx, agent, input)
 }
 
 export function listPagesFor(ctx: ServiceCtx, input: In<typeof S.listPagesInput>) {

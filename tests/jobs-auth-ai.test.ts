@@ -130,7 +130,7 @@ describe('AI sessions and tools', () => {
     expect(versions.find((v) => v.kind === 'ai')?.sealed).toBe(true)
   })
 
-  it('list_blocks gives JSON Schemas for the allowed sections only; remember only proposes', async () => {
+  it('list_blocks gives JSON Schemas for the allowed sections only; remember saves with the persons own rights', async () => {
     const s = setup()
     const a = createPage(s.ctx, s.editor, { title: 'S', template: 'story' }).page
     const session = startAiSession(s.ctx, s.editor, { taskType: 'page_edit', targetId: a.id })
@@ -146,6 +146,6 @@ describe('AI sessions and tools', () => {
       }
     }
     await runTool(s.ctx, s.editor, session.id, 'remember', { text: 'Always say rescue, never shelter' })
-    expect(s.ctx.db.select().from(memoryEntries).get()?.state).toBe('proposed')
+    expect(s.ctx.db.select().from(memoryEntries).get()?.state).toBe('active')
   })
 })

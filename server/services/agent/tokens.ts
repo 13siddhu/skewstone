@@ -84,9 +84,11 @@ export function tokenSummary(token: AgentTokenRow, now: Date) {
 }
 
 function requireManager(actor: ActingAs) {
-  if (actor.agent) throw forbidden('A token cannot manage tokens.')
   if (!can(actor, 'settings.manage')) throw forbidden('Only admins can manage agent tokens.')
 }
+
+/** Fields that decide how much a token may do. A token may not change these on itself: its owner's deny rules and limits would mean nothing. */
+const SELF_LOCKED = ['access', 'rules', 'expiresAt', 'ipAllow', 'limits'] as const
 
 function checkIpList(list: string[] | null | undefined) {
   for (const entry of list ?? []) if (!parseIpEntry(entry)) throw new AppError('validation_failed', `"${entry}" is not an IP address or an IPv4 range like 203.0.113.0/24.`, [{ path: 'ipAllow', message: 'Not an IP address or range.' }])
@@ -105,6 +107,9 @@ function parseRules(raw: unknown[]): AgentRule[] {
 
 export function createAgentToken(ctx: ServiceCtx, actor: ActingAs, raw: TokenInput) {
   requireManager(actor)
+  // The one genuine secret-exposure guard here: a new token's secret is returned once, and a token must never be handed one
+  // (it would land in the model's transcript). A person makes tokens in Settings, Agents. Everything else about tokens is open.
+  if (actor.agent) throw forbidden('A token cannot create another token: its secret would be shown to the AI. A person makes tokens in Settings, Agents.')
   const parsed = tokenInputSchema.safeParse(raw)
   if (!parsed.success) throw new AppError('validation_failed', parsed.error.issues[0]?.message ?? 'Invalid token settings.', parsed.error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })))
   const input = parsed.data
@@ -151,6 +156,13 @@ export function updateAgentToken(ctx: ServiceCtx, actor: ActingAs, id: string, r
   const parsed = tokenPatchSchema.safeParse(raw)
   if (!parsed.success) throw new AppError('validation_failed', parsed.error.issues[0]?.message ?? 'Invalid token settings.', parsed.error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })))
   const patch = parsed.data
+  if (actor.agent?.tokenId === id) {
+    // Look at what the caller sent, not the parsed patch: the schema fills in defaults.
+    const widened = SELF_LOCKED.filter((k) => (raw as Record<string, unknown>)[k] !== undefined)
+    if (widened.length || (raw as Record<string, unknown>).status === 'active') {
+      throw forbidden(`A token cannot change its own ${widened.join(', ') || 'status'}. Its owner's rules and limits are what narrow it, so only a person (or another token) can change them.`)
+    }
+  }
   const token = requireAgentToken(ctx, id)
   if (token.status === 'revoked') throw new AppError('invalid_state', 'This token was revoked. Make a new one.')
   const set: Partial<typeof agentTokens.$inferInsert> = {}

@@ -1,4 +1,6 @@
 // How much an AI agent may have to load from us, and the limits strict MCP clients enforce.
+// Revised 2 Dec 2026: the tool list grew with the site-management tools (full equality of tools), so it took 18k tokens
+// from headroom (14k) and the unbuilt behaviours (4k). The total is unchanged.
 // Decided 22 Nov 2026: target models have at least 256k tokens of context, and everything an agent loads from us
 // (server instructions, the tool list, guides and recipes, its rules, behaviours and soul.md) must fit in 128k tokens,
 // leaving the other half for the conversation and tool results. tests/agent-mcp.test.ts holds the real text to these.
@@ -18,17 +20,17 @@ export const AGENT_BUDGET_TOKENS = {
   /** MCP initialize instructions. Also capped by strict clients (SERVER_INSTRUCTIONS_ESSENTIALS_MAX_CHARS). */
   serverInstructions: 4_000,
   /** The whole tools/list reply: every name, description, input schema and annotation. */
-  toolList: 48_000,
+  toolList: 66_000,
   /** Every guide and recipe resource, including the full instructions (prompts reuse the recipe text). */
   guides: 18_000,
   /** get_site / sitebuilder://you for one token, including all its rules at their largest. */
   rules: 10_000,
   /** Ready-made behaviours (not built yet; reserved). */
-  behaviours: 12_000,
+  behaviours: 8_000,
   /** soul.md, the admin-edited AI personality (shared/soul; comments stripped before counting). */
   soul: 16_000,
   /** Unallocated, so one item can grow without re-planning. */
-  headroom: 20_000,
+  headroom: 6_000,
 } as const
 
 export const budgetChars = (tokens: number) => tokens * CHARS_PER_TOKEN

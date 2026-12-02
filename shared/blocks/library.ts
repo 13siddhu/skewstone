@@ -6,6 +6,7 @@ import { safeHref } from '../richtext'
 import { sanitizeBadgeHtml } from '../badge-html'
 import { defineBlock, embedId, imageRef, linkRef, mediaId, sectionBackground, text, tone } from './define'
 import { INSTANT_PATTERN } from '../thermometer'
+import { HERO_SIZES } from '../theme-css'
 
 export const SAMPLE_MEDIA_ID = 'med_00000000000000000000000001'
 export const SAMPLE_VIDEO_ID = 'med_00000000000000000000000002'
@@ -53,7 +54,7 @@ export const Hero = defineBlock({
     useWhen: 'Almost every page, especially campaigns, home and stories.',
     pairsWith: ['MatchBanner', 'CallToAction', 'DonationEmbed'],
     avoidWhen: 'The page already has a hero or a video hero. Do not stack two openings.',
-    fields: 'heading (required, the promise of the page), subheading, optional cta, tone from the brand pack. Layout is one of four modes: single photo, single video, photo carousel, or video carousel. Single photo uses the image. Single video uses a poster, a video id, and the photo. Slides need a real photo, and a video carousel slide needs a video from the library. Do not stack a Hero and a VideoHero. Do not invent statistics.',
+    fields: 'heading (required, the promise of the page), subheading, optional cta, tone from the brand pack, optional size (short, medium, tall or full; left out, the theme decides). Frame the photo with its focal point in the media library, not with CSS. Layout is one of four modes: single photo, single video, photo carousel, or video carousel. Single photo uses the image. Single video uses a poster, a video id, and the photo. Slides need a real photo, and a video carousel slide needs a video from the library. Do not stack a Hero and a VideoHero. Do not invent statistics.',
     good: {
       note: 'A clear promise, a supporting line, a real photo with alt text, and a button that jumps to the donation form.',
       props: { heading: 'Keep them warm this winter', subheading: 'Your gift pays for blankets, food and treatment.', image: sampleImage, cta: { label: 'Donate now', href: '#donate' } },
@@ -74,6 +75,8 @@ export const Hero = defineBlock({
       video: mediaId.optional(),
       poster: imageRef.optional(),
       slides: z.array(heroSlide).max(8).optional(),
+      /** Height: short, medium, tall or full screen. Left out, the theme decides. */
+      size: z.enum(HERO_SIZES).optional(),
     })
     .strict()
     .superRefine((value, ctx) => {

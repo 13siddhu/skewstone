@@ -1699,7 +1699,7 @@ Group: design. Kind: manage. REST: `POST /agent/v1/manage/brand/edit`.
 ### Description sent to the AI
 
 ```text
-Change the brand draft: colours, fonts, logo, theme, site-wide CSS. Merges `set` over the draft brand at the top level and removes `unset` keys, then validates it the same way the builder does. Site-wide CSS is `customCss` and needs the same right as editing the brand (`brand.edit`). Nothing is live until publish_brand.
+Change the brand draft: colours, fonts, logo, theme, site-wide CSS. Merges `set` over the draft brand at the top level and removes `unset` keys, then validates it the same way the builder does. Site-wide CSS is `customCss` and needs the same right as editing the brand (`brand.edit`). `theme` picks a built-in design layer (`default` or `showcase`, the look of showcase.skewstone.com); customCss loads after it. Nothing is live until publish_brand.
 Use when: The person asked to change colours, fonts, the look or site-wide CSS.
 Not when: You want it live straight away (follow with publish_brand).
 Effect: Saves a DRAFT brand. Nothing on the live site changes until publish_brand.

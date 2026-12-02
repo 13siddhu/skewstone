@@ -114,6 +114,7 @@ function labelize(name: string): string {
     poster: 'Poster',
     video: 'Video',
     mode: 'Layout',
+    size: 'Height',
     slides: 'Slides',
     cta: 'Button',
     button: 'Button',

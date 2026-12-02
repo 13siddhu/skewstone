@@ -2,7 +2,7 @@
 
 - **Status:** Proposed (for Spencer's review, no code written)
 - **Date:** 2026-12-02
-- **Supersedes in part:** [ADR 0007](0007-single-site-install.md) ("one site per install", and the operator flag on a user row). The rest of 0007 (Docker Compose install, Cloudflare Access in front of the builder) stands.
+- **Supersedes in part:** [ADR 0007](0007-single-site-install.md) ("one site per install", the operator flag on a user row, and "the operator cannot edit or publish content"). The rest of 0007 (Docker Compose install, Cloudflare Access in front of the builder) stands.
 - **Touches:** [0003](0003-static-output.md) (static output), [0004](0004-incremental-publish.md) (publish), [0009](0009-sqlite-drizzle-and-jobs.md) (SQLite and jobs), [0018](0018-agent-gateway.md) (tokens), [0020](0020-plugins.md) (plugins), [0020 addendum](0020-addendum-public-demo.md) (demo sandboxes).
 - **Companion:** [multisite-scoping.md](../multisite-scoping.md) has the module-by-module change list, the phases with sizes, and the gate tests.
 
@@ -14,7 +14,7 @@ Make "a site" a first-class thing the install knows about, now, while there is o
 - **One login per person, a role per site.** Kate can be an editor on one site and an approver on another. `can()` is told which site.
 - **Plugins are unique to each site.** The same plugin has to be installed separately on every site that wants it. Code, settings, CSS and on/off all stay in the site's database, as they do today. There is no install-level plugin library. The process-wide block registry becomes one list per site, so site A's plugins and blocks never appear on or clash with site B's, and two versions of the same plugin can coexist.
 - **Two settings levels, no inheritance.** Almost everything is a site setting. The install level is deliberately tiny. A new site copies defaults from a template once, at creation.
-- **Domains.** An operator creates a site and it gets a built-in address. The site admin adds custom domains in Site settings > Domains. A domain belongs to exactly one site, and that is enforced by the database. The public front door is "hostname, then site".
+- **Domains.** An operator creates a site and it gets a built-in address, `<slug>.skewstone.com`. Custom domain certificates use Cloudflare for SaaS on one Skewstone zone. The site admin adds custom domains in Site settings > Domains. A domain belongs to exactly one site, and that is enforced by the database. The public front door is "hostname, then site".
 - **Recommendation on storage: one SQLite file per site**, with an install-level file beside them. The honest trade-off is in [Options considered](#options-considered).
 
 Nothing here changes how a visitor gets a page: the public site is still static files served by nginx behind Cloudflare.
@@ -74,7 +74,7 @@ The `site_id` column turned out to be necessary but far from sufficient. The nex
 ### Surprises worth knowing before reading on
 
 1. Admins can grant the operator flag (above).
-2. Operator has no real "no content rights" rule (above).
+2. Operator has no real "no content rights" rule in the code (above). ADR 0007 said they cannot edit or publish; Spencer has now decided the opposite (god mode, see [Decision 2](#2-one-login-per-person-a-role-per-site-membership)).
 3. Email is unique per site, not per person, and sessions, invites and tokens are per site. "One login" is a real change, not a column.
 4. The `/_test/<uuid>/` address is already reported to agents as `https://<primary domain>/_test/<uuid>/`, but the route that serves it does not exist (it is waiting on a security review, `server/services/agent/gateway.ts:170`).
 5. nginx maps are keyed by `$uri` only, and the cache tags `shell` and `media` are identical for every site. On a shared Cloudflare zone, one site's publish would purge another's shell and media.
@@ -94,8 +94,10 @@ Options and the honest trade-offs are below. The deciding points: the code alrea
 
 - A **person** (identity) is one row in `install.db`: unique lowercase email, name, password hash, status.
 - A **membership** says "this person has this role on this site", with its own status and an invite state. Roles stay `publisher < editor < approver < admin`.
-- **Platform operator** is a flag on the identity, at install level. It is no longer a flag in a site's user table.
-- `can(principal, siteId, action)` takes the site.
+- **Platform operator** is a flag on the identity, at install level. It is no longer a flag in a site's user table. Decided 2 Dec 2026: operator is "god mode". A platform operator has full access to the whole install, including all content on every site, with no site membership or site role needed. The rationale is the NOC use case: an operator can log in and remove offending content on any site without finding that site's admin. This reverses the earlier stance (and ADR 0007) that an operator has no content rights unless they hold a membership.
+- Only an existing operator may grant or clear the operator flag. A separate code fix for this grant hole is in progress on `fix/operator-and-cache-gaps`.
+- All operator actions across sites are audit-logged (actor, site, action, time).
+- `can(principal, siteId, action)` takes the site. A platform operator is allowed every action on every site.
 - Sessions are install-level: one cookie, valid across sites, with the site chosen by the URL and checked against memberships on every request.
 
 ### 3. Plugins: unique to each site (decided 2 Dec 2026)
@@ -114,7 +116,7 @@ Spencer decided that plugins are unique to each site. The same plugin has to be 
 
 ### 5. Domains
 
-- The operator creates a site (name, slug, template). It immediately gets a **built-in address**, `<slug>.skewstone.app` (placeholder name, to be chosen). It works with no DNS work by the site.
+- The operator creates a site (name, slug, template). It immediately gets a **built-in address**, `<slug>.skewstone.com` (decided 2 Dec 2026). It works with no DNS work by the site. This needs a wildcard `*.skewstone.com` DNS record and certificate. Creating that record still requires Spencer's explicit OK at the time; this ADR does not create it.
 - The site admin adds **custom domains** in Site settings > Domains. The screen shows the DNS records to create, verification state, certificate state, which domain is primary, and which others redirect to it.
 - **A domain belongs to exactly one site**, enforced by a unique index on active domains in `install.db`. Several sites may have a pending claim on the same name, but only one can complete verification. A pending claim never receives traffic.
 - **Hostnames are normalised** (lowercase, no port, no trailing dot, punycode for non-ASCII) before lookup and before storing. IP literals and names under the built-in root are refused as custom domains.
@@ -224,10 +226,11 @@ type SiteRole = 'publisher' | 'editor' | 'approver' | 'admin'
 can(principal, site: { id: string; role: SiteRole | null }, action): boolean
 ```
 
-- Site actions (everything in `ACTIONS` today) need a membership and compare the site role as now. No membership means no.
-- Operator actions apply across sites for a platform operator: `system.read`, `backups.manage`, `secrets.write`. A site **admin** still has `backups.manage` and `secrets.write` on their own site, as today. Every operator action on a site writes an audit event in that site, with the operator's identity.
-- **A platform operator has no content rights unless they also hold a membership on that site.** This enforces what ADR 0007 said and the code never did.
-- **Only an operator can grant or revoke the platform operator flag.** `isOperator` comes out of the site user routes. This closes the hole that any admin can grant it.
+- Site actions (everything in `ACTIONS` today) need a membership and compare the site role as now. No membership means no, except for a platform operator.
+- **A platform operator has full access to the whole install** (decided 2 Dec 2026): every site action and every operator action (`system.read`, `backups.manage`, `secrets.write`, and the new install actions), on every site, with no membership required. This is the NOC use case: an operator can log in and remove offending content on any site without finding that site's admin. It reverses the earlier "no content rights without a membership" stance and ADR 0007's "cannot edit or publish".
+- A site **admin** still has `backups.manage` and `secrets.write` on their own site, as today, but cannot grant the operator flag.
+- **Only an existing operator can grant or revoke the platform operator flag.** `isOperator` comes out of the site user routes. A separate code fix for this grant hole is in progress on `fix/operator-and-cache-gaps`.
+- **All operator actions across sites are audit-logged** (actor, site, action, time). Site-scoped actions are written in that site's audit table; install-level events (site created, operator granted) stay in `install.db`.
 - `plugin.install` and `plugin.configure` keep their roles. There is no `plugin.library` action.
 - New actions: `members.manage` (site admin, replaces `users.manage` for adding people to that site), `domains.manage` (site admin), `site.create` and `site.delete` (operator).
 - On migration, every existing `is_operator` user becomes a platform operator, and keeps their site membership and role.
@@ -256,7 +259,7 @@ can(principal, site: { id: string; role: SiteRole | null }, action): boolean
 - A small generator in the builder renders `edge/sites.conf` from `install.db` (one `server` block per active domain group, `server_name` set to the site's domains, `root` and `alias` set to that site's directories, redirects for non-primary domains). The existing shell watcher in `deploy/nginx-entrypoint.sh` is extended to also watch the generated files, with the same "test, then reload" rule.
 - Per-site redirect, cache-tag and CSP maps remain files in each release, included per server block, so keys stay path-only and cannot collide.
 - **Cache tags get a site prefix** (for example `s_<short id>:page-<id>`, `s_<short id>:shell`, `s_<short id>:media`) before a second site shares a Cloudflare zone. Purge by tag is then per site.
-- **Cloudflare for SaaS custom hostnames** is the likely way to add custom domains and certificates without each site owning a Cloudflare zone (see open question 2): one API call per domain returns the DNS records to show and a certificate status to poll. It allows a free quota of 100 hostnames per account and charges $0.10 per extra hostname, from Cloudflare's published plans page checked on 2 Dec 2026. It supports verifying ownership with a DNS TXT record or an HTTP token, and the front door has to be able to serve that token on the site's own host. This needs Spencer's decision and cost sign-off. The code sits behind an interface so a manual mode (operator pastes records, marks verified) works first.
+- **Cloudflare for SaaS custom hostnames**, on one Skewstone zone, is the accepted way to add custom domains and certificates (decided 2 Dec 2026). Cloudflare zone and token are one install setting, not one per site. One API call per domain returns the DNS records to show and a certificate status to poll. It allows a free quota of 100 hostnames per account and charges $0.10 per extra hostname, from Cloudflare's published plans page checked on 2 Dec 2026. It supports verifying ownership with a DNS TXT record or an HTTP token, and the front door has to be able to serve that token on the site's own host. The code sits behind an interface so a manual mode (operator pastes records, marks verified) can work first. Creating hostnames, DNS records or certificates still needs Spencer's explicit OK at the time; this ADR does not create them.
 
 ## Migration: the current single site becomes site #1, with no downtime
 
@@ -266,7 +269,7 @@ Visitors are never affected by builder restarts: the public site is static files
 | --- | --- | --- |
 | 0 | Gate tests, then a seam refactor with no behaviour change: a `SiteRuntime`, explicit context, path accessors per site, per-site registry and runtimes, worker handlers built per site. Still one site, same paths. | M to L |
 | 1 | `install.db`. Copy users into `identities` and `memberships`, the site into `sites`, `primary_domain` into `domains`, sessions across (hashes, so nobody is signed out). Site #1 keeps its existing file and legacy paths (`storage_ref = legacy`). Old and new code both run. | L |
-| 2 | Roles by membership, `can(principal, site, action)`, close the operator-grant hole, platform operator flag. | M |
+| 2 | Roles by membership, `can(principal, site, action)`, close the operator-grant hole, platform operator as god mode (full content access, audit log). | M |
 | 3 | Per-site block registry and plugin runtimes. Plugin install stays per site, as today. Site A's plugins never appear on or clash with site B's; two versions of the same plugin coexist. | M |
 | 4 | Domains and the front door: verification, generated nginx, per-site cache tags, built-in address, the `/_test/` route (after review), Cloudflare interface and a manual mode. | L |
 | 5 | The second site: provisioning, site template copy, slug rules, switcher UI, `/s/<slug>` routes, worker over many sites, handle pool, per-site backups, `storage_ref = v2` layout. | L |
@@ -286,7 +289,7 @@ Rules that make it zero-downtime:
 Full list in the scoping doc. The ones that would catch the mistakes this ADR is trying to avoid:
 
 1. Two sites in one install: the same page path, slug and plugin on both, and a page id from A is not found through B.
-2. `can()` matrix: Kate editor on A and approver on B, no membership means no, a platform operator without a membership cannot edit content, a site admin cannot grant the operator flag.
+2. `can()` matrix: Kate editor on A and approver on B, no membership means no (unless the person is a platform operator), a platform operator without a membership can edit content on any site, a site admin cannot grant the operator flag, and every operator action is audit-logged (actor, site, action, time).
 3. Hostname resolution: normalisation, one active domain per site enforced, pending claims receive no traffic, built-in root cannot be claimed, unknown host is an empty 404.
 4. Plugin: the same plugin installed separately on A and on B (or only on A). B's registry lacks the block if it is not installed there. A's CSS is absent from B's release. Two versions of the same plugin coexist on A and B without clashing. Installing on A never makes the block appear on B.
 5. Release and edge: A and B publish to different directories and flip `current` independently, cache tags carry the site prefix, generated nginx config exposes no site's files on another site's host.
@@ -314,20 +317,24 @@ Full list in the scoping doc. The ones that would catch the mistakes this ADR is
 
 Each has my default, so a "yes, go with your defaults" is enough to start phase 0.
 
-The earlier questions on plugin uploads, a shared library, and version pins were decided on 2 Dec 2026 (see [Decision 3](#3-plugins-unique-to-each-site-decided-2-dec-2026)): plugins are unique to each site.
+Already decided on 2 Dec 2026:
+
+- Plugin uploads, a shared library, and version pins (see [Decision 3](#3-plugins-unique-to-each-site-decided-2-dec-2026)): plugins are unique to each site.
+- Custom domain certificates (see [Decision 5](#5-domains)): Cloudflare for SaaS on one Skewstone zone. Cloudflare zone and token are one install setting.
+- Built-in address root (see [Decision 5](#5-domains)): `<slug>.skewstone.com`. A wildcard `*.skewstone.com` DNS record is required, and still needs Spencer's explicit OK at the time it is created. Nothing is created by this ADR.
+- Operator and content (see [Decision 2](#2-one-login-per-person-a-role-per-site-membership)): operator is "god mode", with full access to the whole install, including all content on every site, and no site role needed. The rationale is the NOC use case. All operator actions across sites are audit-logged (actor, site, action, time). Only an existing operator may grant or clear the flag.
 
 1. **Builder URL shape.** One builder hostname with the site in the path (`/s/<slug>`, my default), or one builder hostname per site? Path means one login cookie and one Cloudflare Access app. Hostname per site is cleaner for a charity that wants "its own" admin address but costs an Access application and DNS per site.
-2. **How do custom domains get certificates?** Cloudflare for SaaS custom hostnames on one Skewstone zone (my default; $0.10 per hostname after the first 100), the customer puts their own domain on Cloudflare and points at us, or direct DNS to the origin with our own certificates. This is a cost and account decision, and it decides whether Cloudflare zone and token are one install setting or one per site.
-3. **Built-in address root.** `skewstone.app` is a placeholder. Which domain, and are we happy to run a wildcard DNS record and certificate on it?
-4. **Operators.** Platform operators only, with the existing operator users converted (my default)? Or does a hosting partner also need a per-site operator who is not a platform operator?
-5. **Mail.** One install-level mailer for invites and resets (my default, forced by one login). Do sites also need their own "send as" for site notifications, or can that wait?
-6. **Deleting a site.** Operator-only, soft delete with the slug held for 30 days and the files kept for a grace period (my default)? Can a site admin archive a site themselves?
-7. **Scale target.** I assumed up to a few hundred sites per install, with a pool of about 64 open at once. Right order of magnitude?
-8. **Site templates.** A template is an exported site (pages, page types, brand, site parts, settings, with no members, secrets or domains), with Riverside as the first. Also: do we want export and import of a site between installs? Per-site files make it nearly free, but it is scope.
-9. **Operator and content.** Enforce "an operator has no content rights unless they hold a membership" (my default, the original intent of ADR 0007)? It will surprise anyone who has been using an operator account as an admin.
-10. **Existing connectors.** How long do the un-prefixed `/agent/mcp` and `/api/v1/...` aliases stay, after the second site exists? (My default: until phase 7, then removed with notice.)
-11. **The `site/` layer (ADR 0006).** Custom code stays per install, not per site. Agree?
-12. **The `/_test/<uuid>/` route.** It already has an unbuilt security review attached. Is the review part of phase 4, or separate and earlier?
+2. **Operators.** Platform operators only, with the existing operator users converted (my default)? Or does a hosting partner also need a per-site operator who is not a platform operator?
+3. **Mail.** One install-level mailer for invites and resets (my default, forced by one login). Do sites also need their own "send as" for site notifications, or can that wait?
+4. **Deleting a site.** Operator-only, soft delete with the slug held for 30 days and the files kept for a grace period (my default)? Can a site admin archive a site themselves?
+5. **Scale target.** I assumed up to a few hundred sites per install, with a pool of about 64 open at once. Right order of magnitude?
+6. **Site templates.** A template is an exported site (pages, page types, brand, site parts, settings, with no members, secrets or domains), with Riverside as the first. Also: do we want export and import of a site between installs? Per-site files make it nearly free, but it is scope.
+7. **Existing connectors.** How long do the un-prefixed `/agent/mcp` and `/api/v1/...` aliases stay, after the second site exists? (My default: until phase 7, then removed with notice.)
+8. **The `site/` layer (ADR 0006).** Custom code stays per install, not per site. Agree?
+9. **The `/_test/<uuid>/` route.** It already has an unbuilt security review attached. Is the review part of phase 4, or separate and earlier?
+
+A possible UI label such as "Platform owner" (instead of "operator" or "platform operator") is an open nicety, not a decision.
 
 ## Interaction with the Riverside step-1 work
 
@@ -355,6 +362,6 @@ What I suggest, so step-1 does not make multisite harder:
 - The shared part is small and easy to reason about: people, sites and domains. Plugin code stays in the site file.
 - The builder, the worker and the edge all stop assuming one site, which is most of the work.
 - The migration is long (about eight phases) but each phase ships alone, and the current site is never moved.
-- ADR 0007's "one site per install" no longer holds. Its other decisions stand. The operator is no longer a flag on a site user; it is a platform role.
+- ADR 0007's "one site per install" no longer holds, and neither does "the operator cannot edit or publish content". The operator is no longer a flag on a site user; it is a platform "god mode" role with full access, including content, on every site. The Compose install and Cloudflare Access decisions stand.
 - The public demo keeps working throughout; in phase 6 it becomes a use of the same mechanism instead of a parallel one.
 - Docs to update when the phases land (listed in the scoping doc): `02-architecture`, `04-gui`, `08-hosting`, `13-data-model`, `15-security`, `16-operations`, `open-questions`, the agent gateway docs, and the generated agent docs.

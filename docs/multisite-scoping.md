@@ -51,14 +51,14 @@ Sizes are rough working days for one engineer who knows the code: **S** about 2,
 | `server/db/schema.ts` | Remove `sessions` and `auth_tokens` from the site schema (after copy). `plugin_files` stays. `users` becomes `people`. |
 | `server/services/auth.ts` | `createUser`, `checkLogin`, `createSession`, `getSessionUser`, `createAuthToken`, invite and reset move to `identities.ts` on `install.db`. Secrets stay per site (`setSecret`, `getSecret`) and keep the install key. |
 | `server/middleware/api-auth.ts` | Session to identity, then membership for the URL's site, then `event.context.actor = { identityId, siteRole, platformOperator }`. CSRF check unchanged (builder origin). |
-| `shared/roles.ts` | `can(principal, site, action)`. New actions: `members.manage`, `domains.manage`, `site.create`, `site.delete`. `users.manage` is replaced by `members.manage`. `isOperator` leaves `Actor`. |
+| `shared/roles.ts` | `can(principal, site, action)`. New actions: `members.manage`, `domains.manage`, `site.create`, `site.delete`. `users.manage` is replaced by `members.manage`. `isOperator` leaves `Actor`. A platform operator is allowed every action on every site, with no membership required. |
 | `server/services/context.ts` (`ActingAs`), `server/services/agent/tokens.ts` (`authenticateAgent`), `server/services/agent/media.ts:132`, `server/services/gmail.ts:163,203`, `server/services/demo-golden.ts:61`, `scripts/agent-token.ts`, `scripts/seed.ts` | Build the new actor from identity plus membership. A token's actor is its owner's role on that site. |
 | `server/api/v1/auth/*` (login, logout, me, password reset, invite accept) | Install-level. `me` returns the identity and a list of `{ site, role }`. Login rate limits stay keyed by email and address. |
 | `server/api/v1/users/*` | Becomes `members` for the current site: add (invite or attach an existing identity), change role, remove. **Remove `isOperator` from these routes.** |
 | `server/api/v1/jobs/[id].get.ts` | Uses operator and admin checks. Adjust to platform operator. |
 | `server/services/backup.ts:301` (`operatorsToNotify`) | Platform operators, from `install.db`. |
-| `server/services/audit.ts` | Record the identity, and the platform operator flag when an operator acts on a site. |
-| `app/composables/useSession.ts`, `app/utils/page-actions.ts`, `app/utils/plugin-actions.ts`, `app/components/builder/AppShell.vue`, `app/pages/settings/users.vue`, `app/pages/settings/plugins/index.vue` | The client `can()` takes the current site's role. Add site switcher. Members screen. |
+| `server/services/audit.ts` | Every operator action across sites is audit-logged (actor, site, action, time). Site-scoped events go in that site's audit table; install-level events stay in `install.db`. Record the platform operator flag when an operator acts on a site. |
+| `app/composables/useSession.ts`, `app/utils/page-actions.ts`, `app/utils/plugin-actions.ts`, `app/components/builder/AppShell.vue`, `app/pages/settings/users.vue`, `app/pages/settings/plugins/index.vue` | The client `can()` takes the current site's role, and grants a platform operator full access on every site. Add site switcher. Members screen. |
 
 ### Plugins (phase 3)
 
@@ -80,10 +80,10 @@ Decided 2 Dec 2026: plugins are unique to each site. There is no install-level s
 | `server/services/settings.ts`, `shared/settings.ts` | `primaryDomain` leaves the settings patch. Read-only mirror until phase 7. Domain changes go through `domains.ts`. |
 | `server/services/render.ts` (`siteOrigin`, `loadSiteRenderContext`) | Origin from the site's primary domain row, with the built-in address as fallback. `PUBLIC_HOST` is no longer read here. |
 | `server/services/{publish,address}.ts`, `server/services/agent/{gateway,changes}.ts` | Replace the five `from(sites).primaryDomain` reads with one helper. `testLink` builds the address on the built-in host. |
-| `server/services/publish.ts` and `server/services/cloudflare.ts` | Cache tags carry the site prefix. Purge uses the install's zone and token (or a site override, per open question 2). Dual-purge old and new tags during the switch. |
+| `server/services/publish.ts` and `server/services/cloudflare.ts` | Cache tags carry the site prefix. Purge uses the install's zone and token (Cloudflare for SaaS on one Skewstone zone, decided 2 Dec 2026). Dual-purge old and new tags during the switch. |
 | `server/services/release.ts`, `render.ts` (`writeSiteFiles`) | Map files stay path-keyed. Add the tag prefix to `cache-tags.map`. |
-| `deploy/nginx.conf.template`, `deploy/nginx-entrypoint.sh`, `deploy/docker-compose.yml`, `deploy/install.sh`, `deploy/env.example` | Include `edge/sites.conf`. Watch generated files. Mount the sites tree read-only. New env: built-in root domain. `PUBLIC_HOST` stays as the site #1 compatibility server name until phase 7. |
-| `deploy/skewstone/nginx.conf`, `README.md`, `cloudflared-ingress.example.yml` | Not changed by this work. The Skewstone edge adds the built-in wildcard host in phase 4. Out of scope for the ADR to edit. |
+| `deploy/nginx.conf.template`, `deploy/nginx-entrypoint.sh`, `deploy/docker-compose.yml`, `deploy/install.sh`, `deploy/env.example` | Include `edge/sites.conf`. Watch generated files. Mount the sites tree read-only. New env: built-in root domain (`skewstone.com`). `PUBLIC_HOST` stays as the site #1 compatibility server name until phase 7. |
+| `deploy/skewstone/nginx.conf`, `README.md`, `cloudflared-ingress.example.yml` | Not changed by this work. The Skewstone edge adds the built-in wildcard host (`*.skewstone.com`) in phase 4. Creating the wildcard DNS record still needs Spencer's explicit OK at the time and is not done by this work. Out of scope for the ADR to edit. |
 | `server/services/system.ts` | Show per-site health and the install's sites. |
 | `app/pages/settings/general.vue`, `app/components/builder/AppShell.vue`, `app/pages/settings/seo.vue`, `app/pages/settings/agents/changes/[id].vue` | Primary domain field replaced by a link to Domains. |
 
@@ -93,7 +93,7 @@ Decided 2 Dec 2026: plugins are unique to each site. There is no install-level s
 | --- | --- |
 | `server/services/backup.ts` | Per-site backup: `sqliteOnlineBackup` of `site.db`, that site's media, destination path includes the site id. `ensureBackupScheduled` per site. Restore replaces one site. `install.db` gets its own small backup. |
 | `server/services/jobs.ts`, `02.worker.ts` | Per-site lanes. Poll sites with recent writes, plus a slow sweep. A failing site does not block others. |
-| `server/services/email.ts`, `gmail.ts`, `server/api/v1/settings/*` (mail, Google OAuth) | Install-level mailer. Site `mail.from` becomes reply-to or is dropped per open question 5. Google OAuth callback stays on the builder origin. |
+| `server/services/email.ts`, `gmail.ts`, `server/api/v1/settings/*` (mail, Google OAuth) | Install-level mailer. Site `mail.from` becomes reply-to or is dropped per open question 3. Google OAuth callback stays on the builder origin. |
 | `server/services/install.ts`, `scripts/install.ts`, `scripts/seed.ts`, `scripts/restore.ts`, `scripts/republish.ts` | Take a site (default: the only one). `seed` creates the install and site #1. `restore` is per site. New `scripts/site.ts`. |
 | `server/services/agent/gateway.ts`, `docs/agent-gateway*.md`, `scripts/agent-docs.ts` and generated docs | Site in the path, token routing, alias for the legacy path. Regenerate agent docs and run `tests/agent-docs.test.ts`. |
 | `server/utils/rate-limit.ts` | Keys that mean a person (login, reset) stay install-wide. Keys that mean a site (agent auth) include the site. |
@@ -120,14 +120,14 @@ Each phase ships alone and leaves a working install. A phase is "done" when its 
 | --- | --- | --- | --- | --- |
 | 0 | Gate tests and the seam refactor (no behaviour change) | M to L | `SiteRuntime`, explicit context, per-site registry and runtimes, worker handlers per site | Revert the commit. Nothing is stored differently. |
 | 1 | `install.db` and the identity copy | L | Identities, memberships, sites, domains, sessions copied. Both code paths work | Feature flag off. Site database untouched, so the old code runs as before. |
-| 2 | Roles by membership, close the operator-grant hole | M | `can(principal, site, action)`, platform operator, members screen | Flag. The old role columns are still written until phase 7. |
+| 2 | Roles by membership, close the operator-grant hole, operator god mode | M | `can(principal, site, action)`, platform operator with full content access and no membership required, members screen, operator-action audit log | Flag. The old role columns are still written until phase 7. |
 | 3 | Per-site block registry and plugin runtimes | M | Registry and runtimes isolated per site; install stays in the site file; two versions of the same plugin coexist | Revert the commit. Plugin rows and files are unchanged. |
 | 4 | Domains and the front door | L | Domains screen, verification, generated nginx, tag prefix, built-in address, manual and Cloudflare modes | Site #1 keeps the old `PUBLIC_HOST` server block. Remove the include. |
 | 5 | The second site | L | Provisioning, template copy, switcher, `/s/<slug>`, per-site backups, pool, worker | Archive the new site. Site #1 unaffected. |
 | 6 | Showcase and demo as sites | M | Riverside template, golden from template, retire demo-only context code | Golden snapshot rebuild is scripted, and a backup of the demo golden exists. |
 | 7 | Contract | S | Old columns, fallbacks and aliases removed | Not reversible in place. Taken after a release of soak time. |
 
-Total, roughly: **5 to 11 weeks of one engineer** if done in sequence (the sizes above summed), plus review time. Phase 3 shrank from L to M once the shared plugin library was dropped. Phases 3 and 4 can run in parallel once phase 2 lands. Open questions 1 and 2 can change phases 4 and 5 by a week or two either way.
+Total, roughly: **5 to 11 weeks of one engineer** if done in sequence (the sizes above summed), plus review time. Phase 3 shrank from L to M once the shared plugin library was dropped. Phases 3 and 4 can run in parallel once phase 2 lands. Open question 1 (builder URL shape) can still change phases 4 and 5 by a week or two either way.
 
 A proposed order for the first month: phase 0 (gate tests first), then phase 1, with the site-switcher spike in parallel.
 
@@ -155,7 +155,7 @@ Names are proposals. Each fails today for the reason in the last column.
 | # | Test file (proposed) | What it asserts | Why it fails today |
 | --- | --- | --- | --- |
 | 1 | `tests/multisite/isolation.test.ts` | Two sites in one install: same page slug, template key, plugin and redirect on both. A page id from A is not found through B's runtime. Publishing A does not change B's release. | There is no second site. `getOnlySite` takes the first row. |
-| 2 | `tests/multisite/can.test.ts` | Kate editor on A, approver on B. No membership denies. A platform operator without a membership cannot edit content and can read system. A site admin cannot grant or revoke the platform operator flag. Operator actions on a site write an audit event there. | `can()` has no site. Admins can set `isOperator`. |
+| 2 | `tests/multisite/can.test.ts` | Kate editor on A, approver on B. No membership denies, unless the person is a platform operator. A platform operator without a membership can edit content on any site and can read system. A site admin cannot grant or revoke the platform operator flag. Every operator action across sites is audit-logged (actor, site, action, time). | `can()` has no site. Admins can set `isOperator`. |
 | 3 | `tests/multisite/hosts.test.ts` | Normalisation (case, port, trailing dot, punycode, IP literal rejected). Second active claim on a hostname fails at the database. Pending claims get no traffic. Built-in root cannot be claimed. Reserved slugs refused. Unknown host resolves to nothing. | No domain model. `primary_domain` is free text. |
 | 4 | `tests/multisite/identity.test.ts` | One email, one identity, one password. A session works on every site the person belongs to, with that site's role. Removing a membership affects only that site. Deactivating an identity ends all sessions. Invite to a second site attaches to the existing identity. | `users` is unique per site. Sessions are per site. |
 | 5 | `tests/multisite/plugins.test.ts` | The same plugin is installed separately on A, or only on A. B's registry lacks the block type if it is not installed there. A's CSS is absent from B's release. Settings differ per site. Two sites can hold different versions of the same plugin in the same process without clashing. Installing or updating on A never changes B's registry. | Registry and runtimes are process-global. Plugin code is already per site. |
@@ -172,7 +172,7 @@ Also add a static guard (a test that greps, run in CI): no `getOnlySite` outside
 ## Spikes to run before committing to the shape
 
 - **Site in the path for the UI.** Mount the existing `app/pages/**` under `/s/:site` with the Nuxt `pages:extend` hook, with no file moves. Two hours to find out if it works with the current layouts and middleware. If not, move the pages under `app/pages/s/[site]/`, which is mechanical but touches every link.
-- **Cloudflare for SaaS.** Create one custom hostname in a throwaway zone, with the HTTP token check, and see how long the certificate takes and what the status fields look like. Needs a Cloudflare account decision from Spencer. Not to be done from the box without that sign-off.
+- **Cloudflare for SaaS.** The product decision is made (one Skewstone zone). The spike is still to create one custom hostname in a throwaway zone, with the HTTP token check, and see how long the certificate takes and what the status fields look like. Not to be done from the box, and not until Spencer gives an explicit OK to create that hostname.
 - **Pool and handle limits.** Open 200 empty site files with the existing migrations under the container's file limit. Measure open handles, memory and the time to migrate all.
 - **nginx with 200 server blocks and per-publish reloads.** Measure a reload under load.
 

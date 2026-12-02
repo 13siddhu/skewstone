@@ -1020,14 +1020,37 @@ export function setBanner(ctx: ServiceCtx, agent: SignedInAgent, input: In<typeo
   return { ...editView(ctx, agent, done.change), result: { banner_now: valid.doc } }
 }
 
-/** Change the small utility link, the see-through header, or the heart on the existing Donate button. Does not create or remove that button, or change its words or target. */
+/** Change the header as its owner could: the button (create, replace, remove), its heart, the small utility link, see-through, style, appearance and menu. */
 export function setHeader(ctx: ServiceCtx, agent: SignedInAgent, input: In<typeof S.setHeaderInput>) {
   const part = findPart(ctx, 'header')
   const header = structuredClone(readSitePartDoc(ctx, part)) as HeaderDoc
-  if (input.icon !== undefined && !header.cta) {
-    throw new AppError('validation_failed', 'There is no Donate button on this header, so the heart cannot be set or cleared. This does not create or remove that button.', [{ path: 'icon', message: 'No Donate button to put a heart on.' }])
-  }
   const changed: string[] = []
+  if (input.button !== undefined) {
+    if (input.button === null) header.cta = null
+    else {
+      if (!!input.button.url === !!input.button.page_id) throw new AppError('validation_failed', 'The button needs url or page_id, not both and not neither.', [{ path: 'button', message: 'Give url or page_id.' }])
+      header.cta = { label: input.button.label, target: menuTarget(input.button, ctx), ...(input.button.icon ? { icon: input.button.icon } : {}) }
+    }
+    changed.push('cta')
+  }
+  if (input.icon !== undefined && !header.cta) {
+    throw new AppError('validation_failed', 'There is no button on this header, so the heart cannot be set or cleared. Add one with `button`.', [{ path: 'icon', message: 'No header button to put a heart on.' }])
+  }
+  if (input.style !== undefined) {
+    header.style = input.style
+    changed.push('style')
+  }
+  if (input.appearance !== undefined) {
+    header.appearance = input.appearance
+    changed.push('appearance')
+  }
+  if (input.menu_key !== undefined) {
+    if (!allParts(ctx).some((p) => p.kind === 'menu' && p.key === input.menu_key)) {
+      throw new AppError('validation_failed', `There is no menu called "${input.menu_key}". Use get_site_part with kind "menu" to see the menus.`, [{ path: 'menu_key', message: 'No menu with that key.' }])
+    }
+    header.menuKey = input.menu_key
+    changed.push('menuKey')
+  }
   if (input.utility !== undefined) {
     if (input.utility === null) header.utility = null
     else {
@@ -1051,7 +1074,7 @@ export function setHeader(ctx: ServiceCtx, agent: SignedInAgent, input: In<typeo
   return { ...editView(ctx, agent, done.change), result: { changed, header_now: valid.doc } }
 }
 
-/** Change the footer's words and details. Colours and the logo stay with people. */
+/** Change the footer's words, details, layout and appearance. Brand colours and the logo are edit_brand. */
 export function setFooter(ctx: ServiceCtx, agent: SignedInAgent, input: In<typeof S.setFooterInput>) {
   const part = findPart(ctx, 'footer')
   const footer = structuredClone(readSitePartDoc(ctx, part)) as FooterDoc
@@ -1076,6 +1099,10 @@ export function setFooter(ctx: ServiceCtx, agent: SignedInAgent, input: In<typeo
   if (input.layout !== undefined) {
     footer.layout = input.layout
     changed.push('layout')
+  }
+  if (input.appearance !== undefined) {
+    footer.appearance = input.appearance
+    changed.push('appearance')
   }
   if (input.tagline !== undefined) {
     footer.tagline = input.tagline ? { lead: input.tagline.lead, accent: input.tagline.accent ?? '' } : null

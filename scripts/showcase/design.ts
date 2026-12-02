@@ -1,9 +1,7 @@
 // Showcase design pass. Opens a COPY of the showcase base (never the public golden), applies the
 // brand, header/footer/banner and page changes through the normal services, then publishes.
 //   tsx scripts/showcase/design.ts <dataDir> [variant a|b|c]
-import { readFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { join } from 'node:path'
 import { eq } from 'drizzle-orm'
 import { DEMO_EMAIL } from '../../shared/demo'
 import { createDefaultRegistry } from '../../shared/blocks/registry'
@@ -14,7 +12,7 @@ import { pages, users } from '../../server/db/schema'
 import { editBrand, getBrand } from '../../server/services/brand'
 import type { ActingAs, ServiceCtx } from '../../server/services/context'
 import { runJobsOnce, type JobHandlers } from '../../server/services/jobs'
-import { createMediaRenditionsHandler } from '../../server/services/media'
+import { createMediaRenditionsHandler, getMedia, updateMedia } from '../../server/services/media'
 import { applyPageOps, getPage } from '../../server/services/pages'
 import { applyPluginRegistry } from '../../server/services/plugins/load'
 import { createPublishHandler } from '../../server/services/publish'
@@ -23,7 +21,6 @@ import { publishBrand, publishPage, publishSitePart } from '../../server/service
 import { getOnlySite } from '../../server/services/site'
 import { editSitePart, getSitePart, listSiteParts } from '../../server/services/site-parts'
 
-const HERE = dirname(fileURLToPath(import.meta.url))
 const root = process.argv[2]
 const variant = (process.argv[3] ?? 'a') as 'a' | 'b' | 'c'
 if (!root) throw new Error('usage: design.ts <dataDir> [variant]')
@@ -55,8 +52,8 @@ async function drain() {
 // ---- brand: tokens, fonts, site CSS
 {
   const b = getBrand(ctx)
-  const css = rootVars + readFileSync(join(HERE, 'design', 'site.css'), 'utf8')
-  const res = editBrand(ctx, actor, b.revision, { ...b.doc, tokens, fonts: { body: b.doc.fonts.body, heading: headingFont }, customCss: css })
+  // The showcase look is the built-in "showcase" theme (shared/themes.ts). Only the serif variable stays as site CSS.
+  const res = editBrand(ctx, actor, b.revision, { ...b.doc, tokens, fonts: { body: b.doc.fonts.body, heading: headingFont }, theme: 'showcase', customCss: rootVars || undefined })
   if (res.warnings.length) console.log('brand warnings', res.warnings.map((w) => w.message))
   publishBrand(ctx, actor, { note: 'Showcase design pass' })
 }
@@ -94,32 +91,36 @@ async function editPage(slug: string, build: (blocks: { id: string; type: string
 }
 const byType = (blocks: { id: string; type: string }[], type: string, n = 0) => blocks.filter((b) => b.type === type)[n]!
 let heroN = 0
-const hero = (heading: string, subheading: string, image: { media: string; alt: string }, pos = 'center', cta?: { label: string; href: string }): Op[] => {
+/** Frame a photo by its focal point (percent across, percent down) instead of per-section CSS. */
+const focus = (image: { media: string }, x: number, y: number) => {
+  const row = getMedia(ctx, image.media).media
+  if (!row.width || !row.height) return
+  updateMedia(ctx, actor, image.media, { focalX: Math.round((row.width * x) / 100), focalY: Math.round((row.height * y) / 100) })
+}
+const hero = (heading: string, subheading: string, image: { media: string; alt: string }, focalY = 50, cta?: { label: string; href: string }): Op[] => {
   const id = `b_hero${String(++heroN).padStart(2, '0')}x`
-  return [
-    { op: 'add_block', index: 0, block: { id, type: 'Hero', props: { heading, subheading, image, ...(cta ? { cta } : {}) } } },
-    { op: 'set_block_css', blockId: id, css: `.hero-media img{object-position:${pos}}` },
-  ]
+  focus(image, 50, focalY)
+  return [{ op: 'add_block', index: 0, block: { id, type: 'Hero', props: { heading, subheading, image, ...(cta ? { cta } : {}) } } }]
 }
 await editPage('', (b) => [
-  { op: 'set_block_css', blockId: byType(b, 'Hero').id, css: '&{min-height:min(90vh,54rem)}@media (max-width:700px){&{min-height:min(82svh,38rem)}}' },
+  { op: 'update_props', blockId: byType(b, 'Hero').id, props: { size: 'tall' } },
   { op: 'update_props', blockId: byType(b, 'Stats').id, props: { background: 'warm', heading: 'A week at the pantry (sample figures)' } },
   { op: 'update_props', blockId: byType(b, 'TextAndImage').id, props: { background: 'card' } },
 ])
 await editPage('about', (b) => [
-  ...hero('About the pantry', 'A group of neighbours, a door on Harbour Lane, and a lot of tins.', img('three adults in volunteer shirts'), 'center 30%'),
+  ...hero('About the pantry', 'A group of neighbours, a door on Harbour Lane, and a lot of tins.', img('three adults in volunteer shirts'), 30),
   { op: 'update_props', blockId: byType(b, 'TextAndImage').id, props: { heading: 'Who we are', background: 'card' } },
 ])
 await editPage('get-food', (b) => [
-  ...hero('Get food', 'Weekday afternoons at 18 Harbour Lane. Bring a bag. No referral needed.', img('crates of fresh peppers'), 'center 40%'),
+  ...hero('Get food', 'Weekday afternoons at 18 Harbour Lane. Bring a bag. No referral needed.', img('crates of fresh peppers'), 40),
   { op: 'update_props', blockId: byType(b, 'TextAndImage').id, props: { heading: 'Come as you are', background: 'card' } },
 ])
 await editPage('give-food', (b) => [
-  ...hero('Give food', 'Tins on the shelf or a gift to the pantry. Both land the same week.', img('baskets of leafy greens'), 'center 55%', { label: 'Give a gift', href: '#donate' }),
+  ...hero('Give food', 'Tins on the shelf or a gift to the pantry. Both land the same week.', img('baskets of leafy greens'), 55, { label: 'Give a gift', href: '#donate' }),
   { op: 'update_props', blockId: byType(b, 'TextAndImage').id, props: { heading: 'Two ways to give', background: 'card' } },
 ])
 await editPage('stories', (b) => [
-  ...hero('Stories from the pantry', 'A sample week on Harbour Lane, told in photographs.', img('colourful stall'), 'center 40%'),
+  ...hero('Stories from the pantry', 'A sample week on Harbour Lane, told in photographs.', img('colourful stall'), 40),
   { op: 'update_props', blockId: byType(b, 'TextAndImage').id, props: { background: 'card' } },
 ])
 

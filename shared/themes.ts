@@ -1,5 +1,19 @@
-/* Skewstone showcase: site-wide design layer. Applied as the brand's customCss. */
-:root{
+// Built-in themes: a named design layer that sits between the base styles and the site's own CSS.
+// brand.theme picks one. The site's customCss still loads after it, so a site can adjust any theme.
+
+export const THEME_KEYS = ['default', 'showcase'] as const
+export type ThemeKey = (typeof THEME_KEYS)[number]
+
+export const THEMES: Record<ThemeKey, { label: string; description: string }> = {
+  default: { label: 'Default', description: 'The standard Skewstone look.' },
+  showcase: {
+    label: 'Showcase',
+    description: 'Editorial and warm: bigger type, calm section bands, large serif numbers, image cards with soft shadows, a framed text-and-image photo and an accordion FAQ. The look of showcase.skewstone.com.',
+  },
+}
+
+/** The showcase layer, formerly scripts/showcase/design/site.css used as customCss. Plugin rules are scoped to their own sections. */
+const SHOWCASE_CSS = `:root{
   --fs-body:18px;--lh-body:1.65;
   --fs-display:clamp(40px,8.2vw,78px);
   --fs-h2:clamp(30px,4.6vw,46px);
@@ -54,7 +68,7 @@ section[data-sb-plugin] h2{font-size:var(--fs-h2);line-height:1.08;margin:0 0 1.
 .card-body h3{margin:0;font-size:var(--fs-h3)}
 .card-body p{margin:0 0 .85rem;color:var(--muted);line-height:1.55}
 .card .btn{margin-top:auto;align-self:flex-start;min-height:0;padding:.15rem 0;background:none;color:var(--accent);border-radius:0;box-shadow:none;border-bottom:2px solid color-mix(in srgb,var(--accent) 35%,transparent)}
-.card .btn::after{content:"\2192";margin-left:.5rem;transition:transform .2s}
+.card .btn::after{content:"\\2192";margin-left:.5rem;transition:transform .2s}
 .card .btn:hover{background:none;color:var(--accent-strong);transform:none;border-bottom-color:var(--accent)}
 .card .btn:hover::after{transform:translateX(4px)}
 
@@ -81,7 +95,7 @@ section[data-sb-plugin] h2{font-size:var(--fs-h2);line-height:1.08;margin:0 0 1.
 .before-after img{display:block;width:100%;height:100%;object-fit:cover;border-radius:0}
 .before-after figcaption{font-size:.88rem;margin-top:.7rem}
 .quote{border-left:0;position:relative;padding:2.4rem 0 0;font-family:var(--font-serif,inherit);font-weight:600;font-size:clamp(24px,3.4vw,38px);line-height:1.2;max-width:30ch;color:var(--ink)}
-.quote::before{content:"\201C";position:absolute;top:-.35rem;left:-.04em;font-size:4.5rem;line-height:1;color:var(--decor)}
+.quote::before{content:"\\201C";position:absolute;top:-.35rem;left:-.04em;font-size:4.5rem;line-height:1;color:var(--decor)}
 .quote footer{font-family:system-ui,sans-serif;font-size:.95rem;font-weight:600;letter-spacing:.02em}
 
 /* FAQ */
@@ -145,4 +159,16 @@ section.match-block .match-value,section.match-block .match-raised-amt,section.m
   .split picture::before{right:-8px;bottom:-8px}
   .split-image-left picture::before{left:-8px}
   .cta-band .btn{width:100%}
+}
+`
+
+const THEME_CSS: Record<ThemeKey, string> = { default: '', showcase: SHOWCASE_CSS }
+
+export function isThemeKey(value: unknown): value is ThemeKey {
+  return typeof value === 'string' && (THEME_KEYS as readonly string[]).includes(value)
+}
+
+/** The CSS a theme adds. Unknown names add nothing. */
+export function themeLayerCss(theme: string | null | undefined): string {
+  return isThemeKey(theme) ? THEME_CSS[theme] : ''
 }

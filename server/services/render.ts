@@ -42,7 +42,8 @@ import {
 } from '../../shared/site-parts'
 import { BUNDLE_ID, EMBED_JS, HEADER_JS, HERO_JS, THEME_CSS, THERMOMETER_JS } from '../theme/default'
 import { migrateBrandDoc, validateBrandDoc, type BrandDoc } from '../../shared/brand'
-import { BANNER_ACCENT_CSS, DONATE_PREVIEW_CSS, FOOTER_COLUMNS_CSS, HEART_CSS, HERO_CAROUSEL_CSS, OVER_HERO_CSS, PICKER_CSS, RHYTHM_CSS, THERMOMETER_CSS, TILE_CSS, UTILITY_CSS, brandChromeCss, themeCssFromTokens } from '../../shared/theme-css'
+import { BANNER_ACCENT_CSS, DONATE_PREVIEW_CSS, FOOTER_COLUMNS_CSS, HEART_CSS, HERO_CAROUSEL_CSS, OVER_HERO_CSS, PICKER_CSS, RHYTHM_CSS, THERMOMETER_CSS, TILE_CSS, UTILITY_CSS, HERO_SIZE_CSS, HERO_SIZES as HERO_SIZE_KEYS, brandChromeCss, themeCssFromTokens } from '../../shared/theme-css'
+import { themeLayerCss } from '../../shared/themes'
 import { embeds, media, mediaCrops, pages, redirects, siteParts, sites, versions, type ReleaseManifest } from '../db/schema'
 import type { ServiceCtx } from './context'
 import { widthsFor } from './media'
@@ -121,6 +122,9 @@ export interface MediaCatalogEntry {
   cropRatios: string[]
   /** Width of the approved crop for each ratio. Crop renditions are made up to this width, not the original's. */
   cropWidths?: Record<string, number>
+  /** Focal point in original pixels. A photo cropped to fit its frame (object-fit: cover) is positioned on it. */
+  focalX?: number | null
+  focalY?: number | null
 }
 
 export interface EmbedCatalogEntry {
@@ -181,6 +185,8 @@ interface Collector {
   needsHeaderJs: boolean
   needsHeroJs: boolean
   needsThermometerJs: boolean
+  /** Photos drawn with a focal point: class name to object-position, emitted into the page sheet. */
+  focal: Map<string, string>
   /** Clock for server-rendered countdowns. Publish uses the real time. Goldens pass a fixed instant. */
   now: Date
   pageIdByPath: Map<string, string>
@@ -189,7 +195,7 @@ interface Collector {
 }
 
 function newCollector(site: SiteRenderContext, now = new Date()): Collector {
-  return { media: new Set(), links: new Set(), linkedPageIds: new Set(), siteParts: new Set(), scriptSrcs: new Set(), styleSrcs: new Set(), frameSrcs: new Set(), imgSrcs: new Set(), fontSrcs: new Set(), connectSrcs: new Set(), needsEmbedJs: false, needsVirtuousEmbed: false, needsHeaderJs: false, needsHeroJs: false, needsThermometerJs: false, now, pageIdByPath: pageIdByPath(site.pagesById), origin: site.origin, aliases: site.pathAliases ?? new Map() }
+  return { media: new Set(), links: new Set(), linkedPageIds: new Set(), siteParts: new Set(), scriptSrcs: new Set(), styleSrcs: new Set(), frameSrcs: new Set(), imgSrcs: new Set(), fontSrcs: new Set(), connectSrcs: new Set(), needsEmbedJs: false, needsVirtuousEmbed: false, needsHeaderJs: false, needsHeroJs: false, needsThermometerJs: false, focal: new Map(), now, pageIdByPath: pageIdByPath(site.pagesById), origin: site.origin, aliases: site.pathAliases ?? new Map() }
 }
 
 /** Record an internal target and return the href that should be written (the live path, if known). */
@@ -309,10 +315,13 @@ export function pictureVNode(
   const alt = image.decorative || entry?.decorative ? '' : (image.alt ?? entry?.alt ?? '')
   const width = opts.slot?.width ?? entry?.width ?? fallbackW
   const height = opts.slot?.height ?? entry?.height ?? undefined
+  // An approved crop already frames the photo. Otherwise a focal point positions it inside its frame.
+  const focal = useCrop ? null : focalClass(entry, bag)
   return h('picture', { class: opts.class }, [
     h('source', { type: 'image/avif', srcset: avif, sizes: opts.sizes }),
     h('source', { type: 'image/webp', srcset: webp, sizes: opts.sizes }),
     h('img', {
+      ...(focal ? { class: focal } : {}),
       src: `/media/${base}-${fallbackW}.webp`,
       alt,
       width,
@@ -322,6 +331,36 @@ export function pictureVNode(
       fetchpriority: opts.eager ? 'high' : undefined,
     }),
   ])
+}
+
+function focalClass(entry: MediaCatalogEntry | undefined, bag: Collector): string | null {
+  if (!entry?.width || !entry.height || entry.focalX == null || entry.focalY == null) return null
+  const x = Math.round(Math.min(100, Math.max(0, (entry.focalX / entry.width) * 100)))
+  const y = Math.round(Math.min(100, Math.max(0, (entry.focalY / entry.height) * 100)))
+  const name = `fp-${x}-${y}`
+  bag.focal.set(name, `${x}% ${y}%`)
+  return name
+}
+
+function focalCss(bag: Collector): string {
+  return [...bag.focal].sort(([a], [b]) => a.localeCompare(b)).map(([name, pos]) => `img.${name}{object-position:${pos}}`).join('')
+}
+
+function heroSizeClass(p: Record<string, unknown>): string {
+  return typeof p.size === 'string' && (HERO_SIZE_KEYS as readonly string[]).includes(p.size) ? ` hero-${p.size}` : ''
+}
+
+const themeSheets = new Map<string, string>()
+/** The brand's built-in theme layer, through the same sanitiser as the site's CSS. */
+function emitThemeCss(brand: SiteRenderContext['brand']): string {
+  const raw = themeLayerCss(brand?.theme)
+  if (!raw) return ''
+  let sheet = themeSheets.get(raw)
+  if (sheet === undefined) {
+    sheet = sanitizeCss(raw, { scope: 'site', mode: 'emit' })
+    themeSheets.set(raw, sheet)
+  }
+  return sheet
 }
 
 function ratioFor(width: number, height: number): string {
@@ -419,13 +458,14 @@ function renderVideoHeroSection(
   bag: Collector,
   firstHero: boolean,
   reserve: VNode | null = null,
+  sizeClass = '',
 ): VNode {
   if (videoId && (site.media[videoId] || !site.mediaComplete)) bag.media.add(videoId)
   const clip = videoId ? site.media[videoId] : undefined
   const playVideo = !!videoId && (!!clip || !site.mediaComplete)
   const ext = clip?.mime === 'video/webm' ? 'webm' : 'mp4'
   const mime = clip?.mime === 'video/webm' ? 'video/webm' : 'video/mp4'
-  return h('section', { class: reserve ? 'hero hero-lead' : 'hero', 'aria-label': String(heading ?? '') }, [
+  return h('section', { class: (reserve ? 'hero hero-lead' : 'hero') + sizeClass, 'aria-label': String(heading ?? '') }, [
     ...(reserve ? [reserve] : []),
     pictureVNode(poster, site, bag, { slot: { width: 1280, height: 720 }, eager: firstHero, class: 'hero-media', sizes: HERO_SIZES }),
     playVideo
@@ -617,13 +657,14 @@ function renderBlock(block: StoredBlock, site: SiteRenderContext, bag: Collector
           bag,
           firstHero,
           reserve,
+          heroSizeClass(p),
         )
       }
       if (heroCarouselActive(block)) {
         bag.needsHeroJs = true
         return renderHeroCarousel(block, site, bag, firstHero)
       }
-      return h('section', { class: reserve ? 'hero hero-lead' : 'hero', 'aria-label': String(p.heading ?? '') }, [
+      return h('section', { class: (reserve ? 'hero hero-lead' : 'hero') + heroSizeClass(p), 'aria-label': String(p.heading ?? '') }, [
         ...(reserve ? [reserve] : []),
         pictureVNode(p.image as ImageRef | undefined, site, bag, { slot: { width: 1280, height: 720 }, eager: firstHero, class: 'hero-media', sizes: HERO_SIZES }),
         h('div', { class: 'hero-inner' }, [
@@ -1850,9 +1891,7 @@ export async function renderPageHtml(input: {
   const donateCss = doc.blocks.some((block) => block.type === 'DonationEmbed') ? DONATE_PREVIEW_CSS : ''
   const rhythmCss = doc.blocks.some((block) => block.props.background === 'card' || block.props.background === 'warm') ? RHYTHM_CSS : ''
   const pluginCss = emitPluginCss(doc, site)
-  const css = (site.themeCss ?? THEME_CSS) + shellOptionCss(site) + carouselCss + thermometerCss + pickerCss + donateCss + rhythmCss + emitSiteCss(site.brand) + pluginCss + doc.blocks.map((block) => emitSectionCss(block as StoredBlock, site)).join('')
-  if (css.toLowerCase().includes('</')) throw new CssRejected(1, 1, 'The generated CSS was rejected.')
-  if (Buffer.byteLength(css, 'utf8') > STYLE_MAX_BYTES) throw new CssRejected(1, 1, `This page CSS is over the ${STYLE_MAX_BYTES.toLocaleString('en-GB')} byte limit.`)
+  const heroSizeCss = doc.blocks.some((block) => block.type === 'Hero' && heroSizeClass(block.props as Record<string, unknown>)) ? HERO_SIZE_CSS : ''
   const app = createSSRApp(
     defineComponent({
       name: 'PublishedPage',
@@ -1860,6 +1899,10 @@ export async function renderPageHtml(input: {
     }),
   )
   const body = await renderToString(app)
+  // Built after the body so the photos actually drawn decide the focal-point rules.
+  const css = (site.themeCss ?? THEME_CSS) + shellOptionCss(site) + carouselCss + thermometerCss + pickerCss + donateCss + rhythmCss + emitThemeCss(site.brand) + heroSizeCss + emitSiteCss(site.brand) + pluginCss + doc.blocks.map((block) => emitSectionCss(block as StoredBlock, site)).join('') + focalCss(bag)
+  if (css.toLowerCase().includes('</')) throw new CssRejected(1, 1, 'The generated CSS was rejected.')
+  if (Buffer.byteLength(css, 'utf8') > STYLE_MAX_BYTES) throw new CssRejected(1, 1, `This page CSS is over the ${STYLE_MAX_BYTES.toLocaleString('en-GB')} byte limit.`)
   const csp = buildCsp(bag, site.tracking, css)
   const pageTitle = doc.seo.title?.trim() || doc.title
   const title = applyTitlePattern(site.titlePattern, pageTitle, site.name)
@@ -1995,6 +2038,8 @@ export function loadSiteRenderContext(ctx: ServiceCtx, manifest: ReleaseManifest
       mime: row.mime,
       cropRatios: [...new Set(cropsByMedia.get(row.id) ?? [])],
       cropWidths: cropWidthsByMedia.get(row.id) ?? {},
+      focalX: row.focalX,
+      focalY: row.focalY,
     }
   }
 

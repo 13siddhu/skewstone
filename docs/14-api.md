@@ -8,7 +8,7 @@
 - **Auth:** a session cookie (`sb_session`, `HttpOnly`, `Secure`, `SameSite=Strict`). No tokens in local storage.
 - **CSRF:** cookies are `SameSite=Strict`, and every request that changes something must have an `Origin` header matching the builder's own origin.
 - **Validation:** every body and query is checked with Zod before any work is done.
-- **Permissions:** checked on the server on every route, by role, and for AI calls also by task and target. The GUI hiding a button is never the protection. **Access is the only rule** ([ADR 0005](decisions/0005-rollback-and-approval.md)): there is no separate publish permission, so whoever may edit a thing may publish it, and a human, the assistant and an agent token are all checked by the same core with the user's own rights. Custom CSS (`design.css`), on a section or the brand, is admin only to write. Roles are a minimum-role ladder, not a per-person grant, so an approver cannot be given it.
+- **Permissions:** checked on the server on every route, by role, and for AI calls also by task and target. The GUI hiding a button is never the protection. **Access is the only rule** ([ADR 0005](decisions/0005-rollback-and-approval.md)): there is no separate publish permission, so whoever may edit a thing may publish it, and a human, the assistant and an agent token are all checked by the same core with the user's own rights. Custom CSS on a section follows `page.edit` (whoever can edit the section can write its CSS). Site-wide CSS is a field of the brand and follows `brand.edit` (Admin).
 - **Lists** take `page` and `pageSize` (default 25, maximum 100) and return `{ items, page, pageSize, total }`.
 - **Times** are ISO 8601 UTC.
 - **Ids** are prefixed strings ([13-data-model.md](13-data-model.md#conventions)).
@@ -166,6 +166,6 @@ Tools run inside the server. They call the same services as the routes above, so
 ```
 
 - New sections get their id from the server.
-- `set_block_css` sets or clears the author's CSS on one section. A blank `css` removes it. The text is checked on save. Writing it needs `design.css`, which is admin only (see Permissions above). Agents draft the same field with the gateway tool `set_block_css`. That draft always needs a person. See [ADR 0019](decisions/0019-custom-css.md).
+- `set_block_css` sets or clears the author's CSS on one section. A blank `css` removes it. The text is checked on save. Writing it needs `page.edit`, the same right as editing the section (see Permissions above). Agents draft the same field with the gateway tool `set_block_css`. See [ADR 0019](decisions/0019-custom-css.md).
 - The whole batch is applied or none of it is.
 - After the batch, the page is validated against the section schemas and the template's allowed sections. **Required** sections are only enforced at submit, so a half-built draft can still be saved.

@@ -33,3 +33,13 @@ Superseded: the publish-time CSS gate, "approving or publishing a review that ch
 - **Publishing** needs only the right to edit the thing. There is no second CSS check at publish time and `css-gate.ts` is deleted.
 - An agent's `set_block_css` drafts section CSS if its owner may, and its change publishes like any other.
 
+## Amendment, 2 December 2026 (evening): CSS follows the parent edit right
+
+Decided by Spencer (2 Dec 2026, 18:20 BKK): if someone can edit a component, they can edit any CSS on that component.
+
+This supersedes "design.css is admin only" in the Decision, and the earlier "Writing or clearing custom CSS needs design.css" amendment.
+
+- **Section CSS** follows `page.edit`. A publisher, an editor, an admin, the assistant and an agent token can all write or clear it, because they can all edit the section. `assertMayWriteCss` and the separate `design.css` action are gone. The text is still checked on save (line and column, no echo) and again at render. `update_props` still cannot smuggle a `css` key.
+- **Brand (site-wide) CSS** follows `brand.edit`, which stays Admin (and operator). `customCss` is a field of the brand document; there is no extra CSS permission on top. An editor is refused when they try to change the brand, CSS included.
+- **Plugin CSS** is unchanged: `plugin.configure` (Editor and up).
+- An agent's `set_block_css` drafts section CSS if its owner may edit the page. Site-wide CSS stays `edit_brand`.

@@ -47,19 +47,17 @@ function withCss(s: ReturnType<typeof setup>, css: string) {
 }
 
 describe('custom CSS: one rule at edit time, the same for everyone', () => {
-  it('only an admin can write CSS, an editor keeps what is there, and whoever can edit the page can publish it', async () => {
+  it('whoever can edit the page can write its CSS, including an editor, a publisher, the assistant and an agent token', async () => {
     const s = setup()
     const pageId = withCss(s, '.wrap { color: #123456 }')
     const edited = applyPageOps(s.ctx, s.editor, pageId, getPage(s.ctx, pageId).revision, [{ op: 'update_props', blockId: 'b_css01', props: { heading: 'Still warm' } }])
     expect(edited.doc.blocks.find((block) => block.id === 'b_css01')?.css).toBe('.wrap { color: #123456 }')
-    // Writing CSS is gated when it is written, for a person, the assistant and an agent token alike.
     const write = (actor: typeof s.editor) => code(() => applyPageOps(s.ctx, actor, pageId, getPage(s.ctx, pageId).revision, [{ op: 'set_block_css', blockId: 'b_css01', css: '.wrap { color: red }' }]))
-    expect(write(s.editor)).toBe('forbidden')
-    expect(write({ ...s.editor, aiSessionId: 'ais_css_test' })).toBe('forbidden')
-    expect(write({ ...s.editor, agent: { tokenId: 'tok_css_test', tokenName: 'CSS test' } })).toBe('forbidden')
-    expect(message(() => applyPageOps(s.ctx, s.editor, pageId, getPage(s.ctx, pageId).revision, [{ op: 'set_block_css', blockId: 'b_css01', css: 'a{}' }]))).toBe('Custom CSS changes need an admin.')
-    // Publishing is not gated again: an admin2, an editor and a token all publish a page they can edit.
-    const { jobId } = publishPage(s.ctx, s.admin2, pageId)
+    expect(write(s.editor)).toBe('ok')
+    expect(write(s.publisher)).toBe('ok')
+    expect(write({ ...s.editor, aiSessionId: 'ais_css_test' })).toBe('ok')
+    expect(write({ ...s.editor, agent: { tokenId: 'tok_css_test', tokenName: 'CSS test' } })).toBe('ok')
+    const { jobId } = publishPage(s.ctx, s.editor, pageId)
     await runJobsOnce(s.ctx, handlers)
     expect(s.ctx.db.select().from(jobs).where(eq(jobs.id, jobId)).get()?.state).toBe('done')
     expect(currentRelease(s.ctx)).toBeDefined()
@@ -86,9 +84,12 @@ describe('custom CSS: one rule at edit time, the same for everyone', () => {
     const second = publishPage(s.ctx, s.admin2, pageId)
   })
 
-  it('requires an admin when brand customCss changes, and not for a colour change', async () => {
+  it('brand customCss follows brand.edit: an editor is refused, an admin can write and publish it', async () => {
     const s = setup()
     const colour = { ...defaultBrandDoc(), tokens: { ...defaultBrandDoc().tokens, accent: '#123456' } }
+    const sheet = `a { color: red } /* ${MARKER} */`
+    expect(code(() => editBrand(s.ctx, s.editor, 0, { ...colour, customCss: sheet }))).toBe('forbidden')
+    expect(message(() => editBrand(s.ctx, s.editor, 0, { ...colour, customCss: sheet }))).toMatch(/brand and design/)
     const saved = editBrand(s.ctx, s.admin, 0, colour)
     expect(code(() => publishBrand(s.ctx, s.editor))).toBe('forbidden')
     publishBrand(s.ctx, s.admin)
@@ -96,8 +97,8 @@ describe('custom CSS: one rule at edit time, the same for everyone', () => {
     const colourPurge = s.ctx.db.select().from(jobs).where(eq(jobs.kind, 'purge_cache')).all().at(-1)
     expect((colourPurge?.payload as { tags?: string[] } | undefined)?.tags).toEqual(['shell'])
 
-    const sheet = `a { color: red } /* ${MARKER} */`
-    editBrand(s.ctx, s.admin, saved.revision, { ...colour, customCss: sheet })
+    const withCss = editBrand(s.ctx, s.admin, saved.revision, { ...colour, customCss: sheet })
+    expect(withCss.doc.customCss).toContain('color: red')
     expect(code(() => publishBrand(s.ctx, s.editor))).toBe('forbidden')
     expect(code(() => publishBrand(s.ctx, s.admin))).toBe('ok')
     while (await runJobsOnce(s.ctx, handlers)) {}

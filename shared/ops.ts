@@ -19,7 +19,7 @@ const blockInput = z
     id: blockIdSchema.optional(),
     type: z.string().min(1).max(60),
     props: z.record(z.string(), z.unknown()).default({}),
-    /** Copied only when duplicating a section. Any other value needs design.css. */
+    /** Author CSS for this section. Whoever can edit the section can write it (set_block_css). */
     css: z.string().max(SECTION_CSS_MAX_BYTES).optional(),
   })
   .strict()

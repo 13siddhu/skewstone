@@ -106,21 +106,15 @@ function pageWithQuote(s: ReturnType<typeof setup>) {
 }
 
 describe('custom CSS operations', () => {
-  it('lets only an admin set or clear custom CSS', () => {
+  it('lets whoever can edit the page set or clear custom CSS', () => {
     const s = setup()
     const pageId = pageWithQuote(s)
     const before = getPage(s.ctx, pageId)
-    const refused = err(() => applyPageOps(s.ctx, s.editor, pageId, before.revision, [{ op: 'set_block_css', blockId: 'b_css01', css: CSS }]))
-    expect(refused.code).toBe('forbidden')
-    expect(refused.message).toBe('Custom CSS changes need an admin.')
-    expect(getPage(s.ctx, pageId).revision).toBe(before.revision)
-    expect(getPage(s.ctx, pageId).doc.blocks[0]!.css).toBeUndefined()
-
-    const set = applyPageOps(s.ctx, s.admin, pageId, before.revision, [{ op: 'set_block_css', blockId: 'b_css01', css: CSS }])
+    const set = applyPageOps(s.ctx, s.publisher, pageId, before.revision, [{ op: 'set_block_css', blockId: 'b_css01', css: CSS }])
     expect(set.doc.blocks[0]!.css).toBe(CSS)
-    const cleared = applyPageOps(s.ctx, s.admin, pageId, set.revision, [{ op: 'set_block_css', blockId: 'b_css01', css: ' \n ' }])
+    const cleared = applyPageOps(s.ctx, s.editor, pageId, set.revision, [{ op: 'set_block_css', blockId: 'b_css01', css: ' \n ' }])
     expect(cleared.doc.blocks[0]!.css).toBeUndefined()
-    const back = undoOp(s.ctx, s.admin, pageId, cleared.opIds[0]!)
+    const back = undoOp(s.ctx, s.editor, pageId, cleared.opIds[0]!)
     expect(back.doc.blocks[0]!.css).toBe(CSS)
   })
 
@@ -151,22 +145,14 @@ describe('custom CSS operations', () => {
     expect(doc.blocks[0]!.props.text).toBe(QUOTE.text)
   })
 
-  it('lets an editor duplicate the exact CSS and refuses any other copy', () => {
+  it('lets an editor write CSS on a new section, not only when duplicating', () => {
     const s = setup()
     const pageId = pageWithQuote(s)
-    applyPageOps(s.ctx, s.admin, pageId, getPage(s.ctx, pageId).revision, [{ op: 'set_block_css', blockId: 'b_css01', css: CSS }])
-    const rev = getPage(s.ctx, pageId).revision
-    const invented = err(() => applyPageOps(s.ctx, s.editor, pageId, rev, [{ op: 'add_block', afterBlockId: 'b_css01', block: { id: 'b_css02', type: 'Quote', props: QUOTE, css: '.a { color: blue }' } }]))
-    expect(invented.code).toBe('forbidden')
-    expect(invented.message).toBe('Custom CSS changes need an admin.')
-    const loose = err(() => applyPageOps(s.ctx, s.editor, pageId, rev, [{ op: 'add_block', block: { id: 'b_css03', type: 'Quote', props: QUOTE, css: CSS } }]))
-    expect(loose.code).toBe('forbidden')
-    const trimmed = err(() => applyPageOps(s.ctx, s.editor, pageId, rev, [{ op: 'add_block', afterBlockId: 'b_css01', block: { id: 'b_css04', type: 'Quote', props: QUOTE, css: CSS.trim() } }]))
-    expect(trimmed.code).toBe('forbidden')
-    expect(getPage(s.ctx, pageId).revision).toBe(rev)
-
-    const copied = applyPageOps(s.ctx, s.editor, pageId, rev, [{ op: 'add_block', afterBlockId: 'b_css01', block: { id: 'b_css02', type: 'Quote', props: QUOTE, css: CSS } }])
-    expect(copied.doc.blocks.find((block) => block.id === 'b_css02')?.css).toBe(CSS)
+    applyPageOps(s.ctx, s.editor, pageId, getPage(s.ctx, pageId).revision, [{ op: 'set_block_css', blockId: 'b_css01', css: CSS }])
+    const invented = applyPageOps(s.ctx, s.editor, pageId, getPage(s.ctx, pageId).revision, [{ op: 'add_block', afterBlockId: 'b_css01', block: { id: 'b_css02', type: 'Quote', props: QUOTE, css: '.a { color: blue }' } }])
+    expect(invented.doc.blocks.find((block) => block.id === 'b_css02')?.css).toBe('.a { color: blue }')
+    const copied = applyPageOps(s.ctx, s.publisher, pageId, invented.revision, [{ op: 'add_block', afterBlockId: 'b_css01', block: { id: 'b_css03', type: 'Quote', props: QUOTE, css: CSS } }])
+    expect(copied.doc.blocks.find((block) => block.id === 'b_css03')?.css).toBe(CSS)
     const blank = applyPageOps(s.ctx, s.editor, pageId, copied.revision, [{ op: 'add_block', block: { id: 'b_css05', type: 'Quote', props: QUOTE, css: '  ' } }])
     expect(blank.doc.blocks.find((block) => block.id === 'b_css05')?.css).toBeUndefined()
   })

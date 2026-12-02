@@ -416,7 +416,7 @@ export const ADMIN_OPERATIONS: Operation[] = [
       return { revision: out.revision, doc: out.doc, warnings: out.warnings, next_steps: 'This is a DRAFT. Call publish_brand to put it live.' }
     },
     summary: 'Change the brand draft: colours, fonts, logo, theme, site-wide CSS.',
-    what: 'Merges `set` over the draft brand at the top level and removes `unset` keys, then validates it the same way the builder does. Site-wide CSS is `customCss` and needs an admin owner. Nothing is live until publish_brand.',
+    what: 'Merges `set` over the draft brand at the top level and removes `unset` keys, then validates it the same way the builder does. Site-wide CSS is `customCss` and needs the same right as editing the brand (`brand.edit`). Nothing is live until publish_brand.',
     use: 'The person asked to change colours, fonts, the look or site-wide CSS.', not: 'You want it live straight away (follow with publish_brand).',
     effect: 'Saves a DRAFT brand. Nothing on the live site changes until publish_brand.', returns: '`revision`, `doc`, `warnings`, `next_steps`.',
     example: { set: { customCss: '.site-footer { padding-block: 3rem; }' }, reason: 'The owner asked for more space in the footer.' },

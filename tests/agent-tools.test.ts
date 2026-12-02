@@ -32,7 +32,7 @@ describe('reading', () => {
     expect(tips).toContain('donation forms')
     expect(tips).toContain('Manage the site')
     expect(tips).toContain('set_block_css')
-    expect(tips).toContain('site-wide CSS with edit_brand')
+    expect(tips).toContain('Site-wide CSS is edit_brand')
     expect(r.actions.edit_css).toBe('Change custom CSS on a section (needs an admin owner, like everyone)')
     expect(r.actions.remove_link).toBeTruthy()
     expect(JSON.stringify(r)).not.toContain(w.secret)

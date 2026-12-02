@@ -1821,7 +1821,7 @@
                   "css": {
                     "type": "string",
                     "maxLength": 8192,
-                    "description": "The custom CSS for this section. Blank removes it. It is checked on save and, once a person publishes, scoped to this section. Site-wide CSS has no agent tool.",
+                    "description": "The custom CSS for this section. Blank removes it. It is checked on save and, once published, scoped to this section. Site-wide CSS is the brand's customCss (edit_brand).",
                     "examples": [
                       "a { text-underline-offset: 0.15em; }"
                     ]
@@ -2550,7 +2550,7 @@
                     ]
                   },
                   "slug": {
-                    "description": "The address ending, for example \"volunteers\". Default: made from the title.",
+                    "description": "The address ending, for example \"volunteers\". \"\" (empty) makes the home page (/). Default: made from the title.",
                     "type": "string",
                     "maxLength": 80
                   },
@@ -2756,7 +2756,7 @@
                           ]
                         },
                         "slug": {
-                          "description": "The address ending, for example \"volunteers\". Default: made from the title.",
+                          "description": "The address ending, for example \"volunteers\". \"\" (empty) makes the home page (/). Default: made from the title.",
                           "type": "string",
                           "maxLength": 80
                         },
@@ -4976,6 +4976,12 @@
                     "description": "A short note for the record, saying what this publish is for.",
                     "type": "string",
                     "maxLength": 500
+                  },
+                  "reason": {
+                    "description": "Optional: why, for the record.",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
                   }
                 },
                 "required": [],
@@ -5059,7 +5065,14 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "properties": {},
+                "properties": {
+                  "reason": {
+                    "description": "Optional: why, for the record.",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  }
+                },
                 "required": [],
                 "additionalProperties": false
               },

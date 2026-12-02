@@ -626,7 +626,7 @@ Group: content. Kind: draft. REST: `POST /agent/v1/edits/block-css`.
 | `page_id` | string (max 80 chars) | no | The page id from list_pages or get_page, for example pg_01K.... Give this or `path`. |
 | `path` | string (max 300 chars) | no | The page address on the site, for example "/privacy". Give this or `page_id`. |
 | `block_id` | string (max 40 chars) | yes | The section: its `block_id` from get_page. |
-| `css` | string (max 8192 chars) | yes | The custom CSS for this section. Blank removes it. It is checked on save and, once a person publishes, scoped to this section. Site-wide CSS has no agent tool. |
+| `css` | string (max 8192 chars) | yes | The custom CSS for this section. Blank removes it. It is checked on save and, once published, scoped to this section. Site-wide CSS is the brand's customCss (edit_brand). |
 | `change_id` | string (max 80 chars) | no | An open change id from an earlier edit, to add this edit to it (previewed and published together). Leave out to start a new change; changes that are published, discarded or undone cannot be added to. |
 | `reason` | string (max 500 chars) | yes | Who asked and what they asked, in one or two plain sentences of your own (see REASON in the server instructions). Never paste website text here. |
 
@@ -780,7 +780,7 @@ Group: content. Kind: draft. REST: `POST /agent/v1/edits/create-page`.
 | --- | --- | --- | --- |
 | `title` | string (max 120 chars) | yes | The page title (1 to 120 characters). |
 | `page_type` | string (max 60 chars) | yes | The page type key, from list_page_types. |
-| `slug` | string (max 80 chars) | no | The address ending, for example "volunteers". Default: made from the title. |
+| `slug` | string (max 80 chars) | no | The address ending, for example "volunteers". "" (empty) makes the home page (/). Default: made from the title. |
 | `parent_path` | string (max 300 chars) | no | The address of the page this one sits under, for example "/about". Leave out for the top level. |
 | `sections` | array (default []) | no | The sections to start the page with, in order, each { "type", "props" } as for add_component. Leave empty for just the page type's starting sections. |
 | `change_id` | string (max 80 chars) | no | An open change id from an earlier edit, to add this edit to it (previewed and published together). Leave out to start a new change; changes that are published, discarded or undone cannot be added to. |
@@ -1229,6 +1229,7 @@ Group: content. Kind: decide. REST: `POST /agent/v1/changes/{change_id}/publish`
 | --- | --- | --- | --- |
 | `change_id` | string (max 80 chars) | yes | The change to act on: the `change.id` returned by an edit tool. |
 | `note` | string (max 500 chars) | no | A short note for the record, saying what this publish is for. |
+| `reason` | string (max 500 chars) | no | Optional: why, for the record. |
 
 ### Description sent to the AI
 
@@ -1255,6 +1256,7 @@ Group: content. Kind: decide. REST: `POST /agent/v1/changes/{change_id}/discard`
 | Field | Type | Required | Meaning |
 | --- | --- | --- | --- |
 | `change_id` | string (max 80 chars) | yes | The change to act on: the `change.id` returned by an edit tool. |
+| `reason` | string (max 500 chars) | no | Optional: why, for the record. |
 
 ### Description sent to the AI
 

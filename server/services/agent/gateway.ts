@@ -32,6 +32,7 @@ import { validateSitePartDoc, type MenuDoc, type SitePartDoc, type SitePartKind,
 import { agentChanges, pages, sites, siteParts } from '../../db/schema'
 import { strippedSoul } from '../soul'
 import type { ServiceCtx } from '../context'
+import { audit } from '../audit'
 import { AppError, notFound } from '../errors'
 import { createPage, getPage, listPages, readDoc, requirePage } from '../pages'
 import { getTemplateRules, listTemplates } from '../templates'
@@ -1170,7 +1171,7 @@ export function previewChange(ctx: ServiceCtx, agent: SignedInAgent, input: In<t
 
 export function publishChange(ctx: ServiceCtx, agent: SignedInAgent, input: In<typeof S.publishChangeInput>) {
   const row = requireOpenForSend(ctx, agent, input.change_id)
-  const r = sendChange(ctx, agent, row, { note: input.note })
+  const r = sendChange(ctx, agent, row, { note: input.note ?? input.reason })
   return { ...changeView(ctx, agent, r.change), result: { published: r.published } }
 }
 
@@ -1184,6 +1185,7 @@ function requireOpenForSend(ctx: ServiceCtx, agent: SignedInAgent, id: string): 
 export function discardChangeFor(ctx: ServiceCtx, agent: SignedInAgent, input: In<typeof S.discardChangeInput>) {
   if (agent.token.access !== 'draft') throw new AppError('forbidden', 'This token is read-only.')
   const row = discardChange(ctx, agent, input.change_id)
+  if (input.reason) audit(ctx, agent.actor, 'agent.change.discard_reason', { type: 'agent_change', id: row.id }, { tokenId: agent.token.id, reason: input.reason })
   return { ...changeView(ctx, agent, row), result: { discarded: true } }
 }
 

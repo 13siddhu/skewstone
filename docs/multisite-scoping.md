@@ -131,6 +131,8 @@ Total, roughly: **5 to 11 weeks of one engineer** if done in sequence (the sizes
 
 A proposed order for the first month: phase 0 (gate tests first), then phase 1, with the site-switcher spike in parallel.
 
+Progress: phase 1 (`install.db` and the identity copy) is built behind `SITEBUILDER_INSTALL_DB` on `feat/multisite-phase1`, with gate test 8 passing and the other gate tests listed as todo in `tests/multisite/gates-later.test.ts`. The phase 0 seam refactor has not started; phase 1 does not depend on it because nothing reads `install.db` until phase 2.
+
 ### Provisioning a site (phase 5)
 
 Ordered, restartable, and cleaned up on failure. There is no transaction across two files, so the order matters:

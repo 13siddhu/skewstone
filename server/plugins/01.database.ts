@@ -5,6 +5,7 @@ import { openDb } from '../db/client'
 import type { MigrationFile } from '../db/migrate'
 import { demoMode } from '../services/demo-mode'
 import { setDemoMigrations } from '../services/demo-sandbox'
+import { syncInstallDbAtBoot } from '../services/multisite/phase1'
 import { setDbHandle } from '../utils/state'
 
 export default defineNitroPlugin(async () => {
@@ -21,4 +22,6 @@ export default defineNitroPlugin(async () => {
   if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true })
   setDbHandle(openDb(path, files), path)
   console.info(JSON.stringify({ level: 'info', msg: 'database ready', path, migrations: files.length }))
+  // Multisite phase 1 (ADR 0021): copy the site into install.db when SITEBUILDER_INSTALL_DB is set. Off by default.
+  syncInstallDbAtBoot(path)
 })

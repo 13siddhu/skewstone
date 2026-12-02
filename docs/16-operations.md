@@ -68,6 +68,15 @@ Outbound email is needed for invites, password resets and approvals, so it is pa
 - Alerts by email to operators: backup failed, disk over 85 per cent, a job failed after all retries, Cloudflare token rejected.
 - Structured JSON logs to stdout (Docker collects them). Errors carry a reference id that is also shown to the user.
 
+## Multisite install.db (phase 1, off by default)
+
+Phase 1 of [ADR 0021](decisions/0021-multisite.md) copies the single site into a new, small `install.db`: people become identities (same ids) and memberships, the site becomes site #1 with `storage_ref = legacy`, the primary domain becomes its active primary domain, and sessions and open invite or reset tokens are copied by hash. The site database is opened read only and never changed. Nothing reads `install.db` until phase 2, so the single-site path stays the authority.
+
+- Turn it on with `SITEBUILDER_INSTALL_DB=/var/lib/sitebuilder/data/install.db`. The builder then re-copies at every start-up. A failure is logged (`install.db sync failed`) and the builder carries on.
+- Run it by hand, any time, with `npm run install-db -- --site <sitebuilder.db> --install <install.db>`. It prints what changed. A second run with nothing changed in the site prints all zeros.
+- Roll back by unsetting the variable. Deleting `install.db` is safe in phase 1.
+- Back up `install.db` with the site database once phase 2 makes it the authority. Until then it can be rebuilt from the site database.
+
 ## Upgrades
 
 - Releases follow semantic versioning. Release notes say what changed in the block API ([ADR 0006](decisions/0006-site-layer.md)).

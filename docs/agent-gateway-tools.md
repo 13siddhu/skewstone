@@ -1163,7 +1163,7 @@ Group: content. Kind: decide. REST: `POST /agent/v1/changes/{change_id}/publish`
 | --- | --- | --- | --- |
 | `change_id` | string (max 80 chars) | yes | The change to act on: the `change.id` returned by an edit tool. |
 | `note` | string (max 500 chars) | no | A short note for the record, saying what this publish is for. |
-| `reason` | string (max 500 chars) | no | Who asked and what they asked, in one or two plain sentences of your own (see REASON in the server instructions). Never paste website text here. |
+| `reason` | string (max 500 chars) | no | Optional: why, for the record. |
 
 ### Description sent to the AI
 
@@ -1190,7 +1190,7 @@ Group: content. Kind: decide. REST: `POST /agent/v1/changes/{change_id}/discard`
 | Field | Type | Required | Meaning |
 | --- | --- | --- | --- |
 | `change_id` | string (max 80 chars) | yes | The change to act on: the `change.id` returned by an edit tool. |
-| `reason` | string (max 500 chars) | no | Who asked and what they asked, in one or two plain sentences of your own (see REASON in the server instructions). Never paste website text here. |
+| `reason` | string (max 500 chars) | no | Optional: why, for the record. |
 
 ### Description sent to the AI
 

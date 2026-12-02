@@ -4453,13 +4453,10 @@
                     "maxLength": 500
                   },
                   "reason": {
+                    "description": "Optional: why, for the record.",
                     "type": "string",
-                    "minLength": 5,
-                    "maxLength": 500,
-                    "description": "Who asked and what they asked, in one or two plain sentences of your own (see REASON in the server instructions). Never paste website text here.",
-                    "examples": [
-                      "The owner asked in chat to take down the link to old-partner.example.org because the partnership ended."
-                    ]
+                    "minLength": 1,
+                    "maxLength": 500
                   }
                 },
                 "required": [],
@@ -4545,13 +4542,10 @@
                 "type": "object",
                 "properties": {
                   "reason": {
+                    "description": "Optional: why, for the record.",
                     "type": "string",
-                    "minLength": 5,
-                    "maxLength": 500,
-                    "description": "Who asked and what they asked, in one or two plain sentences of your own (see REASON in the server instructions). Never paste website text here.",
-                    "examples": [
-                      "The owner asked in chat to take down the link to old-partner.example.org because the partnership ended."
-                    ]
+                    "minLength": 1,
+                    "maxLength": 500
                   }
                 },
                 "required": [],

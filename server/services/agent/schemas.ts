@@ -361,7 +361,7 @@ export const setBannerInput = z
 
 const needsChange = z.object({ change_id: id('The change to act on: the `change.id` returned by an edit tool.', 'chg_01KABCDEFGHJKMNPQRSTVWXYZ0') })
 // reason is optional here (the edits already carry one), but accepted like on every other write tool.
-const optionalReason = reason.optional()
+const optionalReason = z.string().trim().min(1).max(500).optional().meta({ description: 'Optional: why, for the record.' })
 export const publishChangeInput = needsChange.extend({ note: z.string().trim().max(500).optional().meta({ description: 'A short note for the record, saying what this publish is for.' }), reason: optionalReason }).strict()
 export const discardChangeInput = needsChange.extend({ reason: optionalReason }).strict()
 export const undoChangeInput = needsChange.extend({ reason }).strict()

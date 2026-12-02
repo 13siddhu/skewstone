@@ -477,6 +477,9 @@ export const setMenuItemTileInput = z
   .refine(hasItem, { message: 'Give item_id or label.' })
   .refine((v) => v.featured !== undefined || v.image !== undefined, { message: 'Give featured or image.' })
 
+/** Alt text inside a list of files: the full guidance is on the single-photo field. */
+const itemAlt = z.string().trim().min(1).max(250).meta({ description: 'What the photo shows. Required unless decorative.' })
+const itemDecorative = z.boolean().optional()
 const focalPoint = z
   .object({
     x: z.number().min(0).max(100).meta({ description: '0 (left) to 100 (right).' }),
@@ -496,7 +499,7 @@ export const importMediaInput = z
     filename: importFilename,
     focal: focalPoint.optional(),
     items: z
-      .array(z.object({ url: importUrl, alt: altText.optional(), decorative, filename: importFilename, focal: focalPoint.optional() }).strict())
+      .array(z.object({ url: z.string().trim().min(1).max(2048), alt: itemAlt.optional(), decorative: itemDecorative, filename: z.string().trim().min(1).max(120).optional(), focal: focalPoint.optional() }).strict())
       .min(1)
       .max(25)
       .optional()
@@ -516,8 +519,8 @@ export const uploadMediaInput = z
           .object({
             filename: z.string().trim().min(1).max(120).meta({ description: 'File name with extension.', examples: ['volunteers.jpg'] }),
             data_base64: z.string().min(1).meta({ description: 'The file, base64 (no data: prefix). JPEG, PNG, WebP, AVIF or SVG.' }),
-            alt: altText.optional(),
-            decorative,
+            alt: itemAlt.optional(),
+            decorative: itemDecorative,
             focal: focalPoint.optional(),
           })
           .strict(),

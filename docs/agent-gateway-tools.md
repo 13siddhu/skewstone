@@ -103,8 +103,8 @@ MCP `tools/list` shows the content group by default, plus `load_tools` (full des
 | [`set_footer`](#set_footer) | content | draft | `POST /agent/v1/edits/footer` | Change the footer words, contact, social links, tagline, layout, menus or charity number. |
 | [`list_media`](#list_media) | content | read | `GET /agent/v1/media` | List photos and videos in the media library, newest first. |
 | [`import_media`](#import_media) | content | draft | `POST /agent/v1/media/imports` | Import photos into the media library from public addresses, one or up to 25 per call (runs in the background). |
-| [`upload_media`](#upload_media) | content | draft | `POST /agent/v1/media/uploads` | Upload photos you have as files (base64), up to 20 in one call, with alt text and an optional focal point. |
-| [`set_media_focal_point`](#set_media_focal_point) | content | draft | `POST /agent/v1/media/{media_id}/focal-point` | Set the point of a photo that must stay in view when it is cropped to fit (a face, the subject). |
+| [`upload_media`](#upload_media) | content | draft | `POST /agent/v1/media/uploads` | Upload photo files (base64), up to 20 per call, with alt text and optional focal point. |
+| [`set_media_focal_point`](#set_media_focal_point) | content | draft | `POST /agent/v1/media/{media_id}/focal-point` | Set the point of a photo to keep in view when it is cropped to fit. |
 | [`get_media_import`](#get_media_import) | content | read | `GET /agent/v1/media/imports/{import_id}` | See whether a photo import has finished, and get its media_id. |
 | [`set_alt_text`](#set_alt_text) | content | draft | `POST /agent/v1/media/{media_id}/alt` | Set the alt text of a photo in the library (or mark it decorative). |
 | [`publish_change`](#publish_change) | content | decide | `POST /agent/v1/changes/{change_id}/publish` | Make a change live NOW, as the person you act for. |
@@ -287,12 +287,12 @@ Group: content. Kind: read. REST: `GET /agent/v1/components`.
 ### Description sent to the AI
 
 ```text
-The section types a page can be built from, with guidance and the exact props of each. Returns every section type: what it is for, when to use and avoid it, how to fill its fields, a good example, an optional `plugin_author_hint`, and its JSON Schema. The full list is large (100 KB or more): ask for `detail: "summary"` first, then `types: [...]` with full detail for the ones you will use.
+The section types a page can be built from, with guidance and the exact props of each. Returns every section type: what it is for, when to use and avoid it, how to fill its fields, a good example, an optional `plugin_author_hint`, and its JSON Schema. It is large: ask for `detail: "summary"` first, then `types` for the ones you use.
 Use when: Before add_component, edit_component or create_page with sections. You are unsure which section type fits.
 Not when: You are only changing words or links: edit_text, remove_link and replace_link need no section knowledge.
 Effect: Nothing changes. Safe to call at any time.
 Who: Read-only tokens too.
-Returns: `components[]` with `type`, `purpose`, `use_when`, `avoid_when`, `good_example_props`, `props_schema`. A plugin also has `trust` (Official or Self-installed). Its `purpose` is the package describe when there is no core guide. With `detail: "summary"`: `type`, `label`, `category`, `purpose`, `trust` and `fields` (required ones end in *).
+Returns: `components[]` with `type`, `purpose`, `use_when`, `avoid_when`, `good_example_props`, `props_schema`. A plugin also has `trust` (Official or Self-installed). Its `purpose` is the package describe when there is no core guide. Summary: `type`, `label`, `category`, `purpose`, `trust`, `fields` (* = required).
 Example: {"detail":"summary"}
 ```
 
@@ -1107,7 +1107,7 @@ Example: {"url":"https://example.org/photos/rescued-dog.jpg","alt":"A brown stre
 
 ## upload_media
 
-**Upload photos you have as files (base64), up to 20 in one call, with alt text and an optional focal point.**
+**Upload photo files (base64), up to 20 per call, with alt text and optional focal point.**
 
 Group: content. Kind: draft. REST: `POST /agent/v1/media/uploads`.
 
@@ -1121,7 +1121,7 @@ Group: content. Kind: draft. REST: `POST /agent/v1/media/uploads`.
 ### Description sent to the AI
 
 ```text
-Upload photos you have as files (base64), up to 20 in one call, with alt text and an optional focal point. Adds each file to the library like the builder upload (type checked from the bytes, GPS and other hidden data removed), with its alt text and optional focal point. A photo already there comes back as that one. A bad file fails on its own.
+Upload photo files (base64), up to 20 per call, with alt text and optional focal point. Adds each file to the library like the builder upload (type checked from the bytes, GPS and other hidden data removed), with its alt text and optional focal point. A photo already there comes back as that one. A bad file fails on its own.
 Use when: The person gave you photo files, not web addresses.
 Not when: The photo is at a public address: import_media. It is already in the library: list_media.
 First: Make sure the person has the right to use the photos. Alt text for each, or decorative: true.
@@ -1134,7 +1134,7 @@ Example: {"files":[{"filename":"team.jpg","data_base64":"/9j/4AAQ...","alt":"Thr
 
 ## set_media_focal_point
 
-**Set the point of a photo that must stay in view when it is cropped to fit (a face, the subject).**
+**Set the point of a photo to keep in view when it is cropped to fit.**
 
 Group: content. Kind: draft. REST: `POST /agent/v1/media/{media_id}/focal-point`.
 
@@ -1149,7 +1149,7 @@ Group: content. Kind: draft. REST: `POST /agent/v1/media/{media_id}/focal-point`
 ### Description sent to the AI
 
 ```text
-Set the point of a photo that must stay in view when it is cropped to fit (a face, the subject). Stores the focal point (percent from the top-left) on the photo. Every section that crops it to fit (heroes, cards, galleries) keeps that point in view. Use this, not object-position CSS. null resets to the centre.
+Set the point of a photo to keep in view when it is cropped to fit. Stores the focal point (percent from the top-left) on the photo. Every section that crops it to fit (heroes, cards, galleries) keeps that point in view. Use this, not object-position CSS. null resets to the centre.
 Use when: A hero or card cuts off the subject of a photo.
 Not when: You want a different shape: that is the section layout.
 First: list_media or get_page, for the media_id.

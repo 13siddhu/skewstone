@@ -391,7 +391,7 @@
       "get": {
         "operationId": "list_components",
         "summary": "The section types a page can be built from, with guidance and the exact props of each.",
-        "description": "The section types a page can be built from, with guidance and the exact props of each. Returns every section type: what it is for, when to use and avoid it, how to fill its fields, a good example, an optional `plugin_author_hint`, and its JSON Schema. The full list is large (100 KB or more): ask for `detail: \"summary\"` first, then `types: [...]` with full detail for the ones you will use.\nUse when: Before add_component, edit_component or create_page with sections. You are unsure which section type fits.\nNot when: You are only changing words or links: edit_text, remove_link and replace_link need no section knowledge.\nEffect: Nothing changes. Safe to call at any time.\nWho: Read-only tokens too.\nReturns: `components[]` with `type`, `purpose`, `use_when`, `avoid_when`, `good_example_props`, `props_schema`. A plugin also has `trust` (Official or Self-installed). Its `purpose` is the package describe when there is no core guide. With `detail: \"summary\"`: `type`, `label`, `category`, `purpose`, `trust` and `fields` (required ones end in *).\nExample: {\"detail\":\"summary\"}",
+        "description": "The section types a page can be built from, with guidance and the exact props of each. Returns every section type: what it is for, when to use and avoid it, how to fill its fields, a good example, an optional `plugin_author_hint`, and its JSON Schema. It is large: ask for `detail: \"summary\"` first, then `types` for the ones you use.\nUse when: Before add_component, edit_component or create_page with sections. You are unsure which section type fits.\nNot when: You are only changing words or links: edit_text, remove_link and replace_link need no section knowledge.\nEffect: Nothing changes. Safe to call at any time.\nWho: Read-only tokens too.\nReturns: `components[]` with `type`, `purpose`, `use_when`, `avoid_when`, `good_example_props`, `props_schema`. A plugin also has `trust` (Official or Self-installed). Its `purpose` is the package describe when there is no core guide. Summary: `type`, `label`, `category`, `purpose`, `trust`, `fields` (* = required).\nExample: {\"detail\":\"summary\"}",
         "tags": [
           "Read"
         ],
@@ -402,7 +402,7 @@
         ],
         "responses": {
           "200": {
-            "description": "`components[]` with `type`, `purpose`, `use_when`, `avoid_when`, `good_example_props`, `props_schema`. A plugin also has `trust` (Official or Self-installed). Its `purpose` is the package describe when there is no core guide. With `detail: \"summary\"`: `type`, `label`, `category`, `purpose`, `trust` and `fields` (required ones end in *).",
+            "description": "`components[]` with `type`, `purpose`, `use_when`, `avoid_when`, `good_example_props`, `props_schema`. A plugin also has `trust` (Official or Self-installed). Its `purpose` is the package describe when there is no core guide. Summary: `type`, `label`, `category`, `purpose`, `trust`, `fields` (* = required).",
             "content": {
               "application/json": {
                 "schema": {
@@ -4248,27 +4248,18 @@
                         "url": {
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 2048,
-                          "description": "The public https:// address of the image FILE itself (ends in .jpg, .png, .webp, .avif or similar), not the page it appears on. JPEG, PNG, WebP, AVIF or SVG, up to 25 MB.",
-                          "examples": [
-                            "https://example.org/photos/rescued-dog.jpg"
-                          ]
+                          "maxLength": 2048
                         },
                         "alt": {
                           "type": "string",
                           "minLength": 1,
                           "maxLength": 250,
-                          "description": "What the photo shows, for people who cannot see it, in one plain sentence (up to 250 characters). Describe only what is visible. Required unless decorative is true.",
-                          "examples": [
-                            "A brown street dog with a bandaged leg resting on a blanket."
-                          ]
+                          "description": "What the photo shows. Required unless decorative."
                         },
                         "decorative": {
-                          "description": "True if the photo adds nothing for someone who cannot see it (a pattern, a texture). Then no alt text is needed.",
                           "type": "boolean"
                         },
                         "filename": {
-                          "description": "A file name to show in the library. Default: the last part of the address.",
                           "type": "string",
                           "minLength": 1,
                           "maxLength": 120
@@ -4337,8 +4328,8 @@
     "/media/uploads": {
       "post": {
         "operationId": "upload_media",
-        "summary": "Upload photos you have as files (base64), up to 20 in one call, with alt text and an optional focal point.",
-        "description": "Upload photos you have as files (base64), up to 20 in one call, with alt text and an optional focal point. Adds each file to the library like the builder upload (type checked from the bytes, GPS and other hidden data removed), with its alt text and optional focal point. A photo already there comes back as that one. A bad file fails on its own.\nUse when: The person gave you photo files, not web addresses.\nNot when: The photo is at a public address: import_media. It is already in the library: list_media.\nFirst: Make sure the person has the right to use the photos. Alt text for each, or decorative: true.\nEffect: DRAFT tokens, no rule or approval. Library only: nothing goes live until a published page uses the photo.\nWho: Draft tokens. No rule needed; a photo goes live only on a published page.\nReturns: `uploaded`, `failed`, `results[]` (each `filename`, `status` done or failed, `duplicate`, `media` as in list_media, or `error`) and `next_steps`.\nErrors: validation_failed: Missing alt text, bad base64, or over 20 MB in all. Nothing was uploaded.\nExample: {\"files\":[{\"filename\":\"team.jpg\",\"data_base64\":\"/9j/4AAQ...\",\"alt\":\"Three volunteers packing food.\",\"focal\":{\"x\":50,\"y\":35}}],\"reason\":\"Photos for the About page.\"}",
+        "summary": "Upload photo files (base64), up to 20 per call, with alt text and optional focal point.",
+        "description": "Upload photo files (base64), up to 20 per call, with alt text and optional focal point. Adds each file to the library like the builder upload (type checked from the bytes, GPS and other hidden data removed), with its alt text and optional focal point. A photo already there comes back as that one. A bad file fails on its own.\nUse when: The person gave you photo files, not web addresses.\nNot when: The photo is at a public address: import_media. It is already in the library: list_media.\nFirst: Make sure the person has the right to use the photos. Alt text for each, or decorative: true.\nEffect: DRAFT tokens, no rule or approval. Library only: nothing goes live until a published page uses the photo.\nWho: Draft tokens. No rule needed; a photo goes live only on a published page.\nReturns: `uploaded`, `failed`, `results[]` (each `filename`, `status` done or failed, `duplicate`, `media` as in list_media, or `error`) and `next_steps`.\nErrors: validation_failed: Missing alt text, bad base64, or over 20 MB in all. Nothing was uploaded.\nExample: {\"files\":[{\"filename\":\"team.jpg\",\"data_base64\":\"/9j/4AAQ...\",\"alt\":\"Three volunteers packing food.\",\"focal\":{\"x\":50,\"y\":35}}],\"reason\":\"Photos for the About page.\"}",
         "tags": [
           "Edit (drafts)"
         ],
@@ -4430,13 +4421,9 @@
                           "type": "string",
                           "minLength": 1,
                           "maxLength": 250,
-                          "description": "What the photo shows, for people who cannot see it, in one plain sentence (up to 250 characters). Describe only what is visible. Required unless decorative is true.",
-                          "examples": [
-                            "A brown street dog with a bandaged leg resting on a blanket."
-                          ]
+                          "description": "What the photo shows. Required unless decorative."
                         },
                         "decorative": {
-                          "description": "True if the photo adds nothing for someone who cannot see it (a pattern, a texture). Then no alt text is needed.",
                           "type": "boolean"
                         },
                         "focal": {
@@ -4515,8 +4502,8 @@
     "/media/{media_id}/focal-point": {
       "post": {
         "operationId": "set_media_focal_point",
-        "summary": "Set the point of a photo that must stay in view when it is cropped to fit (a face, the subject).",
-        "description": "Set the point of a photo that must stay in view when it is cropped to fit (a face, the subject). Stores the focal point (percent from the top-left) on the photo. Every section that crops it to fit (heroes, cards, galleries) keeps that point in view. Use this, not object-position CSS. null resets to the centre.\nUse when: A hero or card cuts off the subject of a photo.\nNot when: You want a different shape: that is the section layout.\nFirst: list_media or get_page, for the media_id.\nEffect: DRAFT tokens, no rule or approval. Saved and audited at once; live pages use it after their next publish.\nWho: Draft tokens. No rule needed; a photo goes live only on a published page.\nReturns: `media` (as in list_media, with `focal`) and a `note`.\nExample: {\"media_id\":\"med_01KABCDEFGHJKMNPQRSTVWXYZ0\",\"focal\":{\"x\":50,\"y\":30},\"reason\":\"Faces were cut off in the hero.\"}",
+        "summary": "Set the point of a photo to keep in view when it is cropped to fit.",
+        "description": "Set the point of a photo to keep in view when it is cropped to fit. Stores the focal point (percent from the top-left) on the photo. Every section that crops it to fit (heroes, cards, galleries) keeps that point in view. Use this, not object-position CSS. null resets to the centre.\nUse when: A hero or card cuts off the subject of a photo.\nNot when: You want a different shape: that is the section layout.\nFirst: list_media or get_page, for the media_id.\nEffect: DRAFT tokens, no rule or approval. Saved and audited at once; live pages use it after their next publish.\nWho: Draft tokens. No rule needed; a photo goes live only on a published page.\nReturns: `media` (as in list_media, with `focal`) and a `note`.\nExample: {\"media_id\":\"med_01KABCDEFGHJKMNPQRSTVWXYZ0\",\"focal\":{\"x\":50,\"y\":30},\"reason\":\"Faces were cut off in the hero.\"}",
         "tags": [
           "Edit (drafts)"
         ],

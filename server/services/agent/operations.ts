@@ -174,12 +174,12 @@ export const OPERATIONS: Operation[] = [
     run: (ctx, _a, input) => G.listComponents(ctx, input),
     doc: {
       summary: 'The section types a page can be built from, with guidance and the exact props of each.',
-      what: 'Returns every section type: what it is for, when to use and avoid it, how to fill its fields, a good example, an optional `plugin_author_hint`, and its JSON Schema. The full list is large (100 KB or more): ask for `detail: "summary"` first, then `types: [...]` with full detail for the ones you will use.',
+      what: 'Returns every section type: what it is for, when to use and avoid it, how to fill its fields, a good example, an optional `plugin_author_hint`, and its JSON Schema. It is large: ask for `detail: "summary"` first, then `types` for the ones you use.',
       useWhen: ['Before add_component, edit_component or create_page with sections.', 'You are unsure which section type fits.'],
       dontUseWhen: ['You are only changing words or links: edit_text, remove_link and replace_link need no section knowledge.'],
       before: [],
       effect: READ_EFFECT,
-      returns: '`components[]` with `type`, `purpose`, `use_when`, `avoid_when`, `good_example_props`, `props_schema`. A plugin also has `trust` (Official or Self-installed). Its `purpose` is the package describe when there is no core guide. With `detail: "summary"`: `type`, `label`, `category`, `purpose`, `trust` and `fields` (required ones end in *).',
+      returns: '`components[]` with `type`, `purpose`, `use_when`, `avoid_when`, `good_example_props`, `props_schema`. A plugin also has `trust` (Official or Self-installed). Its `purpose` is the package describe when there is no core guide. Summary: `type`, `label`, `category`, `purpose`, `trust`, `fields` (* = required).',
       example: { input: { detail: 'summary' }, note: 'A short list of every section type. Then { "types": ["Hero", "CardGrid"] } for their full props.' },
     },
   }),
@@ -727,7 +727,7 @@ export const OPERATIONS: Operation[] = [
     input: S.uploadMediaInput,
     run: (ctx, agent, input) => M.uploadMediaFor(ctx, agent, mediaDir(), input),
     doc: {
-      summary: 'Upload photos you have as files (base64), up to 20 in one call, with alt text and an optional focal point.',
+      summary: 'Upload photo files (base64), up to 20 per call, with alt text and optional focal point.',
       what: 'Adds each file to the library like the builder upload (type checked from the bytes, GPS and other hidden data removed), with its alt text and optional focal point. A photo already there comes back as that one. A bad file fails on its own.',
       useWhen: ['The person gave you photo files, not web addresses.'],
       dontUseWhen: ['The photo is at a public address: import_media.', 'It is already in the library: list_media.'],
@@ -746,7 +746,7 @@ export const OPERATIONS: Operation[] = [
     input: S.setMediaFocalPointInput,
     run: (ctx, agent, input) => M.setMediaFocalPointFor(ctx, agent, input),
     doc: {
-      summary: 'Set the point of a photo that must stay in view when it is cropped to fit (a face, the subject).',
+      summary: 'Set the point of a photo to keep in view when it is cropped to fit.',
       what: 'Stores the focal point (percent from the top-left) on the photo. Every section that crops it to fit (heroes, cards, galleries) keeps that point in view. Use this, not object-position CSS. null resets to the centre.',
       useWhen: ['A hero or card cuts off the subject of a photo.'],
       dontUseWhen: ['You want a different shape: that is the section layout.'],

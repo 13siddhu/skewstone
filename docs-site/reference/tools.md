@@ -36,8 +36,8 @@ Generated from `docs/agent-gateway-tools.md`. This reference lists **97** tools.
 | `rename_menu_item` | content | draft | `POST /agent/v1/edits/menu/rename-item` | Change the words on a menu item. |
 | `set_menu_item_tile` | content | draft | `POST /agent/v1/edits/menu/set-tile` | Set or clear a photo tile on a mega-menu sub-item. |
 | `set_banner` | content | draft | `POST /agent/v1/edits/banner` | Show, change or hide the site-wide banner. |
-| `set_header` | content | draft | `POST /agent/v1/edits/header` | Change the header small link, see-through setting, or the heart on the existing Donate button. |
-| `set_footer` | content | draft | `POST /agent/v1/edits/footer` | Change the footer words, contact, social links, tagline, layout, menus or charity number. |
+| `set_header` | content | draft | `POST /agent/v1/edits/header` | Change the header: its button (Donate, Give), the heart, the small link, see-through, style, colours (light or dark) and menu. |
+| `set_footer` | content | draft | `POST /agent/v1/edits/footer` | Change the footer words, contact, social links, tagline, layout, appearance (light or dark), menus or charity number. |
 | `list_media` | content | read | `GET /agent/v1/media` | List photos and videos in the media library, newest first. |
 | `import_media` | content | draft | `POST /agent/v1/media/imports` | Import photos into the media library from public addresses, one or up to 25 per call (runs in the background). |
 | `upload_media` | content | draft | `POST /agent/v1/media/uploads` | Upload photo files (base64), up to 20 per call, with alt text and optional focal point. |

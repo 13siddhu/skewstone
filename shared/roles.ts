@@ -55,8 +55,6 @@ const ACTIONS = {
   /** Install, approve or reject, turn on or off, uninstall, remove data: plugin code. Admin only (Spencer, 2 Dec 2026). */
   'plugin.install': 'admin',
   'brand.edit': 'admin',
-  /** Writing or clearing custom CSS on a section or the brand. Admin only. Publishing it needs no extra right: it is edit-time only. */
-  'design.css': 'admin',
   'users.manage': 'admin',
   'settings.manage': 'admin',
   'site.rollback': 'admin',

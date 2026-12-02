@@ -168,8 +168,9 @@ describe('landing-page gate: a unique page, its template and its plugin, built f
     expect(made.result.page_type).toBe(PAGE_TYPE)
 
     const hero = g.ed('get_page', { page_id: pageId }).sections.find((s: any) => s.type === HERO)
-    // Section CSS needs design.css (admin, ADR 0019 as amended on main): the editor's token is refused, as in the builder.
-    expect(await code(() => g.ed('set_block_css', { page_id: pageId, block_id: hero.block_id, css: SECTION_CSS, change_id: changeId, reason: REASON }))).toBe('forbidden')
+    // Section CSS follows the right to edit the section (page.edit): the editor's token writes it, as in the builder.
+    const styled = g.ed('set_block_css', { page_id: pageId, block_id: hero.block_id, css: SECTION_CSS, change_id: changeId, reason: REASON })
+    expect(styled.change.id).toBe(changeId)
 
     // Any address will do (Spencer, 2 Dec 2026): the GUID one publishes like any other.
     expect(g.ed('publish_change', { change_id: changeId }).result.published).toBe(true)
@@ -177,12 +178,9 @@ describe('landing-page gate: a unique page, its template and its plugin, built f
     expect(isLive(g.w, pageId)).toBe(true)
     expect(g.live(`/${guid}`)).toContain('Nobody should sleep cold this winter')
 
-    // Moving it to its real address is an edit and a publish, like in the builder. The admin's token adds the section CSS.
+    // Moving it to its real address is an edit and a publish, like in the builder. The section CSS is already on the page.
     const moved = g.ed('set_page_details', { page_id: pageId, slug: 'winter-warmth', reason: REASON })
     expect(g.ed('publish_change', { change_id: moved.change.id }).result.published).toBe(true)
-    await g.drain()
-    const styled = g.ap('set_block_css', { page_id: pageId, block_id: hero.block_id, css: SECTION_CSS, reason: REASON })
-    expect(g.ap('publish_change', { change_id: styled.change.id }).result.published).toBe(true)
     await g.drain()
     expect(isLive(g.w, pageId)).toBe(true)
 
@@ -196,7 +194,7 @@ describe('landing-page gate: a unique page, its template and its plugin, built f
     expect(at('Nobody should sleep cold')).toBeLessThan(at('Last January our outreach'))
     expect(at('Last January our outreach')).toBeLessThan(at('The blanket was the first'))
     expect(at('The blanket was the first')).toBeLessThan(at('data-vform="winter2026"'))
-    // The CSS: the package's own, the editor's plugin CSS (scoped to the block), and the admin's per-section CSS.
+    // The CSS: the package's own, the editor's plugin CSS (scoped to the block), and the editor's per-section CSS.
     expect(html).toMatch(/padding:\s*3rem 1rem/)
     expect(html).toMatch(/\[data-sb-plugin="campaign-kit\/CampaignHero"\][^{]*\.kicker\s*\{\s*letter-spacing:\s*0?\.2em/)
     expect(html).toContain(`[data-sb-css="${hero.block_id}"]`)

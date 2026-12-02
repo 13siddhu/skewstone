@@ -407,7 +407,7 @@ export const OPERATIONS: Operation[] = [
       useWhen: ['The person asks for custom CSS on one section, such as link spacing or a colour on that section only.'],
       dontUseWhen: ['Site-wide CSS: there is no agent tool for it. A person does that on Brand.', 'Changing a heading or other prop: edit_component.'],
       before: ['get_page for the block_id, and for any CSS already there (`css` when `custom_css` is true).'],
-      effect: DRAFT_EFFECT('Sets the section CSS.') + ' Writing custom CSS needs the same right as in the builder (an admin owner, design.css); without it the call is refused. A deny rule also refuses the draft.',
+      effect: DRAFT_EFFECT('Sets the section CSS.') + ' Writing it needs the same right as editing the section (page.edit), as in the builder. A deny rule also refuses the draft.',
       returns: CHANGE_RETURNS,
       errors: {
         not_found: 'The page has no section with that block_id. Use get_page.',

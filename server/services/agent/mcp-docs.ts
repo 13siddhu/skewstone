@@ -33,7 +33,7 @@ HOW CHANGES WORK
 
 READING TOOL DESCRIPTIONS
 - REPLIES: edit tools return \`change\` in brief (id, status, preview link, one summary line per page or part), \`if_you_publish\` (would it go live now, and why), \`problems_to_fix\` (only when there are some), \`result\` (what this call did) and \`next_steps\`. get_change and preview_change return the full \`change\` with \`text_changes\` and \`section_changes\`: exactly what differs from the live site.
-- "Who" says which tokens may call it. "Rule action" is the action a deny rule on your token can refuse. Custom CSS (set_block_css) needs a token owner who is an admin, the same as in the builder.
+- "Who" says which tokens may call it. "Rule action" is the action a deny rule on your token can refuse. Custom CSS on a section (set_block_css) needs the same right as editing that section. Site-wide CSS is edit_brand.
 - Errors have a \`code\`, a \`message\` and sometimes \`fields\`. Common recovery for every tool is in sitebuilder://guide/errors. Ids in examples are placeholders: use real ones.
 
 START
@@ -276,7 +276,7 @@ Then preview_change and publish per sitebuilder://recipe/publish-or-ask. Menu an
 
 const COMPONENT_GUIDE = `# How the site is built
 - A PAGE has a title, an address (path, like /privacy), a page type, SEO details, and an ordered list of SECTIONS (also called components or blocks).
-- Each SECTION has a block_id, a type (for example RichText, Hero, CallToAction, FAQ), and props. get_page shows them; list_components explains every type. Custom CSS is separate: get_page shows css when custom_css is true, and set_block_css drafts it. It needs a token owner who is an admin. Site-wide CSS is edit_brand (customCss), then publish_brand.
+- Each SECTION has a block_id, a type (for example RichText, Hero, CallToAction, FAQ), and props. get_page shows them; list_components explains every type. Custom CSS is separate: get_page shows css when custom_css is true, and set_block_css drafts it. It needs the same right as editing the section (page.edit). Site-wide CSS is edit_brand (customCss), then publish_brand, and needs brand.edit.
 - SITE PARTS show on every page: the header, the footer, menus and the banner. Each is one document. get_site_part shows them.
 - RICH TEXT is a structured document of paragraphs, headings and bullet or numbered lists, with bold, italic and links inside. get_page shows each rich-text prop as markdown for reading; insert_rich_text takes the same markdown to add text.
 - LINKS appear in four kinds: in rich text (words that link), in button props (a label and an href), in menu items, header, footer and banner (a link to a page on the site by id, or to an address), and social links in the footer. find_links finds all of them; remove_link and replace_link change all of them.
@@ -342,7 +342,7 @@ You can read this charity's website and propose changes to it. The site owner de
 THE LOOP
 1. get_site: what am I allowed to do?
 2. Find: search_content (words), find_links (links), list_pages / get_page (pages), get_site_part (header, footer, menu, banner).
-3. Edit: edit_text, remove_link, replace_link, insert_rich_text, edit_component, set_block_css, add_component, remove_component, move_component, set_page_details, create_page, create_pages, remove_menu_item, add_menu_item, rename_menu_item, set_menu_item_tile, set_banner, set_header, set_footer. These make DRAFTS and return a change. set_block_css needs a token owner who is an admin. Site-wide CSS is edit_brand. Everything else a person can do is in the Manage-the-site tools below.
+3. Edit: edit_text, remove_link, replace_link, insert_rich_text, edit_component, set_block_css, add_component, remove_component, move_component, set_page_details, create_page, create_pages, remove_menu_item, add_menu_item, rename_menu_item, set_menu_item_tile, set_banner, set_header, set_footer. These make DRAFTS and return a change. set_block_css needs the same right as editing the section. Site-wide CSS is edit_brand. Everything else a person can do is in the Manage-the-site tools below.
 4. preview_change: what will differ, and whether a deny rule refuses it.
 5. Decide: publish_change (live now, as the person you act for), or discard_change.
 6. Confirm: get_change. Tell the person what happened. undo_change if wrong.

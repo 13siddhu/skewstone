@@ -15,7 +15,7 @@ Let an AI assistant read this site and change it, safely. It can fix a phone num
 4. It then **publishes**. There is no approver, no review queue and no "ask a person" outcome. The API enforces access and nothing else.
 5. Everything is in the **audit log** (actor, and `via: "token"`), and any change can be **undone in one call**.
 6. **Process is hinted, never enforced.** The tool descriptions and the server instructions suggest good practice (show the person a preview and get a yes before publishing several pages, a delete or a bulk edit). They are suggestions. The responsibility sits with the person the token acts for.
-7. Some things are **never** open to an agent: donation forms and embeds, form bindings, the theme, code, and settings other than the AI personality. A draft token may propose a new personality, and a person approves it. Section CSS needs an admin owner (the same `design.css` right as in the builder). Site-wide CSS has no agent tool.
+7. Some things are **never** open to an agent: donation forms and embeds, form bindings, the theme, code, and settings other than the AI personality. A draft token may propose a new personality, and a person approves it. Section CSS needs the same right as editing the section (`page.edit`). Site-wide CSS is `edit_brand` (`customCss`) and needs `brand.edit`.
 
 ## Turn it on
 
@@ -97,7 +97,7 @@ A token's rules can only **narrow** it. There are no publish rules, no review ou
 | `remove_link` | `remove_link` | Take links out. The words stay, or the button or menu item goes. |
 | `add_link` | `replace_link` | Add a link, or point one somewhere new. |
 | `edit_sections` | `edit_component`, `add_component`, `remove_component`, `move_component` | Anything beyond plain text. |
-| `edit_css` | `set_block_css` | Change custom CSS on a section. Needs an admin owner (`design.css`), like everyone. Site-wide CSS has no agent tool. |
+| `edit_css` | `set_block_css` | Change custom CSS on a section. Needs the same right as editing the section (`page.edit`), like everyone. Site-wide CSS is `edit_brand`. |
 | `edit_page_details` | `set_page_details` | Title, address, search settings. |
 | `create_page` | `create_page`, `create_pages` | New pages, one or many in a change. |
 | `edit_menu` | `remove_menu_item`, `add_menu_item`, `rename_menu_item`, `set_menu_item_tile` | Menu items. Photo tiles only on a sub-item of the draft header's menu, and only while that header is mega. |
@@ -116,7 +116,7 @@ A token's rules can only **narrow** it. There are no publish rules, no review ou
 
 There is nothing else: no floor, no money-section rule, no custom CSS publish gate, no always-allow. A change that touches a money section, several pages, or the page someone else is part-way through publishes exactly as it would from the Publish button (a page publishes its whole current draft). Hints in the tool descriptions suggest a preview and a yes for such changes. They are not checked.
 
-`set_block_css` is the tool that drafts section CSS (action `edit_css`). `get_page` returns `custom_css` on every section, and `css` (the author's text, not the prefixed copy) when that text is not blank. Site-wide CSS has no agent tool. The builder assistant still has no CSS tool.
+`set_block_css` is the tool that drafts section CSS (action `edit_css`). `get_page` returns `custom_css` on every section, and `css` (the author's text, not the prefixed copy) when that text is not blank. Site-wide CSS is `edit_brand` (`customCss`). The builder assistant still has no CSS tool.
 
 Each tool declares its action, so "take this link down" is `remove_link` even when it removes a menu item.
 
@@ -302,7 +302,7 @@ Some clients cut text shorter than this. Claude Code keeps 2,048 characters of e
 | `403 forbidden` | The token is read-only, or the call came from an address not on its list. |
 | `403 rule_denied` | A deny rule forbids it. See the message. |
 | `invalid_state` on `publish_change` | The change was already published, discarded or undone. |
-| `403 forbidden` on an edit | The token's owner may not edit that thing (for example CSS needs an admin owner). A token never has more than its owner. |
+| `403 forbidden` on an edit | The token's owner may not edit that thing (for example site-wide CSS needs brand.edit). A token never has more than its owner. |
 | `409 match_count_mismatch` | The site changed since the AI looked. It should look again. |
 | `invalid_state` naming a page | The page is being published, or the change was already published, discarded or undone. |
 

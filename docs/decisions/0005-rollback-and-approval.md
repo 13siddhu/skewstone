@@ -93,3 +93,10 @@ Decided by Spencer (2 Dec 2026, 16:53 BKK) when the Kate branch (`test/kate-publ
 - **Tools:** main's full-equality admin tools win. Kate's `save_page_type` and her narrower publisher-token variants are dropped (use `define_page_type`, `update_page_type`, `make_page_type_live`). Kept from her branch: a token can be made for another active user (`ownerUserId`), so a publisher's AI acts with her role, and `get_site` lists `can_update` / `cannot_update` for the owner's role.
 - **Unchanged:** section and brand CSS stay admin only (`design.css`, ADR 0019). Kate's branch had opened CSS to the edit right; main's rule was kept pending a decision.
 
+## Amendment, 2 December 2026 (fifth): CSS follows the parent edit right
+
+Decided by Spencer (2 Dec 2026, 18:20 BKK). This supersedes the fourth amendment's "Unchanged: section and brand CSS stay admin only" note, and the earlier "Custom CSS needs design.css to write" line in the second amendment.
+
+- **Section (component) CSS** follows `page.edit`. If you can edit the section, you can edit its CSS. Publishers and editors included, plus the assistant and an agent token acting as its owner.
+- **Brand (site-wide) CSS** follows `brand.edit`, which stays Admin. It is a field of the brand document, not a separate permission.
+- The `design.css` action is removed. Publishing CSS still needs only the right to edit the thing, as in the second amendment.

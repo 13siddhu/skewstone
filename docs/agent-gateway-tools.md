@@ -29,7 +29,7 @@ HOW CHANGES WORK
 
 READING TOOL DESCRIPTIONS
 - REPLIES: edit tools return `change` in brief (id, status, preview link, one summary line per page or part), `if_you_publish` (would it go live now, and why), `problems_to_fix` (only when there are some), `result` (what this call did) and `next_steps`. get_change and preview_change return the full `change` with `text_changes` and `section_changes`: exactly what differs from the live site.
-- "Who" says which tokens may call it. "Rule action" is the action a deny rule on your token can refuse. Custom CSS (set_block_css) needs a token owner who is an admin, the same as in the builder.
+- "Who" says which tokens may call it. "Rule action" is the action a deny rule on your token can refuse. Custom CSS on a section (set_block_css) needs the same right as editing that section. Site-wide CSS is edit_brand.
 - Errors have a `code`, a `message` and sometimes `fields`. Common recovery for every tool is in sitebuilder://guide/errors. Ids in examples are placeholders: use real ones.
 
 START
@@ -632,7 +632,7 @@ Set or clear the custom CSS on one section. Saves the CSS you give on that secti
 Use when: The person asks for custom CSS on one section, such as link spacing or a colour on that section only.
 Not when: Site-wide CSS: there is no agent tool for it. A person does that on Brand. Changing a heading or other prop: edit_component.
 First: get_page for the block_id, and for any CSS already there (`css` when `custom_css` is true).
-Effect: Sets the section CSS. It is saved as a DRAFT inside a change. Nothing on the live site changes until the change is published (publish_change). Writing custom CSS needs the same right as in the builder (an admin owner, design.css); without it the call is refused. A deny rule also refuses the draft.
+Effect: Sets the section CSS. It is saved as a DRAFT inside a change. Nothing on the live site changes until the change is published (publish_change). Writing it needs the same right as editing the section (page.edit), as in the builder. A deny rule also refuses the draft.
 Who: Draft tokens. Rule action: "edit_css".
 Returns: The change reply (see REPLIES in the server instructions) plus `result` (what this call did).
 Errors: not_found: The page has no section with that block_id. Use get_page. validation_failed: The CSS was rejected. The message gives the line and column. Nothing was saved. rule_denied: A rule on this token forbids edit_css. No draft was made.
@@ -1699,7 +1699,7 @@ Group: design. Kind: manage. REST: `POST /agent/v1/manage/brand/edit`.
 ### Description sent to the AI
 
 ```text
-Change the brand draft: colours, fonts, logo, theme, site-wide CSS. Merges `set` over the draft brand at the top level and removes `unset` keys, then validates it the same way the builder does. Site-wide CSS is `customCss` and needs an admin owner. Nothing is live until publish_brand.
+Change the brand draft: colours, fonts, logo, theme, site-wide CSS. Merges `set` over the draft brand at the top level and removes `unset` keys, then validates it the same way the builder does. Site-wide CSS is `customCss` and needs the same right as editing the brand (`brand.edit`). Nothing is live until publish_brand.
 Use when: The person asked to change colours, fonts, the look or site-wide CSS.
 Not when: You want it live straight away (follow with publish_brand).
 Effect: Saves a DRAFT brand. Nothing on the live site changes until publish_brand.

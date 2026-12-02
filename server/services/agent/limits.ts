@@ -44,7 +44,7 @@ export function assertCanPublish(ctx: ServiceCtx, token: AgentTokenRow): void {
   if (since(ctx, token.id, 'publish', 24 * 3600_000) >= limits.publishPerDay) throw rateLimited(`${limits.publishPerDay} publishes a day`, 3600)
 }
 
-/** Record a blocked attempt (a deny rule, the never-list, no permission). Pauses the token on the third in ten minutes. */
+/** Record a blocked attempt (no permission, or a plugin closed to agents). Pauses the token on the third in ten minutes. */
 export function recordViolation(ctx: ServiceCtx, token: AgentTokenRow): { paused: boolean } {
   ctx.db.insert(agentCalls).values({ tokenId: token.id, kind: 'violation', at: iso(ctx) }).run()
   if (since(ctx, token.id, 'violation', VIOLATION_WINDOW_MS) < VIOLATION_LIMIT) return { paused: false }

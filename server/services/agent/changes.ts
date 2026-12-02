@@ -606,7 +606,7 @@ export function violationGuard<T>(ctx: ServiceCtx, token: AgentTokenRow, fn: () 
   try {
     return fn()
   } catch (error) {
-    if (error instanceof AppError && ['never_list', 'forbidden'].includes(error.code)) recordViolation(ctx, token)
+    if (error instanceof AppError && error.code === 'forbidden') recordViolation(ctx, token)
     throw error
   }
 }

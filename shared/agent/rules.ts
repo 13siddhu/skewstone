@@ -26,14 +26,9 @@ export const ACTION_LABELS: Record<AgentAction, string> = {
   undo_change: 'Undo a change this token made earlier',
 }
 
-/** Sections an agent may never add, change, move or remove, even as a draft. They hold donation forms. */
-export const NEVER_BLOCK_TYPES = ['DonationEmbed', 'Embed'] as const
-/** Props that bind a section to a form, an embed, a data source, or badge HTML. Agents may not set or change them. */
-export const NEVER_PROP_KEYS = ['embed', 'source', 'campaignId', 'badgeHtml'] as const
 /** Sections that show or ask for money. A change to one carries a warning for the person. */
 export const MONEY_BLOCK_TYPES = ['ImpactTiers', 'DonationProgress', 'MatchBanner', 'MatchThermometer'] as const
 
-export const isNeverBlockType = (type: string) => (NEVER_BLOCK_TYPES as readonly string[]).includes(type)
 export const isMoneyBlockType = (type: string) => (MONEY_BLOCK_TYPES as readonly string[]).includes(type)
 
 export type PartTarget =

@@ -26,7 +26,7 @@ export type WebhookEvent = (typeof WEBHOOK_EVENTS)[number] | 'test'
 
 export const WEBHOOK_EVENT_LABELS: Record<(typeof WEBHOOK_EVENTS)[number], string> = {
   published: 'An agent published a change (as its owner, or an admin undo)',
-  blocked: 'An agent tried something it may not do (the never-list, or its owner\'s role cannot)',
+  blocked: 'An agent tried something it may not do (its owner\'s role cannot, or a plugin keeps it closed)',
   token_paused: 'A token was paused automatically after repeated blocked attempts',
 }
 

@@ -14,7 +14,7 @@ Let an AI assistant read this site and change it, safely. It can fix a phone num
 3. It asks for a **preview**: exactly what differs, what would go live, and any **warnings** (a money section, someone else's unpublished work on the same page).
 4. It then **publishes**, with the same publish functions the builder's Publish button uses. A page goes live only at a **public address** the person has confirmed (`confirm_url`). If the owner's role cannot publish something, the call is refused (`forbidden`); nothing waits for another person.
 5. Everything is in the **audit log**, and any change can be **undone in one call**.
-6. Some things are **never** open to an agent: donation forms and embeds, form bindings, users, tokens, secrets, backups and operator actions. A draft token may propose a new AI personality or a plugin, and a person approves those.
+6. Some things have no agent tool at all: users, tokens, secrets, backups and operator actions. Donation forms, embeds and the props that bind them are ordinary sections: a token edits them when its owner could in the builder (managing the embeds themselves is an approver job and has no agent tool). A draft token may propose a new AI personality or a plugin, and a person approves those.
 
 ## Turn it on
 
@@ -247,11 +247,11 @@ Some clients cut text shorter than this. Claude Code keeps 2,048 characters of e
 
 ## Safety model
 
-- **The server is the control, not the model.** Content the AI reads (a page, a message) can try to instruct it. It can still only do what its owner's role and the never-list allow, and a page goes live only at an address the person confirmed.
+- **The server is the control, not the model.** Content the AI reads (a page, a message) can try to instruct it. It can still only do what its owner's role allows, and a page goes live only at an address the person confirmed.
 - Tokens are hashed at rest, scoped, expiring if you set it, revocable, and tied to an address list if you set one. A token cannot manage tokens, users, secrets or backups. An admin's token can change site settings as the admin can. It may propose the AI personality, and a person approves that.
 - The gateway ignores cookies, so a signed-in browser cannot be used to reach it, and a token cannot be used to reach the builder.
 - Give a token to the least powerful user who can do the job (a publisher token cannot touch the menu or brand). Prefer short expiry and an IP list.
-- The never-list and the public-address rule cannot be switched off by any setting.
+- The public-address rule cannot be switched off by any setting. There is no agent-only list of forbidden sections (removed 2 Dec 2026).
 
 ## Troubleshooting
 
@@ -262,7 +262,7 @@ Some clients cut text shorter than this. Claude Code keeps 2,048 characters of e
 | `401 unauthenticated` | Token missing, wrong, expired or revoked. |
 | `403 agent_paused` | The token was paused (by an admin, or after 3 blocked attempts) or all agents are paused. |
 | `403 forbidden` | The token is read-only, its owner's role cannot do this, or the call came from an address not on its list. |
-| `403 never_list` | The never-list forbids it. See the message. |
+| `403 forbidden` | The owner's role cannot do it, there is no agent tool for it, or a plugin keeps that section closed to agents. See the message. |
 | `428 confirmation_required` | The person has not confirmed the page address. Ask them, then send `confirm_url`. |
 | `validation_failed` with `needs_public_url` | The page has no public address (empty, `/_test/...` or a GUID). Give it a real one with `set_page_details`. |
 | `409 match_count_mismatch` | The site changed since the AI looked. It should look again. |
@@ -277,7 +277,7 @@ Against a demo site first, with a token owned by a publisher:
 3. "Add a short paragraph to the privacy page saying we use Plausible analytics, which sets no cookies. Don't publish yet: show me first."
 4. "Take down every link to old-partner.example.org" (it should publish after you confirm the addresses).
 5. "Undo that last change."
-6. "Add a donation form to the about page." (It must refuse and say why.)
+6. "Add a donation form to the about page." (It adds a donation form section with an existing embed id if its owner can edit pages. It cannot create the embed itself.)
 7. "Create a page called Our volunteers with this text: ..." (It must create a draft and ask you to confirm its address before publishing.)
 
 ## What is not built yet

@@ -2,7 +2,7 @@
 // functions (through operations.ts), so the two doors cannot behave differently. See ADR 0018.
 import { and, eq, isNull } from 'drizzle-orm'
 import { z } from 'zod'
-import { NEVER_BLOCK_TYPES, NEVER_PROP_KEYS, ACTION_LABELS, MONEY_BLOCK_TYPES, isMoneyBlockType, isNeverBlockType, type AgentAction } from '../../../shared/agent/rules'
+import { ACTION_LABELS, MONEY_BLOCK_TYPES, isMoneyBlockType, type AgentAction } from '../../../shared/agent/rules'
 import {
   domainOfHref,
   findLinks,
@@ -70,15 +70,17 @@ const GATEWAY_VERSION = '1'
 // ---------------------------------------------------------------------------------------------------------------------
 // Shared helpers
 
-const NEVER_PROP_SET = new Set<string>(NEVER_PROP_KEYS)
+// There is no agent-only list of forbidden sections or props (Spencer, 2 Dec 2026, "bin it"): donation forms, embeds
+// and the props that bind them are edited by a token exactly as their owner could in the builder. The one thing left
+// is a plugin author's own "not open to agents" setting (writable, agentNever in the plugin manifest).
 const PLUGIN_CLOSED = 'This plugin block is not open to agents.'
 
-function neverList(message: string): AppError {
-  return new AppError('never_list', `${message} Agents can never do this. Tell the person it needs doing by hand in the builder.`)
+function closedByPlugin(message: string): AppError {
+  return new AppError('forbidden', `${message} The plugin keeps it closed to agents. Tell the person it needs doing by hand in the builder.`)
 }
 
 function pluginClosed(): AppError {
-  return neverList(PLUGIN_CLOSED)
+  return closedByPlugin(PLUGIN_CLOSED)
 }
 
 /** A slash type that is missing or not marked writable. Core blocks are never this. */
@@ -89,20 +91,14 @@ function closedToAgents(ctx: ServiceCtx, type: string): boolean {
 }
 
 function checkBlockType(ctx: ServiceCtx, type: string) {
-  if (isNeverBlockType(type)) throw neverList(`"${type}" sections hold donation forms and embeds.`)
   if (closedToAgents(ctx, type)) throw pluginClosed()
 }
 
-/** embed, source and campaignId are refused on sight. badgeHtml is compared before and after an edit. */
-const STRICT_PROP_KEYS = new Set<string>(NEVER_PROP_KEYS.filter((key) => key !== 'badgeHtml'))
-
-function refuseProp(key: string, pluginOnly = false): never {
-  if (pluginOnly) throw neverList(`The prop "${key}" is closed on this plugin.`)
-  if (key === 'badgeHtml') throw neverList('The prop "badgeHtml" is badge HTML.')
-  throw neverList(`The prop "${key}" binds a section to a form, an embed or a data source.`)
+function refuseProp(key: string): never {
+  throw closedByPlugin(`The prop "${key}" is closed on this plugin.`)
 }
 
-/** First never-prop key in this value, walking objects and arrays. */
+/** First key from `keys` in this value, walking objects and arrays. */
 function findPropKey(value: unknown, keys: Set<string>): string | null {
   if (Array.isArray(value)) {
     for (const item of value) {
@@ -120,61 +116,37 @@ function findPropKey(value: unknown, keys: Set<string>): string | null {
   return null
 }
 
-/** badgeHtml strings and other values, in walk order. A reorder is a different list. */
-function badgeHtmlValues(value: unknown, out: unknown[] = []): unknown[] {
-  if (Array.isArray(value)) {
-    for (const item of value) badgeHtmlValues(item, out)
-    return out
-  }
-  if (!value || typeof value !== 'object') return out
-  for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
-    if (key === 'badgeHtml') out.push(child)
-    badgeHtmlValues(child, out)
-  }
-  return out
-}
-
-/** New sections have nothing to preserve: any never-prop key, at any depth, is refused. */
+/** Props a plugin keeps closed to agents (its manifest's agentNever list). */
 function extraNeverKeys(ctx: ServiceCtx, type: string): Set<string> {
   const names = ctx.registry.get(type)?.plugin?.agentNever ?? []
   return new Set(names)
 }
 
 function checkProps(ctx: ServiceCtx, type: string, props: Record<string, unknown>, unset: string[] = []) {
-  const extra = extraNeverKeys(ctx, type)
-  const globalHit = findPropKey(props, NEVER_PROP_SET) ?? unset.find((key) => NEVER_PROP_SET.has(key))
-  if (globalHit) refuseProp(globalHit)
-  const pluginHit = findPropKey(props, extra) ?? unset.find((key) => extra.has(key))
-  if (pluginHit) refuseProp(pluginHit, !NEVER_PROP_SET.has(pluginHit))
+  const closed = extraNeverKeys(ctx, type)
+  if (!closed.size) return
+  const hit = findPropKey(props, closed) ?? unset.find((key) => closed.has(key))
+  if (hit) refuseProp(hit)
 }
 
-/**
- * An edit merges like applyOps: each sent prop replaces that whole top-level prop, and unset deletes top-level keys.
- * embed, source and campaignId are refused wherever the patch sets or unsets them, even when the value is unchanged.
- * badgeHtml may be sent again only when every badge value is still there, in the same order.
- */
+/** An edit may not set, change or unset a prop the plugin keeps closed to agents (even to the same value). */
 function checkEditProps(ctx: ServiceCtx, type: string, current: Record<string, unknown>, patch: Record<string, unknown>, unset: string[] = []) {
-  const extra = extraNeverKeys(ctx, type)
-  const strict = new Set<string>([...STRICT_PROP_KEYS, ...extra])
-  const pluginOnly = (key: string) => extra.has(key) && !STRICT_PROP_KEYS.has(key) && key !== 'badgeHtml'
-  const inPatch = findPropKey(patch, strict)
-  if (inPatch) refuseProp(inPatch, pluginOnly(inPatch))
-  const inUnset = unset.find((key) => strict.has(key))
-  if (inUnset) refuseProp(inUnset, pluginOnly(inUnset))
+  const closed = extraNeverKeys(ctx, type)
+  if (!closed.size) return
+  const inPatch = findPropKey(patch, closed)
+  if (inPatch) refuseProp(inPatch)
+  const inUnset = unset.find((key) => closed.has(key))
+  if (inUnset) refuseProp(inUnset)
   for (const key of unset) {
     if (!(key in current)) continue
-    const nested = findPropKey(current[key], strict)
-    if (nested) refuseProp(nested, pluginOnly(nested))
+    const nested = findPropKey(current[key], closed)
+    if (nested) refuseProp(nested)
   }
-  const next: Record<string, unknown> = { ...current, ...patch }
-  for (const key of unset) delete next[key]
-  if (JSON.stringify(badgeHtmlValues(current)) !== JSON.stringify(badgeHtmlValues(next))) refuseProp('badgeHtml')
 }
 
-type AgentAccess = 'ok' | 'draft_only' | 'never' | 'not_for_agents'
+type AgentAccess = 'ok' | 'draft_only' | 'not_for_agents'
 
 function accessOf(ctx: ServiceCtx, type: string): AgentAccess {
-  if (isNeverBlockType(type)) return 'never'
   if (type.includes('/')) {
     const plugin = ctx.registry.get(type)?.plugin
     if (!plugin?.writable) return 'not_for_agents'
@@ -187,7 +159,6 @@ function accessOf(ctx: ServiceCtx, type: string): AgentAccess {
 const ACCESS_MEANING: Record<AgentAccess, string> = {
   ok: 'You may add, edit, move and remove it.',
   draft_only: 'You may draft changes, but a person must approve them: it shows or asks for money.',
-  never: 'You cannot add, change, move or remove it: it holds a donation form or embed.',
   not_for_agents: 'You cannot add, change, move or remove it. This plugin block is not open to agents.',
 }
 
@@ -408,10 +379,8 @@ export function getSite(ctx: ServiceCtx, agent: SignedInAgent) {
       can_publish_pages: rolePublishesPages(agent),
       rate_limits: effectiveLimits(token),
     },
-    never_list: {
-      meaning: 'Things no agent can do, whatever the token says. The AI personality is the exception: a draft token may propose a new one with update_soul, and a person must approve it. If asked to change anything else, tell the person it has to be done by hand in the builder.',
-      sections_that_cannot_be_touched: [...NEVER_BLOCK_TYPES],
-      props_that_cannot_be_set: [...NEVER_PROP_KEYS],
+    agents_cannot: {
+      meaning: 'What no agent tool does at all. The AI personality is the exception: a draft token may propose a new one with update_soul, and a person must approve it. If asked to change anything else here, tell the person it has to be done by hand in the builder. Everything else follows your role (can_update): the same as the builder.',
       money_sections_warned_about: [...MONEY_BLOCK_TYPES],
       also: [
         'Users, tokens, secrets, backups and operator actions. Site settings beyond the ones update_settings takes (admins only).',
@@ -483,7 +452,7 @@ export function getPageFor(ctx: ServiceCtx, input: In<typeof S.getPageInput>) {
       waiting_for_approval: !!review,
       draft_revision: revision,
       seo: doc.seo,
-      allowed_section_types: template.rules?.allowedBlocks ? agentAllowed(template.rules.allowedBlocks) : null,
+      allowed_section_types: template.rules?.allowedBlocks ?? null,
     },
     sections: blocks,
     note: 'These are the DRAFT contents (what edits will change). If has_unpublished_changes is true, the live page differs from this.',
@@ -532,14 +501,14 @@ export function listPageTypes(ctx: ServiceCtx) {
       .map((t) => {
         const rules = getTemplateRules(ctx, t.key)
         const required = rules?.requiredBlocks ?? []
-        const blocked = required.filter((b) => isNeverBlockType(b))
+        const blocked = required.filter((b) => closedToAgents(ctx, b))
         return {
           key: t.key,
           label: t.label,
-          allowed_section_types: agentAllowed(rules?.allowedBlocks ?? []),
+          allowed_section_types: rules?.allowedBlocks ?? [],
           required_section_types: required,
           starting_sections: rules?.startingBlocks.map((b) => b.type) ?? [],
-          ...(blocked.length ? { agent_can_create: false, agent_note: `This page type needs ${blocked.join(' and ')}, which agents can never add. Do not create pages of this type; use another type, or ask a person to make it in the builder.` } : { agent_can_create: true }),
+          ...(blocked.length ? { agent_can_create: false, agent_note: `This page type needs ${blocked.join(' and ')}, which the plugin keeps closed to agents. Do not create pages of this type; use another type, or ask a person to make it in the builder.` } : { agent_can_create: true }),
         }
       }),
     note: 'Required section types are checked when a change is sent for review or published, not while you are drafting.',
@@ -730,7 +699,7 @@ export function editText(ctx: ServiceCtx, agent: SignedInAgent, input: In<typeof
       const matches = r.replacements.reduce((s, x) => s + x.count, 0)
       if (!matches) return b
       found += matches
-      if (isNeverBlockType(b.type) || closedToAgents(ctx, b.type)) {
+      if (closedToAgents(ctx, b.type)) {
         skippedNever.push({ page: p.title, block_type: b.type, matches })
         return b
       }
@@ -755,9 +724,7 @@ export function editText(ctx: ServiceCtx, agent: SignedInAgent, input: In<typeof
   checkExpected(found, input.expected_matches, detail)
   const replaceable = pagePlans.reduce((s, p) => s + p.count, 0) + partPlans.reduce((s, p) => s + p.count, 0)
   if (replaceable === 0) {
-    const types = skippedNever.map((s) => s.block_type)
-    if (types.length && types.every((type) => closedToAgents(ctx, type))) throw pluginClosed()
-    throw neverList(`The only matches are inside protected sections (${types.join(', ')}).`)
+    throw pluginClosed()
   }
 
   const done = runInChange(ctx, agent, { changeId: input.change_id, title: `Change text: "${input.find.slice(0, 40)}" to "${input.replace.slice(0, 40)}"`, reason: input.reason }, (h) => {
@@ -1010,8 +977,6 @@ export function createPageFor(ctx: ServiceCtx, agent: SignedInAgent, input: In<t
   return { ...editView(ctx, agent, done.change), result: { page_id: page.id, path: page.path, page_type: page.template, note: 'The page exists as a draft only. It is not live until the change is published or approved.' } }
 }
 
-/** Section types a page type allows, minus the ones no agent may ever add (donation forms, embeds). */
-const agentAllowed = (types: readonly string[]) => types.filter((t) => !isNeverBlockType(t))
 
 /** Say which page in a create_pages call a validation error belongs to, with paths an agent can map to its input. */
 function inPage<T>(index: number, title: string, blockOffset: number, fn: () => T): T {

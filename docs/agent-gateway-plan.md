@@ -19,7 +19,7 @@ One agent gateway in front of the services Skewstone already has, exposed twice:
 | --- | --- | --- |
 | Cloudflare Access: bypass or separate host? | One path prefix, `/agent/`, that can be bypassed (or given its own hostname) in Cloudflare. The app's own token check protects it. `SITEBUILDER_AGENT_ACCESS=bypass` makes the in-app Access check skip that prefix | ADR 0018, env var |
 | Always allow? | Per token, off by default. Timed (1 to 7 days) or permanent (no end date, added 20 Nov 2026 at Spencer's request). Needs the site name and the admin password. Revocable, audited, shown as permanent in listings. Never covers the never-list, the floor, checks or rate limits. Explicit deny rules still win | Token settings |
-| Money and the Together page | Never auto-published. An agent can draft changes to money sections, but a person approves. Donation forms and embeds cannot be touched at all | `shared/agent/rules.ts` |
+| Money and the Together page | Never auto-published. An agent can draft changes to money sections, but a person approves. Donation forms and embeds follow the owner's role like any section (2 Dec 2026: the agent never-list was removed) | `shared/agent/rules.ts` |
 | Legal pages | A rule you can add. Off by default, with word caps | Token rules |
 | Who is told | Published by rule: the token's owner and all admins (in-app, plus the email job with the diff). Sent for review: the usual approver notice, and an email to the token's owner | `server/services/agent/changes.ts` |
 | Build me a site | Pages inside this install (one site per install, ADR 0007) | n/a |

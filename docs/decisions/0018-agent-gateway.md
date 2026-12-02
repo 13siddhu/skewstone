@@ -24,7 +24,7 @@ Three things made this a decision rather than a feature:
 
 **Decision order, fixed and documented:** a matching deny rule refuses; then the *floor* (below) forces a person; then always-allow; then per-action publish rules; anything else goes to review.
 
-**The floor and the never-list are not configurable.**
+**The floor and the never-list are not configurable.** (2 Dec 2026: the never-list for donation forms, embeds and bound props was removed, "bin it". Donation forms follow the owner's role like any other section.)
 - Never-list, refused even as a draft: `DonationEmbed` and `Embed` sections, the props `embed`, `source` and `campaignId`; and everything outside page content (theme, users, tokens, secrets, code and scripts, and settings other than the AI personality). `update_soul` proposes a new personality and a person applies it. Other settings still have no tool.
 - Floor, always a person even with always-allow: the change touches a money section (`ImpactTiers`, `DonationProgress`, `MatchBanner`); the page or part has someone else's unpublished work; the standard submission checks fail.
 

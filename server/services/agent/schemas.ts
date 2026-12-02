@@ -84,7 +84,15 @@ export const getSitePartInput = z
     key: z.string().trim().max(40).optional().meta({ description: 'Which one, if the site has several of that kind (menus have a key such as "main" or "legal"). Leave out for the first one.', examples: ['main'] }),
   })
   .strict()
-export const listComponentsInput = empty
+export const listComponentsInput = z
+  .object({
+    detail: z.enum(['summary', 'full']).default('full').meta({ description: '"summary": type, label, purpose and field names only (small). "full" (default) adds guidance, an example and the JSON Schema.' }),
+    types: z
+      .preprocess((v) => (typeof v === 'string' ? v.split(',').map((s) => s.trim()).filter(Boolean) : v), z.array(z.string().trim().min(1).max(120)).min(1).max(60))
+      .optional()
+      .meta({ description: 'Only these section types, e.g. ["Hero", "gift-tiers/Tiers"].', examples: [['Hero', 'CardGrid']] }),
+  })
+  .strict()
 export const listPageTypesInput = empty
 export const searchContentInput = z
   .object({
@@ -469,17 +477,65 @@ export const setMenuItemTileInput = z
   .refine(hasItem, { message: 'Give item_id or label.' })
   .refine((v) => v.featured !== undefined || v.image !== undefined, { message: 'Give featured or image.' })
 
+const focalPoint = z
+  .object({
+    x: z.number().min(0).max(100).meta({ description: '0 (left) to 100 (right).' }),
+    y: z.number().min(0).max(100).meta({ description: '0 (top) to 100 (bottom).' }),
+  })
+  .strict()
+  .meta({ description: 'Point to keep in view when the photo is cropped to fit (the subject), in percent from the top-left.', examples: [{ x: 50, y: 30 }] })
+
+const importUrl = z.string().trim().min(1).max(2048).meta({ description: 'The public https:// address of the image FILE itself (ends in .jpg, .png, .webp, .avif or similar), not the page it appears on. JPEG, PNG, WebP, AVIF or SVG, up to 25 MB.', examples: ['https://example.org/photos/rescued-dog.jpg'] })
+const importFilename = z.string().trim().min(1).max(120).optional().meta({ description: 'A file name to show in the library. Default: the last part of the address.' })
+
 export const importMediaInput = z
   .object({
-    url: z.string().trim().min(1).max(2048).meta({ description: 'The public https:// address of the image FILE itself (ends in .jpg, .png, .webp, .avif or similar), not the page it appears on. JPEG, PNG, WebP, AVIF or SVG, up to 25 MB.', examples: ['https://example.org/photos/rescued-dog.jpg'] }),
+    url: importUrl.optional(),
     alt: altText.optional(),
     decorative,
-    filename: z.string().trim().min(1).max(120).optional().meta({ description: 'A file name to show in the library. Default: the last part of the address.' }),
+    filename: importFilename,
+    focal: focalPoint.optional(),
+    items: z
+      .array(z.object({ url: importUrl, alt: altText.optional(), decorative, filename: importFilename, focal: focalPoint.optional() }).strict())
+      .min(1)
+      .max(25)
+      .optional()
+      .meta({ description: 'Up to 25 photos, each { url, alt or decorative, filename?, focal? }. Instead of url.' }),
+    reason,
+  })
+  .strict()
+  .refine((v) => (v.url === undefined) !== (v.items === undefined), { message: 'Give url (one photo) or items (several), not both.' })
+
+export const getMediaImportInput = z.object({ import_id: id('The import_id that import_media returned.', 'job_01KABCDEFGHJKMNPQRSTVWXYZ0') }).strict()
+
+export const uploadMediaInput = z
+  .object({
+    files: z
+      .array(
+        z
+          .object({
+            filename: z.string().trim().min(1).max(120).meta({ description: 'File name with extension.', examples: ['volunteers.jpg'] }),
+            data_base64: z.string().min(1).meta({ description: 'The file, base64 (no data: prefix). JPEG, PNG, WebP, AVIF or SVG.' }),
+            alt: altText.optional(),
+            decorative,
+            focal: focalPoint.optional(),
+          })
+          .strict(),
+      )
+      .min(1)
+      .max(20)
+      .meta({ description: '1 to 20 files, under 20 MB together.' }),
     reason,
   })
   .strict()
 
-export const getMediaImportInput = z.object({ import_id: id('The import_id that import_media returned.', 'job_01KABCDEFGHJKMNPQRSTVWXYZ0') }).strict()
+export const setMediaFocalPointInput = z
+  .object({
+    media_id: id('The media_id from list_media, upload_media or get_media_import.', 'med_01KABCDEFGHJKMNPQRSTVWXYZ0'),
+    focal: z.union([focalPoint, z.null()]).meta({ description: '{ x, y } percent, or null for the centre.' }),
+    reason,
+  })
+  .strict()
 
 export const setAltTextInput = z
   .object({

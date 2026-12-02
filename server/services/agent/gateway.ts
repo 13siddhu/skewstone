@@ -357,10 +357,36 @@ export function getSitePartFor(ctx: ServiceCtx, input: In<typeof S.getSitePartIn
   }
 }
 
-export function listComponents(ctx: ServiceCtx) {
+export function listComponents(ctx: ServiceCtx, input: { detail?: 'summary' | 'full'; types?: string[] } = {}) {
   const guides = new Map(listBlockAiSummaries().map((g) => [g.type, g]))
+  const all = ctx.registry.list()
+  let defs = all
+  if (input.types?.length) {
+    const unknown = input.types.filter((type) => !ctx.registry.has(type))
+    if (unknown.length) throw new AppError('validation_failed', `Not section types: ${unknown.join(', ')}. Call list_components with detail "summary" for the list.`, [{ path: 'types', message: 'Unknown section type.' }])
+    const wanted = new Set(input.types)
+    defs = all.filter((def) => wanted.has(def.type))
+  }
+  if (input.detail === 'summary') {
+    return {
+      components: defs.map((def) => {
+        const g = guides.get(def.type)
+        const schema = ctx.registry.jsonSchema(def.type) as { properties?: Record<string, unknown>; required?: string[] }
+        const required = new Set(schema.required ?? [])
+        return {
+          type: def.type,
+          label: def.label,
+          category: def.category,
+          purpose: g?.purpose ?? (def.plugin?.describe || null),
+          ...(def.plugin ? { trust: def.plugin.trust === 'official' ? 'Official' : 'Self-installed' } : {}),
+          fields: Object.keys(schema.properties ?? {}).map((name) => (required.has(name) ? `${name}*` : name)),
+        }
+      }),
+      note: 'Summary only. Fields marked * are required. Call list_components with detail "full" and types [...] for the guidance, a good example and the exact props_schema of the types you will use.',
+    }
+  }
   return {
-    components: ctx.registry.list().map((def) => {
+    components: defs.map((def) => {
       const g = guides.get(def.type)
       return {
         type: def.type,

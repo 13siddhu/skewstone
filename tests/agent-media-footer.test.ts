@@ -52,6 +52,21 @@ describe('import_media', () => {
     expect(call(w, 'list_changes', {}).changes).toHaveLength(0)
   })
 
+  it('imports several photos in one call, with a focal point, and checks them all before queueing any', async () => {
+    const w = await world([])
+    const [a, b] = [await png(), await sharp({ create: { width: 40, height: 30, channels: 3, background: { r: 10, g: 20, b: 200 } } }).png().toBuffer()]
+    const A = 'https://photos.example.org/a.png'
+    const B = 'https://photos.example.org/b.png'
+    expect(await code(() => call(w, 'import_media', { items: [{ url: A, alt: 'An orange square.' }, { url: B }], reason: REASON }))).toBe('validation_failed')
+    expect(await code(() => call(w, 'import_media', { url: A, items: [{ url: B, alt: 'x x' }], reason: REASON }))).toBe('validation_failed')
+    const q = call(w, 'import_media', { items: [{ url: A, alt: 'An orange square.', focal: { x: 25, y: 50 } }, { url: B, decorative: true }], reason: REASON })
+    expect(q.imports).toHaveLength(2)
+    await runImports(w, fakeFetch({ [A]: () => new Response(new Uint8Array(a), { headers: { 'content-type': 'image/png' } }), [B]: () => new Response(new Uint8Array(b), { headers: { 'content-type': 'image/png' } }) }))
+    const first = call(w, 'get_media_import', { import_id: q.imports[0].import_id })
+    expect(first).toMatchObject({ status: 'done', media: { alt: 'An orange square.', focal: { x: 25, y: 50 } } })
+    expect(call(w, 'get_media_import', { import_id: q.imports[1].import_id })).toMatchObject({ status: 'done', media: { decorative: true } })
+  })
+
   it('returns the existing photo for a duplicate', async () => {
     const w = await world([])
     const data = await png()
@@ -109,7 +124,11 @@ describe('import_media', () => {
     const { addToken } = await import('./agent-helpers')
     const other = addToken(w, { name: 'Other', access: 'draft', rules: [] })
     expect(await code(() => callOperation(w.ctx, other.agent, 'get_media_import', { import_id: q.import_id }))).toBe('not_found')
-    for (let i = 1; i < MAX_PENDING_IMPORTS; i++) call(w, 'import_media', { url: `${IMG_URL}?n=${i}`, alt: 'A dog.', reason: REASON })
+    // Up to 25 per call, so the cap is reached without the per-minute call limit getting in the way.
+    for (let left = MAX_PENDING_IMPORTS - 1, n = 1; left > 0; left -= 25) {
+      const items = Array.from({ length: Math.min(25, left) }, () => ({ url: `${IMG_URL}?n=${n++}`, alt: 'A dog.' }))
+      expect(call(w, 'import_media', { items, reason: REASON }).imports).toHaveLength(items.length)
+    }
     expect(await code(() => call(w, 'import_media', { url: IMG_URL, alt: 'A dog.', reason: REASON }))).toBe('rate_limited')
     revokeAgentToken(w.ctx, w.admin, w.tokenId)
     const seen: string[] = []

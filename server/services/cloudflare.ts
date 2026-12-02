@@ -1,6 +1,7 @@
 // Cloudflare cache purge by tag (ADR 0004). Every plan can purge by tag since April 2025.
 // The job batches tags (100 per request) and retries a rate-limit reply. Skips when the
 // zone or API token is not configured, so local development does not fail a publish.
+import { cacheTags } from '../../shared/cache-tags'
 import { getSecret, secretKeyFromEnv } from './auth'
 import type { ServiceCtx } from './context'
 import { demoMode } from './demo-mode'
@@ -78,7 +79,9 @@ async function purgeWith(zone: string, token: string, tags: string[]): Promise<P
   return { purged }
 }
 
-export async function purgeTags(ctx: ServiceCtx, tags: string[]): Promise<PurgeResult> {
+/** `tags` are the logical ones (`shell`, `page-<id>`); the purge names this site's tags only (shared/cache-tags.ts). */
+export async function purgeTags(ctx: ServiceCtx, logicalTags: string[]): Promise<PurgeResult> {
+  const tags = cacheTags(ctx.siteId, logicalTags)
   if (demoMode()) {
     const zone = process.env.SITEBUILDER_DEMO_CF_ZONE_ID?.trim() || ''
     const token = process.env.SITEBUILDER_DEMO_CF_TOKEN?.trim() || ''

@@ -29,6 +29,7 @@ import {
   type SiteRenderContext,
 } from './render'
 
+import { cacheTag, cacheTags } from '../../shared/cache-tags'
 export const RELEASES_TO_KEEP = 10
 
 export interface FileReleaseWriterOptions {
@@ -153,8 +154,12 @@ function writeSiteFiles(ctx: ServiceCtx, dest: string, manifest: ReleaseManifest
   if (analytics) writeNew(analyticsPath, analytics)
   else if (existsSync(analyticsPath)) unlinkSync(analyticsPath)
 
-  const tagEntries = Object.entries(manifest.pages).map(([id, entry]) => ({ uri: entry.path, value: `page-${id} shell` }))
-  writeNew(join(dest, 'cache-tags.map'), nginxMapLines(tagEntries))
+  // Tags carry the site prefix (shared/cache-tags.ts). Exact paths first, then two regex entries nginx tries in order:
+  // media, and a last catch-all so sitemap.xml, robots.txt, the scripts and anything else get this site's shell tag.
+  // The template's `default "shell"` only applies to a release written before this map had the catch-all.
+  const tagEntries = Object.entries(manifest.pages).map(([id, entry]) => ({ uri: entry.path, value: cacheTags(ctx.siteId, [`page-${id}`, 'shell']).join(' ') }))
+  const regexTags = [`"~^/media/" "${cacheTag(ctx.siteId, 'media')}";`, `"~^/" "${cacheTag(ctx.siteId, 'shell')}";`].join('\n')
+  writeNew(join(dest, 'cache-tags.map'), `${nginxMapLines(tagEntries)}${regexTags}\n`)
 
   const cspEntries: { uri: string; value: string }[] = []
   let needsHeaderJs = false

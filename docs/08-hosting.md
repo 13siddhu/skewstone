@@ -41,7 +41,7 @@ From [ADR 0004](decisions/0004-incremental-publish.md) and [ADR 0005](decisions/
 2. The renderer works out which pages are affected (the approved page, plus any page whose dependencies changed; every page for header, footer, menu or theme changes) and renders them with the compiled render bundle.
 3. A new release folder is made as a hard-link copy of the previous one, the changed pages are written into it, and sitemap.xml, `redirects.map` and the search index (if enabled) are regenerated. The release manifest records every version it contains.
 4. The `current` symlink is switched to the new release in one step, and the database "published" pointers are updated to match.
-5. Cloudflare is purged **by cache tag**: each HTML page is served with `Cache-Tag: page-<id>`, and every page also carries `shell`. A page publish purges its own tag (plus the tags of pages that list it); a header, footer, menu or theme change purges `shell`.
+5. Cloudflare is purged **by cache tag**: tags are per site, `<site id>:<tag>`, so one site's purge never clears another's on the same zone. Each HTML page is served with `Cache-Tag: <site id>:page-<id>`, and every page also carries `<site id>:shell`. A page publish purges its own tag (plus the tags of pages that list it); a header, footer, menu or theme change purges `shell`.
 6. The last 10 releases are kept on disk for instant rollback. Media lives in a shared folder outside the releases.
 
 ```
@@ -69,7 +69,7 @@ An admin can switch `current` back to any kept release. The database pointers ar
 - HTML: short browser cache, long edge cache, purge on publish (for example `Cache-Control: public, max-age=0, s-maxage=86400`), plus the `Cache-Tag` header. Cloudflare holds it and the purge keeps it fresh.
 - HTML error responses (404 and 410) are `Cache-Control: no-store`. They are not cached at the edge, so a missing address that is published later is not stuck behind an old 404.
 - The builder writes `cache-tags.map` and `csp.map` into each release so nginx can send those headers (see `deploy/nginx.conf.template`, which Compose mounts). Theme CSS is inlined in the HTML, following the sample-page spike.
-- Media renditions are `public, max-age=31536000, immutable`. The builder's hashed `/_nuxt/` files use that same cache. `/embed.js`, `/header.js`, and `/analytics.js` are not hashed. `/embed.js` and `/header.js` are `public, max-age=300, s-maxage=3600` with `Cache-Tag: shell`. `/analytics.js` is `public, max-age=0, s-maxage=3600` with `Cache-Tag: shell`.
+- Media renditions are `public, max-age=31536000, immutable`. The builder's hashed `/_nuxt/` files use that same cache. `/embed.js`, `/header.js`, and `/analytics.js` are not hashed. `/embed.js` and `/header.js` are `public, max-age=300, s-maxage=3600` with the site's `shell` tag. `/analytics.js` is `public, max-age=0, s-maxage=3600` with the site's `shell` tag. The builder writes the prefixed tags into `cache-tags.map` (a catch-all `~^/` entry gives everything else the shell tag, and `~^/media/` the media tag), and nginx sends `$cache_tags` from that map everywhere. The first deploy of per-site tags needs one full Cloudflare purge, because pages cached under the old bare `shell` and `page-<id>` tags are no longer named by any purge (they age out otherwise).
 
 ## Server
 

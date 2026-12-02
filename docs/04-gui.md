@@ -89,7 +89,7 @@ flowchart TD
 | Workflow | Self-approval on or off ([ADR 0005](decisions/0005-rollback-and-approval.md)) | Admin |
 | SEO and redirects | Editable robots.txt (safe default; if indexing is off, `Disallow: /` always wins), default social image, redirects table | Admin |
 | Tracking and consent | Named integrations by id: GA4, Tag Manager, Plausible, Cookiebot ([ADR 0011](decisions/0011-named-tracking-integrations.md)) | Admin |
-| Users and roles | Invite, deactivate, roles (Editor, Approver, Admin), operator flag | Admin |
+| Users and roles | Invite, deactivate, roles (Editor, Approver, Admin). The operator flag is set through the API by an operator only | Admin |
 | Integrations | AI provider, model and key; Cloudflare zone and token; email (Google Workspace) | Admin or operator |
 | AI | Agent profile, site memory, usage and cost, caps | Admin |
 | Security | Embed domain allow-list | Admin |
@@ -415,7 +415,7 @@ The builder itself meets **WCAG 2.2 AA**: everything works by keyboard, focus is
 - **Editor:** create and edit drafts, use the assistant, upload media, submit for approval.
 - **Approver:** everything an editor can do, plus approve and publish, unpublish, Site parts, Forms and embeds, redirects.
 - **Admin:** everything, plus Brand and Design, Page types, users, settings, integrations, emergency site rollback, and custom CSS (`design.css`) on a section or the brand.
-- **Operator** (a flag, can be combined with any role or none): System, backups, upgrades and integrations, without content rights ([ADR 0007](decisions/0007-single-site-install.md)).
+- **Operator** (a flag, can be combined with any role or none): full access to everything, content included (edit, publish, approve, unpublish, delete, users, settings), plus System, backups, upgrades and integrations. It is god mode, so a hosting partner's support person can sign in and remove offending content on any site without needing a site role. Only an operator can set or clear the flag. What an operator does is written to the audit log with `operator: true` ([ADR 0007](decisions/0007-single-site-install.md), amended 2 December 2026).
 
 ## Open questions
 

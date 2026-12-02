@@ -22,7 +22,19 @@ export function audit(
       targetType: target?.type ?? null,
       targetId: target?.id ?? null,
       // For an agent, the token goes in the details (the actor is the person who owns the token).
-      details: actor !== 'system' && actor.agent ? { ...details, agent: { tokenId: actor.agent.tokenId, tokenName: actor.agent.tokenName } } : (details ?? null),
+      details: auditDetails(actor, details),
     })
     .run()
+}
+
+/**
+ * An operator acts with full access on any site (ADR 0007), so every event they cause is marked `operator: true`.
+ * For an agent the token goes in the details too (the actor is the person who owns the token).
+ */
+function auditDetails(actor: ActingAs | 'system', details?: Record<string, unknown>): Record<string, unknown> | null {
+  if (actor === 'system') return details ?? null
+  const extra: Record<string, unknown> = {}
+  if (actor.isOperator) extra.operator = true
+  if (actor.agent) extra.agent = { tokenId: actor.agent.tokenId, tokenName: actor.agent.tokenName }
+  return Object.keys(extra).length ? { ...details, ...extra } : (details ?? null)
 }

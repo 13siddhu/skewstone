@@ -1,6 +1,7 @@
 // For /api/v1: CSRF origin check on writes, then resolve the session cookie to an actor.
 // See docs/14-api.md#conventions and docs/15-security.md#the-builder.
 import { getCookie, getRequestHeader, getRequestURL, setResponseStatus } from 'h3'
+import { actorOf } from '../../shared/roles'
 import { getSessionUser } from '../services/auth'
 import { AppError } from '../services/errors'
 import { SESSION_COOKIE } from '../utils/api'
@@ -23,7 +24,7 @@ export default defineEventHandler((event) => {
   if (!token) return
   try {
     const user = getSessionUser(useServiceCtx(), token)
-    if (user) event.context.actor = { id: user.id, role: user.role, isOperator: user.isOperator }
+    if (user) event.context.actor = actorOf(user)
   } catch (error) {
     if (error instanceof AppError) {
       setResponseStatus(event, error.status)

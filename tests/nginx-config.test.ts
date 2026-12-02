@@ -70,16 +70,21 @@ describe('nginx config', () => {
     }
     for (const path of ['/embed.js', '/header.js', '/hero.js', '/thermometer.js']) {
       const body = block(path)
-      expect(body).toContain('add_header Cache-Tag "shell" always;')
+      expect(body).toContain('add_header Cache-Tag $cache_tags always;')
       expect(body).toContain('add_header Cache-Control "public, max-age=300, s-maxage=3600" always;')
       expect(body).not.toContain('immutable')
       expect(body).not.toContain('Content-Security-Policy')
       expect(body).not.toContain('$edge_cache_control')
     }
     const analytics = block('/analytics.js')
-    expect(analytics).toContain('add_header Cache-Tag "shell" always;')
+    expect(analytics).toContain('add_header Cache-Tag $cache_tags always;')
     expect(analytics).toContain('add_header Cache-Control "public, max-age=0, s-maxage=3600" always;')
     expect(analytics).not.toContain('Content-Security-Policy')
+  })
+
+  it('takes every Cache-Tag from the release map, so the tags carry the site prefix the purge uses', () => {
+    expect(template).not.toMatch(/add_header Cache-Tag "(shell|media)"/)
+    expect(template.match(/add_header Cache-Tag \$cache_tags always;/g)!.length).toBeGreaterThanOrEqual(8)
   })
 
   it('sends nosniff and a referrer policy on the public site, including locations that replace headers', () => {

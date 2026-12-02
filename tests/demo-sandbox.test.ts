@@ -304,7 +304,7 @@ describe('demo locks', () => {
     expect(called).toBe(false)
     vi.stubEnv('SITEBUILDER_DEMO_CF_ZONE_ID', 'demo-zone')
     vi.stubEnv('SITEBUILDER_DEMO_CF_TOKEN', 'demo-token')
-    expect(await purgeTags(s.ctx, ['docs'])).toEqual({ purged: ['docs'] })
+    expect(await purgeTags(s.ctx, ['docs'])).toEqual({ purged: [`${s.ctx.siteId}:docs`] })
     expect(called).toBe(true)
     s.sqlite.close()
   })

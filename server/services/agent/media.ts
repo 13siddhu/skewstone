@@ -10,6 +10,7 @@
 // addresses checked before connecting), caps the download at the media size limit, and hands the bytes to the normal
 // upload path, which detects the type from the file itself, strips metadata and makes renditions.
 import { and, eq, inArray, sql } from 'drizzle-orm'
+import { actorOf } from '../../../shared/roles'
 import { agentTokens, jobs, media, users } from '../../db/schema'
 import { audit } from '../audit'
 import type { ActingAs, ServiceCtx } from '../context'
@@ -129,7 +130,7 @@ export function createMediaImportHandler(mediaDir: string | (() => string), deps
       if (!tok || tok.status !== 'active' || (tok.expiresAt && Date.parse(tok.expiresAt) <= ctx.now().getTime())) return { skipped: 'The token is no longer active, so the import was cancelled.' }
       const owner = ctx.db.select().from(users).where(eq(users.id, tok.ownerUserId)).get()
       if (!owner || owner.status !== 'active') return { skipped: 'The token owner is no longer active, so the import was cancelled.' }
-      const actor: ActingAs = { id: owner.id, role: owner.role, isOperator: owner.isOperator, agent: { tokenId: tok.id, tokenName: tok.name } }
+      const actor: ActingAs = { ...actorOf(owner), agent: { tokenId: tok.id, tokenName: tok.name } }
       const allowPrivate = deps.allowPrivate ?? allowHttpEnv()
       let fetched: Awaited<ReturnType<typeof followSafely>>
       try {

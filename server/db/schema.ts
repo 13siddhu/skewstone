@@ -25,7 +25,7 @@ export const users = sqliteTable(
     siteId: siteId(),
     email: text('email').notNull(),
     name: text('name').notNull(),
-    role: text('role', { enum: ['editor', 'approver', 'admin'] }).notNull(),
+    role: text('role', { enum: ['none', 'editor', 'approver', 'admin'] }).notNull(),
     isOperator: bool('is_operator').notNull().default(false),
     status: text('status', { enum: ['invited', 'active', 'deactivated'] }).notNull(),
     passwordHash: text('password_hash'),

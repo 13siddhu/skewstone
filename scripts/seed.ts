@@ -18,6 +18,7 @@ import { applyPageOps, createPage } from '../server/services/pages'
 import { STARTER_TEMPLATES } from '../server/services/seed-data'
 import { createEmbed, createSite, getOnlySite, listEmbeds } from '../server/services/site'
 import { createSitePart, publishUntouchedStarterPart } from '../server/services/site-parts'
+import { actorOf } from '../shared/roles'
 import { createTemplate } from '../server/services/templates'
 import { CallToAction, Hero, Quote } from '../shared/blocks/library'
 import { createDefaultRegistry } from '../shared/blocks/registry'
@@ -41,7 +42,7 @@ if (!admin) {
   log(`created admin ${email}`)
   if (!process.env.SEED_ADMIN_PASSWORD) log(`generated password (shown once, change it after signing in): ${password}`)
 } else log(`admin ${email} already exists`)
-const actor: ActingAs = { id: admin.id, role: admin.role, isOperator: admin.isOperator }
+const actor: ActingAs = actorOf(admin)
 
 const haveTemplates = new Set(db.select({ key: templates.key }).from(templates).all().map((t) => t.key))
 for (const [key, rules] of Object.entries(STARTER_TEMPLATES)) {

@@ -861,8 +861,13 @@ describe('filesystem releases and Cloudflare purge', () => {
     expect(readFileSync(join(root, 'releases', release1, 'sitemap.xml'), 'utf8')).toContain('https://example.org/winter-appeal')
     expect(readFileSync(join(root, 'releases', release1, 'robots.txt'), 'utf8')).toContain('Sitemap: https://example.org/sitemap.xml')
     const tags = readFileSync(join(root, 'releases', release1, 'cache-tags.map'), 'utf8')
-    expect(tags).toContain(`page-${first.page.id} shell`)
+    const prefix = `${s.ctx.siteId}:`
+    expect(tags).toContain(`"${prefix}page-${first.page.id} ${prefix}shell"`)
     expect(tags).toContain('"/winter-appeal"')
+    // Everything else on the site (sitemap, robots, scripts, 404s) carries the site's own shell tag, and media its own media tag.
+    expect(tags).toContain(`"~^/media/" "${prefix}media";`)
+    expect(tags.trimEnd().split('\n').at(-1)).toBe(`"~^/" "${prefix}shell";`)
+    expect(tags).not.toMatch(/"(page-[^ "]+ )?shell"/)
     expect(readFileSync(join(root, 'releases', release1, 'csp.map'), 'utf8')).toContain('style-src')
     expect(existsSync(join(root, 'releases', release1, 'header.js'))).toBe(false)
     const inode1 = statSync(pageFile).ino
@@ -1081,9 +1086,11 @@ describe('filesystem releases and Cloudflare purge', () => {
     })
     try {
       const result = await handler.run(s.ctx, { id: 'job_2', kind: 'purge_cache', payload: { tags: ['page-pg_x', 'shell'] } } as never)
-      expect(result).toEqual({ purged: ['page-pg_x', 'shell'] })
+      // The purge names this site's tags only, so another site on the same Cloudflare zone is left alone.
+      const mine = [`${s.ctx.siteId}:page-pg_x`, `${s.ctx.siteId}:shell`]
+      expect(result).toEqual({ purged: mine })
       expect(calls[0]?.url).toContain('/zones/zone-test/purge_cache')
-      expect(calls[0]?.body).toEqual({ tags: ['page-pg_x', 'shell'] })
+      expect(calls[0]?.body).toEqual({ tags: mine })
     } finally {
       setPurgeHttp(null)
       if (prevZone) process.env.SITEBUILDER_CLOUDFLARE_ZONE_ID = prevZone

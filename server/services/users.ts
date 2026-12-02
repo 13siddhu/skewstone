@@ -1,5 +1,5 @@
-// Inviting and changing users. The operator flag (ADR 0007) is the platform owner's switch, so only an
-// existing operator may set or clear it, and it never carries content rights (shared/roles.ts).
+// Inviting and changing users. The operator flag (ADR 0007) is god mode, so only an existing operator may set
+// or clear it (shared/roles.ts).
 import { and, eq } from 'drizzle-orm'
 import { NO_CONTENT_ROLE, type Role } from '../../shared/roles'
 import { users } from '../db/schema'
@@ -31,6 +31,7 @@ export function inviteUser(ctx: ServiceCtx, actor: ActingAs, input: { email: str
   checkOperatorOnly(input.role, isOperator)
   const created = createUser(ctx, { ...input, isOperator })
   audit(ctx, actor, 'user.invited', { type: 'user', id: created.user.id }, { role: created.user.role, isOperator: created.user.isOperator })
+  if (isOperator) audit(ctx, actor, 'user.operator_granted', { type: 'user', id: created.user.id }, { via: 'invite' })
   return created
 }
 
@@ -40,11 +41,13 @@ export function updateUser(ctx: ServiceCtx, actor: ActingAs, id: string, patch: 
   const changesOperator = patch.isOperator !== undefined && patch.isOperator !== user.isOperator
   const makesNone = patch.role === NO_CONTENT_ROLE && user.role !== NO_CONTENT_ROLE
   if ((changesOperator || makesNone) && !canGrantOperator(actor)) throw forbidden('Only an operator can change the operator setting.')
-  if (id === actor.id && ((patch.role && patch.role !== 'admin') || patch.status === 'deactivated')) {
+  // An operator keeps full access whatever their own role, so only the role of a plain admin is guarded.
+  if (id === actor.id && ((!actor.isOperator && patch.role && patch.role !== 'admin') || patch.status === 'deactivated')) {
     throw new AppError('invalid_state', "You can't remove your own admin access. Ask another admin.")
   }
   checkOperatorOnly(patch.role ?? user.role, patch.isOperator ?? user.isOperator)
   ctx.db.update(users).set(patch).where(eq(users.id, id)).run()
   if (patch.status === 'deactivated') revokeAllSessions(ctx, id)
   audit(ctx, actor, 'user.updated', { type: 'user', id }, patch as Record<string, unknown>)
+  if (changesOperator) audit(ctx, actor, patch.isOperator ? 'user.operator_granted' : 'user.operator_cleared', { type: 'user', id }, { via: 'update' })
 }

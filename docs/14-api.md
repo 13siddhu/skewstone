@@ -52,8 +52,8 @@ One shape for every error, written so the GUI can show `message` to a person as 
 | `POST /auth/password/reset-request` | Anyone | Always answers the same way, emails a link if the account exists |
 | `POST /auth/password/reset` | Reset token | New password, ends other sessions |
 | `GET /users` | Admin | List users |
-| `POST /users` | Admin | Invite a user with a role (sends an email) |
-| `PATCH /users/:id` | Admin | Change role, operator flag or status |
+| `POST /users` | Admin | Invite a user with a role (sends an email). `isOperator: true`, or the role `none` (an operator with no site role), needs an operator: anyone else gets 403 |
+| `PATCH /users/:id` | Admin | Change role or status. Setting or clearing `isOperator`, or setting the role `none`, needs an operator: anyone else gets 403, including on their own account |
 
 ### Pages
 

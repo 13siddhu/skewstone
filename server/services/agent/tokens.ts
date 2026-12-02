@@ -6,7 +6,7 @@ import { and, desc, eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { ALWAYS_ALLOW_MAX_DAYS, normaliseRules, type AgentRule } from '../../../shared/agent/rules'
 import { newId } from '../../../shared/ids'
-import { can } from '../../../shared/roles'
+import { actorOf, can } from '../../../shared/roles'
 import { agentTokens, sites, users } from '../../db/schema'
 import { audit } from '../audit'
 import { sha256, verifyPassword } from '../auth'
@@ -307,5 +307,5 @@ export function authenticateAgent(ctx: ServiceCtx, secret: string | null, ip: st
   if (!owner || owner.status !== 'active') throw new AppError('unauthenticated', INVALID)
   const last = token.lastUsedAt ? Date.parse(token.lastUsedAt) : 0
   if (ctx.now().getTime() - last > 60_000 || token.lastUsedIp !== ip) ctx.db.update(agentTokens).set({ lastUsedAt: iso(ctx), lastUsedIp: ip }).where(eq(agentTokens.id, token.id)).run()
-  return { token, actor: { id: owner.id, role: owner.role, isOperator: owner.isOperator, agent: { tokenId: token.id, tokenName: token.name } } }
+  return { token, actor: { ...actorOf(owner), agent: { tokenId: token.id, tokenName: token.name } } }
 }

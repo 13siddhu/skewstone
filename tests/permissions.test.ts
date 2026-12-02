@@ -51,6 +51,8 @@ describe('roles', () => {
     expect(can({ role: 'admin', isOperator: false }, 'site.rollback')).toBe(true)
     expect(can({ role: 'admin', isOperator: false }, 'system.read')).toBe(false)
     expect(can({ role: 'editor', isOperator: true }, 'system.read')).toBe(true)
-    expect(can({ role: 'editor', isOperator: true }, 'review.decide')).toBe(false)
+    // The operator is god mode: every action, whatever the role (ADR 0007, amended 2 Dec 2026).
+    expect(can({ role: 'editor', isOperator: true }, 'review.decide')).toBe(true)
+    expect(can({ role: 'editor', isOperator: true }, 'users.manage')).toBe(true)
   })
 })

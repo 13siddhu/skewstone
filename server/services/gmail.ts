@@ -9,7 +9,7 @@ import { iso, type ActingAs, type ServiceCtx } from './context'
 import type { EmailMessage, Mailer } from './email'
 import { AppError, forbidden } from './errors'
 import { readSettings } from '../../shared/settings'
-import { can } from '../../shared/roles'
+import { actorOf, can } from '../../shared/roles'
 
 export const GMAIL_SEND_SCOPE = 'https://www.googleapis.com/auth/gmail.send'
 export const GMAIL_EMAIL_SCOPE = 'https://www.googleapis.com/auth/userinfo.email'
@@ -160,7 +160,7 @@ export async function finishGoogleConnect(ctx: ServiceCtx, actor: ActingAs | und
   }
   const state = readState(input.state, key)
   const user = ctx.db.select().from(users).where(eq(users.id, state.userId)).get()
-  if (!user || user.status !== 'active' || !can({ role: user.role, isOperator: user.isOperator }, 'settings.manage')) {
+  if (!user || user.status !== 'active' || !can(user, 'settings.manage')) {
     throw forbidden('That Google sign-in is no longer valid.')
   }
   if (actor && actor.id !== user.id) throw forbidden('That Google sign-in was started by someone else.')
@@ -200,7 +200,7 @@ export async function finishGoogleConnect(ctx: ServiceCtx, actor: ActingAs | und
   const settings = readSettings(site.settings)
   const mail = { ...settings.mail, googleAccount: email, from: settings.mail.from ?? email }
   ctx.db.update(sites).set({ settings: { ...settings, mail } }).where(eq(sites.id, ctx.siteId)).run()
-  const as: ActingAs = { id: user.id, role: user.role, isOperator: user.isOperator }
+  const as: ActingAs = actorOf(user)
   audit(ctx, as, 'mail.google_connected', { type: 'site', id: ctx.siteId }, { email })
   return { email }
 }

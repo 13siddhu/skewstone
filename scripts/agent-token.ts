@@ -18,6 +18,7 @@ import { readFileSync } from 'node:fs'
 import { createInterface } from 'node:readline'
 import { eq } from 'drizzle-orm'
 import { openDb } from '../server/db/client'
+import { actorOf, can } from '../shared/roles'
 import { loadMigrationsFromDir } from '../server/db/migrations-fs'
 import { users } from '../server/db/schema'
 import type { ActingAs, ServiceCtx } from '../server/services/context'
@@ -68,8 +69,8 @@ const ctx: ServiceCtx = { db, siteId: site!.id, registry: createDefaultRegistry(
 
 const adminEmail = (arg('--admin') ?? process.env.SEED_ADMIN_EMAIL ?? 'admin@example.org').toLowerCase()
 const adminRow = db.select().from(users).where(eq(users.email, adminEmail)).get()
-if (!adminRow || adminRow.role !== 'admin') fail(`No admin with the email ${adminEmail}. Pass --admin you@example.org.`)
-const admin: ActingAs = { id: adminRow!.id, role: adminRow!.role, isOperator: adminRow!.isOperator }
+if (!adminRow || !can(adminRow, 'users.manage')) fail(`No admin with the email ${adminEmail}. Pass --admin you@example.org.`)
+const admin: ActingAs = actorOf(adminRow!)
 
 if (command === 'create') {
   const name = arg('--name') ?? fail('Give --name "Claude, emergencies".')

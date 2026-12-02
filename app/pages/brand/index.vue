@@ -3,6 +3,7 @@ import { api, ApiError } from '../../utils/api'
 import { can } from '#shared/roles'
 import { defaultBrandDoc, type BrandDoc, type BrandTokens } from '#shared/brand'
 import { logoPillColour, themeCssFromTokens } from '#shared/theme-css'
+import { THEMES, THEME_KEYS } from '#shared/themes'
 import { scopeThemeCss } from '../../utils/theme-css'
 import { mediaFileUrl, type MediaItem } from '../../utils/media'
 import { statusLabel, type WorkflowState } from '#shared/workflow'
@@ -321,7 +322,13 @@ onBeforeUnmount(() => {
         </section>
         <section class="rounded-xl border border-gray-200/90 bg-white p-5 dark:border-gray-800 dark:bg-gray-900">
           <h2 class="mt-0 mb-3 text-base font-semibold text-gray-900 dark:text-white">Theme</h2>
-          <p class="text-sm text-gray-600 dark:text-gray-400">This site uses the default theme. One theme per site in v1. A later full theme can change section layouts as well as colours.</p>
+          <div class="space-y-2">
+            <label v-for="key in THEME_KEYS" :key="key" class="flex items-start gap-2 text-sm text-gray-800 dark:text-gray-200">
+              <input type="radio" name="sb-theme" class="mt-1" :value="key" :checked="doc.theme === key" :disabled="!canEdit" @change="patch({ theme: key })" />
+              <span><strong>{{ THEMES[key].label }}</strong><br /><span class="text-gray-600 dark:text-gray-400">{{ THEMES[key].description }}</span></span>
+            </label>
+            <p class="text-xs text-gray-500 dark:text-gray-400">The theme sits under your site-wide CSS, so anything in Custom CSS still wins.</p>
+          </div>
         </section>
         <section v-if="contrastWarnings.length" class="rounded-xl border border-amber-200 bg-amber-50 p-5 dark:border-amber-500/30 dark:bg-amber-500/10">
           <h2 class="mt-0 mb-3 text-base font-semibold text-gray-900 dark:text-white">Contrast</h2>

@@ -14,7 +14,7 @@ import { pages, users } from '../../server/db/schema'
 import { editBrand, getBrand } from '../../server/services/brand'
 import type { ActingAs, ServiceCtx } from '../../server/services/context'
 import { runJobsOnce, type JobHandlers } from '../../server/services/jobs'
-import { createMediaRenditionsHandler } from '../../server/services/media'
+import { createMediaRenditionsHandler, getMedia, updateMedia } from '../../server/services/media'
 import { applyPageOps, createPage, getPage } from '../../server/services/pages'
 import { applyPluginRegistry } from '../../server/services/plugins/load'
 import { createPublishHandler } from '../../server/services/publish'
@@ -93,10 +93,16 @@ if (!pageBySlug['winter-appeal']) {
     { op: 'add_block', block: { id, type, props } } as Op,
     ...(css ? [{ op: 'set_block_css', blockId: id, css } as Op] : []),
   ]
+  // Frame the hero photo by its focal point (40% down), not per-section CSS.
+  {
+    const hero = img('unloading donated fruit')
+    const row = getMedia(ctx, hero.media).media
+    if (row.width && row.height) updateMedia(ctx, actor, hero.media, { focalX: Math.round(row.width / 2), focalY: Math.round(row.height * 0.4) })
+  }
   const ops: Op[] = [
     ...existing,
     { op: 'set_seo', title: 'Winter appeal', description: 'Help fill the Harbour Lane shelves this winter. A sample appeal page for the Skewstone demo.' } as Op,
-    ...add('b_wahero1', 'Hero', { heading: 'Fill the winter shelves', subheading: 'Cold months mean more knocks on the pantry door. Help us keep the shelves full until spring.', image: img('unloading donated fruit'), cta: { label: 'Give to the appeal', href: '#donate' }, tone: 'primary', mode: 'image' }, '&{min-height:min(88vh,52rem)}.hero-media img{object-position:center 40%}@media (max-width:700px){&{min-height:min(80svh,36rem)}}'),
+    ...add('b_wahero1', 'Hero', { heading: 'Fill the winter shelves', subheading: 'Cold months mean more knocks on the pantry door. Help us keep the shelves full until spring.', image: img('unloading donated fruit'), cta: { label: 'Give to the appeal', href: '#donate' }, tone: 'primary', mode: 'image', size: 'tall' }),
     ...add('b_wastats', 'Stats', { heading: 'Last winter on Harbour Lane (sample figures)', items: [{ value: '1,800', label: 'bags packed between November and February' }, { value: '3×', label: 'more first-time visitors in January' }, { value: '£12', label: 'keeps a family in staples for a week' }], background: 'warm' }),
     ...add('b_wastory', 'TextAndImage', { heading: 'Why winter is different', content: doc('Heating bills go up and the shelves go down. In a sample winter the pantry sees three times as many first-time visitors in January as in July.', 'Every gift to this appeal goes on the shelf the same week: rice, tins, cereal and fresh fruit from Riverside shops. The figures on this page are examples for the demo.'), image: img('volunteers offering food'), layout: 'image-right', background: 'card' }),
     ...add('b_watiers', 'gift-tiers/Tiers', { heading: 'Choose your gift (sample amounts)', currency: '£', tiers: [{ name: 'Warm breakfasts', amount: '12', detail: 'Porridge, milk and fruit for a family for a week' }, { name: 'A winter bag', amount: '30', detail: 'Tins, pasta, rice and a hot-drinks box' }, { name: 'A month of staples', amount: '75', detail: 'Keeps one cupboard stocked until February' }] }),

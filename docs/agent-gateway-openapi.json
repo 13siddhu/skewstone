@@ -391,7 +391,7 @@
       "get": {
         "operationId": "list_components",
         "summary": "The section types a page can be built from, with guidance and the exact props of each.",
-        "description": "The section types a page can be built from, with guidance and the exact props of each. Returns every section type: what it is for, when to use and avoid it, how to fill its fields, a good example, an optional `plugin_author_hint`, and its JSON Schema.\nUse when: Before add_component, edit_component or create_page with sections. You are unsure which section type fits.\nNot when: You are only changing words or links: edit_text, remove_link and replace_link need no section knowledge.\nEffect: Nothing changes. Safe to call at any time.\nWho: Read-only tokens too.\nReturns: `components[]` with `type`, `purpose`, `use_when`, `avoid_when`, `good_example_props`, `props_schema`. A plugin also has `trust` (Official or Self-installed). Its `purpose` is the package describe when there is no core guide.\nExample: {}",
+        "description": "The section types a page can be built from, with guidance and the exact props of each. Returns every section type: what it is for, when to use and avoid it, how to fill its fields, a good example, an optional `plugin_author_hint`, and its JSON Schema. It is large: ask for `detail: \"summary\"` first, then `types` for the ones you use.\nUse when: Before add_component, edit_component or create_page with sections. You are unsure which section type fits.\nNot when: You are only changing words or links: edit_text, remove_link and replace_link need no section knowledge.\nEffect: Nothing changes. Safe to call at any time.\nWho: Read-only tokens too.\nReturns: `components[]` with `type`, `purpose`, `use_when`, `avoid_when`, `good_example_props`, `props_schema`. A plugin also has `trust` (Official or Self-installed). Its `purpose` is the package describe when there is no core guide. Summary: `type`, `label`, `category`, `purpose`, `trust`, `fields` (* = required).\nExample: {\"detail\":\"summary\"}",
         "tags": [
           "Read"
         ],
@@ -402,7 +402,7 @@
         ],
         "responses": {
           "200": {
-            "description": "`components[]` with `type`, `purpose`, `use_when`, `avoid_when`, `good_example_props`, `props_schema`. A plugin also has `trust` (Official or Self-installed). Its `purpose` is the package describe when there is no core guide.",
+            "description": "`components[]` with `type`, `purpose`, `use_when`, `avoid_when`, `good_example_props`, `props_schema`. A plugin also has `trust` (Official or Self-installed). Its `purpose` is the package describe when there is no core guide. Summary: `type`, `label`, `category`, `purpose`, `trust`, `fields` (* = required).",
             "content": {
               "application/json": {
                 "schema": {
@@ -437,8 +437,43 @@
             "$ref": "#/components/responses/Error500"
           }
         },
-        "x-example-input": {},
-        "parameters": []
+        "x-example-input": {
+          "detail": "summary"
+        },
+        "parameters": [
+          {
+            "name": "detail",
+            "in": "query",
+            "required": false,
+            "description": "\"summary\": type, label, purpose and field names only (small). \"full\" (default) adds guidance, an example and the JSON Schema.",
+            "schema": {
+              "default": "full",
+              "description": "\"summary\": type, label, purpose and field names only (small). \"full\" (default) adds guidance, an example and the JSON Schema.",
+              "type": "string",
+              "enum": [
+                "summary",
+                "full"
+              ]
+            }
+          },
+          {
+            "name": "types",
+            "in": "query",
+            "required": false,
+            "description": "Only these section types, e.g. [\"Hero\", \"gift-tiers/Tiers\"].",
+            "schema": {
+              "description": "Only these section types, e.g. [\"Hero\", \"gift-tiers/Tiers\"].",
+              "minItems": 1,
+              "maxItems": 60,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              }
+            }
+          }
+        ]
       }
     },
     "/page-types": {
@@ -2417,7 +2452,7 @@
       "post": {
         "operationId": "create_page",
         "summary": "Create a new page as a draft.",
-        "description": "Create a new page as a draft. Creates a page of a page type with optional starting sections. The page is a draft and not on the site. It is not added to any menu: use add_menu_item for that.\nUse when: The person asks for a new page.\nNot when: The page already exists: use get_page and edit it. The page needs a donation form: agents cannot add one.\nFirst: list_page_types for the page_type. list_pages in case a similar page exists.\nEffect: Creates the page. It is saved as a DRAFT inside a change. Nothing on the live site changes until the change is published (publish_change). An agent has no tool to unpublish or delete a page afterwards: use discard_change before publishing, undo_change after, or ask an admin.\nWho: Draft tokens. Rule action: \"create_page\".\nReturns: The change reply (see REPLIES in the server instructions) plus `result` (what this call did). `result.page_id` and `result.path`.\nExample: {\"title\":\"Our volunteers\",\"page_type\":\"standard\",\"sections\":[{\"type\":\"RichText\",\"props\":{\"content\":{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Thank you to everyone who gives their time.\"}]}]}}}],\"reason\":\"The owner asked for a volunteers page.\"}",
+        "description": "Create a new page as a draft. Creates a page of a page type with optional starting sections. The page is a draft and not on the site. It is not added to any menu: use add_menu_item for that.\nUse when: The person asks for a new page.\nNot when: The page already exists: use get_page and edit it.\nFirst: list_page_types for the page_type. list_pages in case a similar page exists.\nEffect: Creates the page. It is saved as a DRAFT inside a change. Nothing on the live site changes until the change is published (publish_change). An agent has no tool to unpublish or delete a page afterwards: use discard_change before publishing, undo_change after, or ask an admin.\nWho: Draft tokens. Rule action: \"create_page\".\nReturns: The change reply (see REPLIES in the server instructions) plus `result` (what this call did). `result.page_id` and `result.path`.\nExample: {\"title\":\"Our volunteers\",\"page_type\":\"standard\",\"sections\":[{\"type\":\"RichText\",\"props\":{\"content\":{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Thank you to everyone who gives their time.\"}]}]}}}],\"reason\":\"The owner asked for a volunteers page.\"}",
         "tags": [
           "Edit (drafts)"
         ],
@@ -2612,7 +2647,7 @@
       "post": {
         "operationId": "create_pages",
         "summary": "Build several new pages (and menu entries) as one draft change.",
-        "description": "Build several new pages (and menu entries) as one draft change. Creates 1 to 12 new pages in ONE change, each with a page type and starting sections, optionally under an existing page (parent_path) or an earlier page in the call (parent_ref), and optionally added to a menu. All or nothing: if anything is invalid, nothing is created.\nUse when: The person asks for a site, a section or more than one new page. You want the person to review the whole set together.\nNot when: Only one page is needed: use create_page. The pages already exist: edit them. A page needs a donation form or embed: agents cannot add those. Leave a placeholder paragraph and tell the person.\nFirst: get_site, list_page_types, list_components and list_pages (no duplicates). Agree titles, order and menu entries with the person.\nEffect: Creates the pages, and edits a menu if you asked for menu entries. It is saved as a DRAFT inside a change. Nothing on the live site changes until the change is published (publish_change). Only an admin can delete a page afterwards. Not enforced, just good practice: for a big change or several pages, show the person a preview and get a yes before publishing.\nWho: Draft tokens. Rule action: \"create_page\".\nReturns: The change reply (see REPLIES in the server instructions) plus `result` (what this call did). `result.pages_created` (each with ref, page_id, path, title and added_to_menu), `result.menus_edited`.\nErrors: validation_failed: Nothing was created. The message names the page and the problem. Fix it and send the whole list again.\nExample: {\"pages\":[{\"ref\":\"about\",\"title\":\"About us\",\"page_type\":\"standard\",\"menu\":{\"label\":\"About\"}},{\"title\":\"Our team\",\"page_type\":\"standard\",\"parent_ref\":\"about\",\"menu\":{\"label\":\"Our team\",\"under_label\":\"About\"}}],\"reason\":\"The owner asked for an About area with a Team page.\"}",
+        "description": "Build several new pages (and menu entries) as one draft change. Creates 1 to 12 new pages in ONE change, each with a page type and starting sections, optionally under an existing page (parent_path) or an earlier page in the call (parent_ref), and optionally added to a menu. All or nothing: if anything is invalid, nothing is created.\nUse when: The person asks for a site, a section or more than one new page. You want the person to review the whole set together.\nNot when: Only one page is needed: use create_page. The pages already exist: edit them. A page needs a donation form or embed that is not registered yet: register it first with create_embed (site_ops tools), then use its id in a DonationEmbed or Embed section. list_embeds shows the ones already registered.\nFirst: get_site, list_page_types, list_components and list_pages (no duplicates). Agree titles, order and menu entries with the person.\nEffect: Creates the pages, and edits a menu if you asked for menu entries. It is saved as a DRAFT inside a change. Nothing on the live site changes until the change is published (publish_change). Only an admin can delete a page afterwards. Not enforced, just good practice: for a big change or several pages, show the person a preview and get a yes before publishing.\nWho: Draft tokens. Rule action: \"create_page\".\nReturns: The change reply (see REPLIES in the server instructions) plus `result` (what this call did). `result.pages_created` (each with ref, page_id, path, title and added_to_menu), `result.menus_edited`.\nErrors: validation_failed: Nothing was created. The message names the page and the problem. Fix it and send the whole list again.\nExample: {\"pages\":[{\"ref\":\"about\",\"title\":\"About us\",\"page_type\":\"standard\",\"menu\":{\"label\":\"About\"}},{\"title\":\"Our team\",\"page_type\":\"standard\",\"parent_ref\":\"about\",\"menu\":{\"label\":\"Our team\",\"under_label\":\"About\"}}],\"reason\":\"The owner asked for an About area with a Team page.\"}",
         "tags": [
           "Edit (drafts)"
         ],
@@ -3528,8 +3563,8 @@
     "/edits/header": {
       "post": {
         "operationId": "set_header",
-        "summary": "Change the header small link, see-through setting, or the heart on the existing Donate button.",
-        "description": "Change the header small link, see-through setting, or the heart on the existing Donate button. Changes the site-wide header. Only the fields you give change. utility is the small link above the bar: a label plus url or page_id (not both), and null removes it. That link has no heart. over_hero true makes the header see-through over a hero; false makes it solid. icon \"heart\" or null draws or removes the heart on the Donate button that is already there. It never creates or removes that button, and it never changes the button's words or where it goes. If you send icon and there is no Donate button, the call fails and nothing is written. Style, menu, colours and the logo stay with people.\nUse when: The person asked for a small link above the header, or to remove it. The header should sit see-through over the hero, or go back to solid. The existing Donate button should show a heart, or lose it.\nNot when: Creating, removing or rewriting the Donate button: a person does that in the builder. Menu items: use the menu tools. Colours, the logo or the header style: a person does that in the builder. A heart on the small utility link: that link has no icon.\nFirst: get_site_part with kind \"header\", so you see the Donate button and the small link as they are now. The site must already have a header. Agents cannot create one. Words and addresses must come from the person. Do not invent them.\nEffect: Changes the header. It is saved as a DRAFT inside a change. Nothing on the live site changes until the change is published (publish_change).\nWho: Draft tokens. Rule action: \"edit_header\".\nReturns: The change reply (see REPLIES in the server instructions) plus `result` (what this call did). `result.changed` (the fields changed) and `result.header_now`.\nExample: {\"utility\":{\"label\":\"Report an animal\",\"url\":\"/report\"},\"reason\":\"The owner asked for a small report link in the header.\"}",
+        "summary": "Change the header: its button (Donate, Give), the heart, the small link, see-through, style, colours (light or dark) and menu.",
+        "description": "Change the header: its button (Donate, Give), the heart, the small link, see-through, style, colours (light or dark) and menu. Changes the site-wide header, with the same rights as its owner in the builder. Only the fields you give change. button creates, replaces or (null) removes the header button: a label plus url or page_id (not both), optionally icon \"heart\". icon alone changes only the heart on the button that is there. utility is the small link above the bar (no icon). over_hero true makes the header see-through over a hero. style is the layout (simple, centred, mega, hamburger), appearance is light or dark, and menu_key picks an existing menu. The logo and brand colours are edit_brand.\nUse when: The person asked for a Donate or Give button in the header, or to change or remove it. The person asked for a small link above the header, or to remove it. The header should sit see-through over the hero, or go back to solid. The person asked for a different header layout, a dark or light header, or a different menu in it.\nNot when: Menu items: use the menu tools. The logo or brand colours: use edit_brand. A heart on the small utility link: that link has no icon.\nFirst: get_site_part with kind \"header\", so you see the button, the small link, the style and the menu as they are now. The site must already have a header. Agents cannot create the header part itself. Words and addresses must come from the person. Do not invent them.\nEffect: Changes the header. It is saved as a DRAFT inside a change. Nothing on the live site changes until the change is published (publish_change).\nWho: Draft tokens. Rule action: \"edit_header\".\nReturns: The change reply (see REPLIES in the server instructions) plus `result` (what this call did). `result.changed` (the fields changed) and `result.header_now`.\nExample: {\"button\":{\"label\":\"Give food\",\"page_id\":\"pg_01KABCDEFGHJKMNPQRSTVWXYZ0\",\"icon\":\"heart\"},\"over_hero\":true,\"reason\":\"The owner asked for a Give food button with a heart, over the hero.\"}",
         "tags": [
           "Edit (drafts)"
         ],
@@ -3576,11 +3611,13 @@
           }
         },
         "x-example-input": {
-          "utility": {
-            "label": "Report an animal",
-            "url": "/report"
+          "button": {
+            "label": "Give food",
+            "page_id": "pg_01KABCDEFGHJKMNPQRSTVWXYZ0",
+            "icon": "heart"
           },
-          "reason": "The owner asked for a small report link in the header."
+          "over_hero": true,
+          "reason": "The owner asked for a Give food button with a heart, over the hero."
         },
         "requestBody": {
           "required": true,
@@ -3626,8 +3663,55 @@
                     "description": "True: the header is see-through over a hero at the top of the page, and solid once the page is scrolled. False: the normal solid header. Leave out to keep the current setting. Without JavaScript the header stays solid either way.",
                     "type": "boolean"
                   },
+                  "button": {
+                    "description": "The header button (usually Donate or Give): { \"label\", \"url\" } or { \"label\", \"page_id\" }, optionally with icon \"heart\". It creates the button if there is none, or replaces its words, target and heart. null removes the button. Leave out to keep it.",
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "label": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 30,
+                            "description": "The words on the button (1 to 30 characters), for example \"Donate\" or \"Give food\"."
+                          },
+                          "url": {
+                            "description": "An address starting with https://, http://, mailto:, tel: or /.",
+                            "type": "string",
+                            "maxLength": 2048
+                          },
+                          "page_id": {
+                            "description": "The id of a page on this site, instead of url. Use list_pages for ids.",
+                            "type": "string",
+                            "maxLength": 80
+                          },
+                          "icon": {
+                            "description": "\"heart\" draws a small heart before the words. null or left out: no heart.",
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "heart"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "label"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
                   "icon": {
-                    "description": "\"heart\" draws a small heart on the Donate button that is already on the header. null removes that heart. It does not create or remove the button, and it does not change the button's words or where it goes. If the header has no Donate button, the call fails and nothing is changed.",
+                    "description": "\"heart\" draws a small heart on the header button. null removes that heart. Only the heart changes. If the header has no button (and you are not adding one with `button`), the call fails and nothing is changed.",
                     "anyOf": [
                       {
                         "type": "string",
@@ -3639,6 +3723,30 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "style": {
+                    "description": "The header layout: \"simple\" (Logo and links in a row, with dropdowns for sub-items.) \"centred\" (Logo above the menu, centred.) \"mega\" (Wide dropdown panels for sub-items, still from the same menu tree.) \"hamburger\" (A Menu button on every screen, including computers.) Leave out to keep it.",
+                    "type": "string",
+                    "enum": [
+                      "simple",
+                      "centred",
+                      "mega",
+                      "hamburger"
+                    ]
+                  },
+                  "appearance": {
+                    "description": "\"light\" is the bar on the page background. \"dark\" is the bar on the brand's dark ink colour with light text. Leave out to keep it.",
+                    "type": "string",
+                    "enum": [
+                      "light",
+                      "dark"
+                    ]
+                  },
+                  "menu_key": {
+                    "description": "The key of an existing menu that the header shows. Use get_site_part with kind \"menu\" for the keys. Leave out to keep it.",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40
                   },
                   "change_id": {
                     "description": "An open change id from an earlier edit, to add this edit to it (previewed and published together). Leave out to start a new change; changes that are published, discarded or undone cannot be added to.",
@@ -3664,11 +3772,13 @@
                 "additionalProperties": false
               },
               "example": {
-                "utility": {
-                  "label": "Report an animal",
-                  "url": "/report"
+                "button": {
+                  "label": "Give food",
+                  "page_id": "pg_01KABCDEFGHJKMNPQRSTVWXYZ0",
+                  "icon": "heart"
                 },
-                "reason": "The owner asked for a small report link in the header."
+                "over_hero": true,
+                "reason": "The owner asked for a Give food button with a heart, over the hero."
               }
             }
           }
@@ -3678,8 +3788,8 @@
     "/edits/footer": {
       "post": {
         "operationId": "set_footer",
-        "summary": "Change the footer words, contact, social links, tagline, layout, menus or charity number.",
-        "description": "Change the footer words, contact, social links, tagline, layout, menus or charity number. Changes the site-wide footer. Only the fields you give change. You can set the layout (\"simple\" or \"columns\"), the tagline, the column headings, which existing menu fills the links column (links_menu_key) or the legal links (legal_menu_key), the small print and the charity number. null or \"\" clears a menu key. You cannot change colours or the logo: those stay with people in the builder. Links inside those menus are menu items: use the menu tools.\nUse when: The contact email, phone or address changed. A social profile was added, moved or closed. The about text, tagline, small print or charity number needs new words. The footer links or legal links should show a menu that already exists.\nNot when: A link in the footer links column: those are a menu (get_site_part kind \"footer\" shows linksMenuKey; use the menu tools). Colours or the logo: a person does that in the builder.\nFirst: get_site_part with kind \"footer\", so you see what is there now (especially the social list, which you send back whole). Contact details and charity numbers must come from the person, word for word. Never guess them.\nEffect: Changes the footer. It is saved as a DRAFT inside a change. Nothing on the live site changes until the change is published (publish_change).\nWho: Draft tokens. Rule action: \"edit_footer\".\nReturns: The change reply (see REPLIES in the server instructions) plus `result` (what this call did). `result.changed` (the fields changed) and `result.footer_now`.\nExample: {\"contact\":{\"phone\":\"+91 98290 00000\"},\"reason\":\"The owner gave the new helpline number for the footer.\"}",
+        "summary": "Change the footer words, contact, social links, tagline, layout, appearance (light or dark), menus or charity number.",
+        "description": "Change the footer words, contact, social links, tagline, layout, appearance (light or dark), menus or charity number. Changes the site-wide footer. Only the fields you give change. You can set the layout (\"simple\" or \"columns\"), the appearance (\"light\" or \"dark\"), the tagline, the column headings, which existing menu fills the links column (links_menu_key) or the legal links (legal_menu_key), the small print and the charity number. null or \"\" clears a menu key. The logo and brand colours are edit_brand. Links inside those menus are menu items: use the menu tools.\nUse when: The contact email, phone or address changed. A social profile was added, moved or closed. The about text, tagline, small print or charity number needs new words. The footer links or legal links should show a menu that already exists. The person wants a dark or light footer.\nNot when: A link in the footer links column: those are a menu (get_site_part kind \"footer\" shows linksMenuKey; use the menu tools). The logo or brand colours: use edit_brand.\nFirst: get_site_part with kind \"footer\", so you see what is there now (especially the social list, which you send back whole). Contact details and charity numbers must come from the person, word for word. Never guess them.\nEffect: Changes the footer. It is saved as a DRAFT inside a change. Nothing on the live site changes until the change is published (publish_change).\nWho: Draft tokens. Rule action: \"edit_footer\".\nReturns: The change reply (see REPLIES in the server instructions) plus `result` (what this call did). `result.changed` (the fields changed) and `result.footer_now`.\nExample: {\"contact\":{\"phone\":\"+91 98290 00000\"},\"reason\":\"The owner gave the new helpline number for the footer.\"}",
         "tags": [
           "Edit (drafts)"
         ],
@@ -3836,6 +3946,14 @@
                     "enum": [
                       "simple",
                       "columns"
+                    ]
+                  },
+                  "appearance": {
+                    "description": "\"light\" is the footer on the page background. \"dark\" is the footer on the brand's dark ink colour with light text. Leave out to keep it.",
+                    "type": "string",
+                    "enum": [
+                      "light",
+                      "dark"
                     ]
                   },
                   "tagline": {
@@ -4086,8 +4204,8 @@
     "/media/imports": {
       "post": {
         "operationId": "import_media",
-        "summary": "Import a photo into the media library from a public address (runs in the background).",
-        "description": "Import a photo into the media library from a public address (runs in the background). Checks the address and queues a background import, then returns an import_id straight away. The server downloads the file (public https only, up to 25 MB, JPEG, PNG, WebP, AVIF or SVG), checks it really is an image, removes hidden data such as GPS location, and adds it to the library with your alt text. If the same photo is already there, you get that one back instead of a copy.\nUse when: The person gave you the address of a photo to use. Building pages that need photos the person has online.\nNot when: The photo is already in the library: use list_media. You found a photo on some other website and nobody gave it to you: do not import photos you have no right to use. Ask the person. It is a video: only photos can be imported by address.\nFirst: Make sure the person has the right to use the photo (their own, or they say it is licensed). Write alt text that describes what is visible, or set decorative: true.\nEffect: Needs a token with DRAFT access. No rule or approval is needed: the media library is open to draft tokens. The photo is added to the library only. Nothing on the live site changes until a page that uses it is published through the normal change rules.\nWho: Draft tokens. No rule needed; a photo goes live only on a published page.\nReturns: `import_id`, `status` (\"queued\") and `next_steps`. Then call get_media_import.\nErrors: validation_failed: The address is not public https, has a user name or password in it, or points inside a private network; or alt text is missing. Fix and call again. rate_limited: Ten imports are already waiting for this token. Wait for them with get_media_import.\nExample: {\"url\":\"https://example.org/photos/rescued-dog.jpg\",\"alt\":\"A brown street dog with a bandaged leg resting on a blanket.\",\"reason\":\"The owner sent this photo for the new Our Animals page.\"}",
+        "summary": "Import photos into the media library from public addresses, one or up to 25 per call (runs in the background).",
+        "description": "Import photos into the media library from public addresses, one or up to 25 per call (runs in the background). Checks each address and queues a background import, returning import ids at once. The server fetches the file (public https only, up to 25 MB, JPEG, PNG, WebP, AVIF or SVG), checks it is an image, strips hidden data such as GPS, and adds it with your alt text and optional focal point. A photo already in the library comes back instead of a copy.\nUse when: The person gave you addresses of photos to use.\nNot when: It is already in the library: list_media. Nobody gave you the photo: do not import photos you have no right to use. It is a video.\nFirst: Make sure the person has the right to use the photo. Alt text describing what is visible, or decorative: true.\nEffect: DRAFT tokens, no rule or approval. Library only: nothing goes live until a published page uses the photo.\nWho: Draft tokens. No rule needed; a photo goes live only on a published page.\nReturns: `import_id`, `status` (\"queued\") and `next_steps`; with `items`, `imports[]` (each `url`, `import_id`) instead of `import_id`. Then call get_media_import.\nErrors: validation_failed: The address is not public https, has a user name or password in it, or points inside a private network; or alt text is missing. Fix and call again. rate_limited: Fifty imports are already waiting for this token. Wait for them with get_media_import.\nExample: {\"url\":\"https://example.org/photos/rescued-dog.jpg\",\"alt\":\"A brown street dog with a bandaged leg resting on a blanket.\",\"reason\":\"The owner sent this photo for the new Our Animals page.\"}",
         "tags": [
           "Edit (drafts)"
         ],
@@ -4098,7 +4216,7 @@
         ],
         "responses": {
           "200": {
-            "description": "`import_id`, `status` (\"queued\") and `next_steps`. Then call get_media_import.",
+            "description": "`import_id`, `status` (\"queued\") and `next_steps`; with `items`, `imports[]` (each `url`, `import_id`) instead of `import_id`. Then call get_media_import.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4173,6 +4291,98 @@
                     "minLength": 1,
                     "maxLength": 120
                   },
+                  "focal": {
+                    "type": "object",
+                    "properties": {
+                      "x": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 100,
+                        "description": "0 (left) to 100 (right)."
+                      },
+                      "y": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 100,
+                        "description": "0 (top) to 100 (bottom)."
+                      }
+                    },
+                    "required": [
+                      "x",
+                      "y"
+                    ],
+                    "additionalProperties": false,
+                    "description": "Point to keep in view when the photo is cropped to fit (the subject), in percent from the top-left.",
+                    "examples": [
+                      {
+                        "x": 50,
+                        "y": 30
+                      }
+                    ]
+                  },
+                  "items": {
+                    "description": "Up to 25 photos, each { url, alt or decorative, filename?, focal? }. Instead of url.",
+                    "minItems": 1,
+                    "maxItems": 25,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "url": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 2048
+                        },
+                        "alt": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 250,
+                          "description": "What the photo shows. Required unless decorative."
+                        },
+                        "decorative": {
+                          "type": "boolean"
+                        },
+                        "filename": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 120
+                        },
+                        "focal": {
+                          "type": "object",
+                          "properties": {
+                            "x": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 100,
+                              "description": "0 (left) to 100 (right)."
+                            },
+                            "y": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 100,
+                              "description": "0 (top) to 100 (bottom)."
+                            }
+                          },
+                          "required": [
+                            "x",
+                            "y"
+                          ],
+                          "additionalProperties": false,
+                          "description": "Point to keep in view when the photo is cropped to fit (the subject), in percent from the top-left.",
+                          "examples": [
+                            {
+                              "x": 50,
+                              "y": 30
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "url"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
                   "reason": {
                     "type": "string",
                     "minLength": 5,
@@ -4184,7 +4394,6 @@
                   }
                 },
                 "required": [
-                  "url",
                   "reason"
                 ],
                 "additionalProperties": false
@@ -4193,6 +4402,322 @@
                 "url": "https://example.org/photos/rescued-dog.jpg",
                 "alt": "A brown street dog with a bandaged leg resting on a blanket.",
                 "reason": "The owner sent this photo for the new Our Animals page."
+              }
+            }
+          }
+        }
+      }
+    },
+    "/media/uploads": {
+      "post": {
+        "operationId": "upload_media",
+        "summary": "Upload photo files (base64), up to 20 per call, with alt text and optional focal point.",
+        "description": "Upload photo files (base64), up to 20 per call, with alt text and optional focal point. Adds each file to the library like the builder upload (type checked from the bytes, GPS and other hidden data removed), with its alt text and optional focal point. A photo already there comes back as that one. A bad file fails on its own.\nUse when: The person gave you photo files, not web addresses.\nNot when: The photo is at a public address: import_media. It is already in the library: list_media.\nFirst: Make sure the person has the right to use the photos. Alt text for each, or decorative: true.\nEffect: DRAFT tokens, no rule or approval. Library only: nothing goes live until a published page uses the photo.\nWho: Draft tokens. No rule needed; a photo goes live only on a published page.\nReturns: `uploaded`, `failed`, `results[]` (each `filename`, `status` done or failed, `duplicate`, `media` as in list_media, or `error`) and `next_steps`.\nErrors: validation_failed: Missing alt text, bad base64, or over 20 MB in all. Nothing was uploaded.\nExample: {\"files\":[{\"filename\":\"team.jpg\",\"data_base64\":\"/9j/4AAQ...\",\"alt\":\"Three volunteers packing food.\",\"focal\":{\"x\":50,\"y\":35}}],\"reason\":\"Photos for the About page.\"}",
+        "tags": [
+          "Edit (drafts)"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`uploaded`, `failed`, `results[]` (each `filename`, `status` done or failed, `duplicate`, `media` as in list_media, or `error`) and `next_steps`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        },
+        "x-example-input": {
+          "files": [
+            {
+              "filename": "team.jpg",
+              "data_base64": "/9j/4AAQ...",
+              "alt": "Three volunteers packing food.",
+              "focal": {
+                "x": 50,
+                "y": 35
+              }
+            }
+          ],
+          "reason": "Photos for the About page."
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "files": {
+                    "minItems": 1,
+                    "maxItems": 20,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "filename": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 120,
+                          "description": "File name with extension.",
+                          "examples": [
+                            "volunteers.jpg"
+                          ]
+                        },
+                        "data_base64": {
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "The file, base64 (no data: prefix). JPEG, PNG, WebP, AVIF or SVG."
+                        },
+                        "alt": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 250,
+                          "description": "What the photo shows. Required unless decorative."
+                        },
+                        "decorative": {
+                          "type": "boolean"
+                        },
+                        "focal": {
+                          "type": "object",
+                          "properties": {
+                            "x": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 100,
+                              "description": "0 (left) to 100 (right)."
+                            },
+                            "y": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 100,
+                              "description": "0 (top) to 100 (bottom)."
+                            }
+                          },
+                          "required": [
+                            "x",
+                            "y"
+                          ],
+                          "additionalProperties": false,
+                          "description": "Point to keep in view when the photo is cropped to fit (the subject), in percent from the top-left.",
+                          "examples": [
+                            {
+                              "x": 50,
+                              "y": 30
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "filename",
+                        "data_base64"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "description": "1 to 20 files, under 20 MB together."
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 5,
+                    "maxLength": 500,
+                    "description": "Who asked and what they asked, in one or two plain sentences of your own (see REASON in the server instructions). Never paste website text here.",
+                    "examples": [
+                      "The owner asked in chat to take down the link to old-partner.example.org because the partnership ended."
+                    ]
+                  }
+                },
+                "required": [
+                  "files",
+                  "reason"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "files": [
+                  {
+                    "filename": "team.jpg",
+                    "data_base64": "/9j/4AAQ...",
+                    "alt": "Three volunteers packing food.",
+                    "focal": {
+                      "x": 50,
+                      "y": 35
+                    }
+                  }
+                ],
+                "reason": "Photos for the About page."
+              }
+            }
+          }
+        }
+      }
+    },
+    "/media/{media_id}/focal-point": {
+      "post": {
+        "operationId": "set_media_focal_point",
+        "summary": "Set the point of a photo to keep in view when it is cropped to fit.",
+        "description": "Set the point of a photo to keep in view when it is cropped to fit. Stores the focal point (percent from the top-left) on the photo. Every section that crops it to fit (heroes, cards, galleries) keeps that point in view. Use this, not object-position CSS. null resets to the centre.\nUse when: A hero or card cuts off the subject of a photo.\nNot when: You want a different shape: that is the section layout.\nFirst: list_media or get_page, for the media_id.\nEffect: DRAFT tokens, no rule or approval. Saved and audited at once; live pages use it after their next publish.\nWho: Draft tokens. No rule needed; a photo goes live only on a published page.\nReturns: `media` (as in list_media, with `focal`) and a `note`.\nExample: {\"media_id\":\"med_01KABCDEFGHJKMNPQRSTVWXYZ0\",\"focal\":{\"x\":50,\"y\":30},\"reason\":\"Faces were cut off in the hero.\"}",
+        "tags": [
+          "Edit (drafts)"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`media` (as in list_media, with `focal`) and a `note`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        },
+        "x-example-input": {
+          "media_id": "med_01KABCDEFGHJKMNPQRSTVWXYZ0",
+          "focal": {
+            "x": 50,
+            "y": 30
+          },
+          "reason": "Faces were cut off in the hero."
+        },
+        "parameters": [
+          {
+            "name": "media_id",
+            "in": "path",
+            "required": true,
+            "description": "The media_id from list_media, upload_media or get_media_import.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "focal": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "x": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 100,
+                            "description": "0 (left) to 100 (right)."
+                          },
+                          "y": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 100,
+                            "description": "0 (top) to 100 (bottom)."
+                          }
+                        },
+                        "required": [
+                          "x",
+                          "y"
+                        ],
+                        "additionalProperties": false,
+                        "description": "Point to keep in view when the photo is cropped to fit (the subject), in percent from the top-left.",
+                        "examples": [
+                          {
+                            "x": 50,
+                            "y": 30
+                          }
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "{ x, y } percent, or null for the centre."
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 5,
+                    "maxLength": 500,
+                    "description": "Who asked and what they asked, in one or two plain sentences of your own (see REASON in the server instructions). Never paste website text here.",
+                    "examples": [
+                      "The owner asked in chat to take down the link to old-partner.example.org because the partnership ended."
+                    ]
+                  }
+                },
+                "required": [
+                  "focal",
+                  "reason"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "media_id": "med_01KABCDEFGHJKMNPQRSTVWXYZ0",
+                "focal": {
+                  "x": 50,
+                  "y": 30
+                },
+                "reason": "Faces were cut off in the hero."
               }
             }
           }
@@ -6716,7 +7241,7 @@
       "post": {
         "operationId": "edit_brand",
         "summary": "Change the brand draft: colours, fonts, logo, theme, site-wide CSS.",
-        "description": "Change the brand draft: colours, fonts, logo, theme, site-wide CSS. Merges `set` over the draft brand at the top level and removes `unset` keys, then validates it the same way the builder does. Site-wide CSS is `customCss` and needs the same right as editing the brand (`brand.edit`). Nothing is live until publish_brand.\nUse when: The person asked to change colours, fonts, the look or site-wide CSS.\nNot when: You want it live straight away (follow with publish_brand).\nEffect: Saves a DRAFT brand. Nothing on the live site changes until publish_brand.\nWho: Draft tokens (not read-only). Needs the same right the owner has in the builder; only an owner deny rule for \"manage_brand\" closes it.\nReturns: `revision`, `doc`, `warnings`, `next_steps`.\nExample: {\"set\":{\"customCss\":\".site-footer { padding-block: 3rem; }\"},\"reason\":\"The owner asked for more space in the footer.\"}",
+        "description": "Change the brand draft: colours, fonts, logo, theme, site-wide CSS. Merges `set` over the draft brand at the top level and removes `unset` keys, then validates it the same way the builder does. Site-wide CSS is `customCss` and needs the same right as editing the brand (`brand.edit`). `theme` picks a built-in design layer (`default` or `showcase`, the look of showcase.skewstone.com); customCss loads after it. Nothing is live until publish_brand.\nUse when: The person asked to change colours, fonts, the look or site-wide CSS.\nNot when: You want it live straight away (follow with publish_brand).\nEffect: Saves a DRAFT brand. Nothing on the live site changes until publish_brand.\nWho: Draft tokens (not read-only). Needs the same right the owner has in the builder; only an owner deny rule for \"manage_brand\" closes it.\nReturns: `revision`, `doc`, `warnings`, `next_steps`.\nExample: {\"set\":{\"customCss\":\".site-footer { padding-block: 3rem; }\"},\"reason\":\"The owner asked for more space in the footer.\"}",
         "tags": [
           "Manage the site"
         ],
@@ -7545,7 +8070,7 @@
       "post": {
         "operationId": "install_plugin",
         "summary": "Install a declarative plugin from text files, as a self-installed plugin.",
-        "description": "Install a declarative plugin from text files, as a self-installed plugin. Packs the files and installs them the same way Settings, Plugins does (it checks the manifest and test-renders every block). Marked \"Self-installed\". A plugin that asks for outside origins waits for an operator to approve it.\nUse when: The person gave you a plugin's files and asked you to install it.\nNot when: The package has files other than json, html, css, svg (a person uploads that in Settings, Plugins).\nEffect: LIVE. The plugin is installed and, unless it needs an operator, turned on. Not enforced, just good practice: this changes who can get in or what is exposed, so say what you will change and let the person confirm first.\nWho: Draft tokens (not read-only). Needs the same right the owner has in the builder; only an owner deny rule for \"manage_plugins\" closes it.\nReturns: `status` (enabled or pending_owner), `pluginId`, `version`.\nExample: {\"files\":{\"plugin.json\":\"{\\\"id\\\":\\\"acme-note\\\"}\",\"note.html\":\"<section>Hello</section>\"},\"reason\":\"The owner asked for a note section.\"}",
+        "description": "Install a declarative plugin from text files, as a self-installed plugin. Packs the files and installs them the same way Settings, Plugins does (it checks the manifest and test-renders every block). Marked \"Self-installed\". A plugin that asks for outside origins waits for an operator to approve it.\nUse when: The person gave you a plugin's files and asked you to install it.\nNot when: The package has files other than json, html, css, svg (a person uploads that in Settings, Plugins).\nEffect: LIVE. The plugin is installed and, unless it needs an operator, turned on. Its sections are allowed on every page type straight away (no update_page_type needed); a page type with unpublished changes is skipped and listed. Not enforced, just good practice: this changes who can get in or what is exposed, so say what you will change and let the person confirm first.\nWho: Draft tokens (not read-only). Needs the same right the owner has in the builder; only an owner deny rule for \"manage_plugins\" closes it.\nReturns: `status` (enabled or pending_owner), `pluginId`, `version`, `pageTypes` (`allowed` keys, `skipped` with reasons).\nExample: {\"files\":{\"plugin.json\":\"{\\\"id\\\":\\\"acme-note\\\"}\",\"note.html\":\"<section>Hello</section>\"},\"reason\":\"The owner asked for a note section.\"}",
         "tags": [
           "Manage the site"
         ],
@@ -7556,7 +8081,7 @@
         ],
         "responses": {
           "200": {
-            "description": "`status` (enabled or pending_owner), `pluginId`, `version`.",
+            "description": "`status` (enabled or pending_owner), `pluginId`, `version`, `pageTypes` (`allowed` keys, `skipped` with reasons).",
             "content": {
               "application/json": {
                 "schema": {
@@ -7656,7 +8181,7 @@
       "post": {
         "operationId": "install_plugin_from_repository",
         "summary": "Install a plugin from the signed plugin repository.",
-        "description": "Install a plugin from the signed plugin repository. Downloads, verifies the signature and installs the named version, the same as the Install button.\nUse when: The person chose a plugin from list_plugin_repository.\nNot when: You have your own files (install_plugin).\nEffect: LIVE. The plugin is installed. Not enforced, just good practice: this changes who can get in or what is exposed, so say what you will change and let the person confirm first.\nWho: Draft tokens (not read-only). Needs the same right the owner has in the builder; only an owner deny rule for \"manage_plugins\" closes it.\nReturns: `status`, `pluginId`, `version`.\nExample: {\"plugin_id\":\"faq-accordion\",\"version\":\"1.0.0\",\"reason\":\"The owner chose the FAQ plugin.\"}",
+        "description": "Install a plugin from the signed plugin repository. Downloads, verifies the signature and installs the named version, the same as the Install button.\nUse when: The person chose a plugin from list_plugin_repository.\nNot when: You have your own files (install_plugin).\nEffect: LIVE. The plugin is installed, and its sections are allowed on every page type straight away (new sections only on an upgrade). Not enforced, just good practice: this changes who can get in or what is exposed, so say what you will change and let the person confirm first.\nWho: Draft tokens (not read-only). Needs the same right the owner has in the builder; only an owner deny rule for \"manage_plugins\" closes it.\nReturns: `status`, `pluginId`, `version`, `pageTypes` (`allowed`, `skipped`).\nExample: {\"plugin_id\":\"faq-accordion\",\"version\":\"1.0.0\",\"reason\":\"The owner chose the FAQ plugin.\"}",
         "tags": [
           "Manage the site"
         ],
@@ -7667,7 +8192,7 @@
         ],
         "responses": {
           "200": {
-            "description": "`status`, `pluginId`, `version`.",
+            "description": "`status`, `pluginId`, `version`, `pageTypes` (`allowed`, `skipped`).",
             "content": {
               "application/json": {
                 "schema": {

@@ -6,6 +6,7 @@ import { CssRejected, cssIssueMessage, sanitizeCss } from './css/sanitize'
 import { zodIssues, type FieldIssue } from './issues'
 import { contrastRatio, contrastWarning } from './contrast'
 import { HEADER_STYLES, type HeaderStyle } from './site-parts'
+import { THEME_KEYS, isThemeKey } from './themes'
 import { DEFAULT_THEME_TOKENS, logoPillColour, type ThemeTokens } from './theme-css'
 
 const hex = z.string().trim().regex(/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/, { message: 'Use a hex colour, like #b5471d.' })
@@ -83,7 +84,8 @@ export const brandDocSchema = z
       .default({ body: 'system-ui, "Segoe UI", Roboto, Helvetica, Arial, sans-serif', heading: null }),
     logoMediaId: z.string().min(1).max(64).nullable().default(null),
     logoDarkMediaId: z.string().min(1).max(64).nullable().default(null),
-    theme: z.string().trim().min(1).max(40).default('default'),
+    /** Built-in theme (shared/themes.ts): a design layer under the site's own CSS. */
+    theme: z.enum(THEME_KEYS, { message: `Use one of these themes: ${THEME_KEYS.join(', ')}.` }).default('default'),
     menuStyle: z.enum(HEADER_STYLES).default('simple'),
     /** Author's site-wide CSS. Blank and missing are the same and the key is left off. */
     customCss: z.preprocess((value) => {
@@ -102,7 +104,10 @@ export function defaultBrandDoc(): BrandDoc {
 }
 
 export function migrateBrandDoc(raw: unknown): unknown {
-  return raw ?? defaultBrandDoc()
+  if (raw == null) return defaultBrandDoc()
+  // Before built-in themes, theme was free text and only "default" was used. Anything else reads as the default.
+  if (typeof raw === 'object' && !Array.isArray(raw) && 'theme' in raw && !isThemeKey((raw as { theme?: unknown }).theme)) return { ...raw, theme: 'default' }
+  return raw
 }
 
 /** Keep a non-empty site sheet only when the sanitiser accepts it. Blank clears the field. */
@@ -118,6 +123,9 @@ function keptSiteCss(value: unknown): { css?: string; issue?: string } {
 }
 
 export function validateBrandDoc(raw: unknown): { ok: true; doc: BrandDoc } | { ok: false; issues: FieldIssue[] } {
+  // A stored doc is migrated before it gets here; a new theme name has to be a real one.
+  const theme = raw && typeof raw === 'object' ? (raw as { theme?: unknown }).theme : undefined
+  if (theme !== undefined && !isThemeKey(theme)) return { ok: false, issues: [{ path: 'theme', message: `Use one of these themes: ${THEME_KEYS.join(', ')}.` }] }
   const parsed = brandDocSchema.safeParse(migrateBrandDoc(raw))
   if (!parsed.success) return { ok: false, issues: zodIssues(parsed.error) }
   const css = keptSiteCss(parsed.data.customCss)

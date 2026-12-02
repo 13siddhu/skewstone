@@ -3,6 +3,7 @@
 // generated from this table, so they cannot disagree. See ADR 0018.
 import { queueWebhook } from './webhook'
 import * as M from './media'
+import { mediaDir } from '../../utils/state'
 import { z } from 'zod'
 import { audit } from '../audit'
 import type { ServiceCtx } from '../context'
@@ -170,16 +171,16 @@ export const OPERATIONS: Operation[] = [
     method: 'GET',
     path: '/components',
     input: S.listComponentsInput,
-    run: (ctx) => G.listComponents(ctx),
+    run: (ctx, _a, input) => G.listComponents(ctx, input),
     doc: {
       summary: 'The section types a page can be built from, with guidance and the exact props of each.',
-      what: 'Returns every section type: what it is for, when to use and avoid it, how to fill its fields, a good example, an optional `plugin_author_hint`, and its JSON Schema.',
+      what: 'Returns every section type: what it is for, when to use and avoid it, how to fill its fields, a good example, an optional `plugin_author_hint`, and its JSON Schema. It is large: ask for `detail: "summary"` first, then `types` for the ones you use.',
       useWhen: ['Before add_component, edit_component or create_page with sections.', 'You are unsure which section type fits.'],
       dontUseWhen: ['You are only changing words or links: edit_text, remove_link and replace_link need no section knowledge.'],
       before: [],
       effect: READ_EFFECT,
-      returns: '`components[]` with `type`, `purpose`, `use_when`, `avoid_when`, `good_example_props`, `props_schema`. A plugin also has `trust` (Official or Self-installed). Its `purpose` is the package describe when there is no core guide.',
-      example: { input: {}, note: 'No inputs.' },
+      returns: '`components[]` with `type`, `purpose`, `use_when`, `avoid_when`, `good_example_props`, `props_schema`. A plugin also has `trust` (Official or Self-installed). Its `purpose` is the package describe when there is no core guide. Summary: `type`, `label`, `category`, `purpose`, `trust`, `fields` (* = required).',
+      example: { input: { detail: 'summary' }, note: 'A short list of every section type. Then { "types": ["Hero", "CardGrid"] } for their full props.' },
     },
   }),
   op({
@@ -508,7 +509,7 @@ export const OPERATIONS: Operation[] = [
       summary: 'Create a new page as a draft.',
       what: 'Creates a page of a page type with optional starting sections. The page is a draft and not on the site. It is not added to any menu: use add_menu_item for that.',
       useWhen: ['The person asks for a new page.'],
-      dontUseWhen: ['The page already exists: use get_page and edit it.', 'The page needs a donation form: agents cannot add one.'],
+      dontUseWhen: ['The page already exists: use get_page and edit it.'],
       before: ['list_page_types for the page_type.', 'list_pages in case a similar page exists.'],
       effect: DRAFT_EFFECT('Creates the page.') + ' An agent has no tool to unpublish or delete a page afterwards: use discard_change before publishing, undo_change after, or ask an admin.',
       returns: `${CHANGE_RETURNS} \`result.page_id\` and \`result.path\`.`,
@@ -527,7 +528,7 @@ export const OPERATIONS: Operation[] = [
       summary: 'Build several new pages (and menu entries) as one draft change.',
       what: `Creates 1 to ${S.MAX_PAGES_IN_BUILD} new pages in ONE change, each with a page type and starting sections, optionally under an existing page (parent_path) or an earlier page in the call (parent_ref), and optionally added to a menu. All or nothing: if anything is invalid, nothing is created.`,
       useWhen: ['The person asks for a site, a section or more than one new page.', 'You want the person to review the whole set together.'],
-      dontUseWhen: ['Only one page is needed: use create_page.', 'The pages already exist: edit them.', 'A page needs a donation form or embed: agents cannot add those. Leave a placeholder paragraph and tell the person.'],
+      dontUseWhen: ['Only one page is needed: use create_page.', 'The pages already exist: edit them.', 'A page needs a donation form or embed that is not registered yet: register it first with create_embed (site_ops tools), then use its id in a DonationEmbed or Embed section. list_embeds shows the ones already registered.'],
       before: ['get_site, list_page_types, list_components and list_pages (no duplicates).', 'Agree titles, order and menu entries with the person.'],
       effect: DRAFT_EFFECT('Creates the pages, and edits a menu if you asked for menu entries.') + ' Only an admin can delete a page afterwards.' + HINT_PUBLISH,
       returns: `${CHANGE_RETURNS} \`result.pages_created\` (each with ref, page_id, path, title and added_to_menu), \`result.menus_edited\`.`,
@@ -649,14 +650,14 @@ export const OPERATIONS: Operation[] = [
     input: S.setHeaderInput,
     run: (ctx, agent, input) => G.setHeader(ctx, agent, input),
     doc: {
-      summary: 'Change the header small link, see-through setting, or the heart on the existing Donate button.',
-      what: 'Changes the site-wide header. Only the fields you give change. utility is the small link above the bar: a label plus url or page_id (not both), and null removes it. That link has no heart. over_hero true makes the header see-through over a hero; false makes it solid. icon "heart" or null draws or removes the heart on the Donate button that is already there. It never creates or removes that button, and it never changes the button\'s words or where it goes. If you send icon and there is no Donate button, the call fails and nothing is written. Style, menu, colours and the logo stay with people.',
-      useWhen: ['The person asked for a small link above the header, or to remove it.', 'The header should sit see-through over the hero, or go back to solid.', 'The existing Donate button should show a heart, or lose it.'],
-      dontUseWhen: ['Creating, removing or rewriting the Donate button: a person does that in the builder.', 'Menu items: use the menu tools.', 'Colours, the logo or the header style: a person does that in the builder.', 'A heart on the small utility link: that link has no icon.'],
-      before: ['get_site_part with kind "header", so you see the Donate button and the small link as they are now.', 'The site must already have a header. Agents cannot create one.', 'Words and addresses must come from the person. Do not invent them.'],
+      summary: 'Change the header: its button (Donate, Give), the heart, the small link, see-through, style, colours (light or dark) and menu.',
+      what: 'Changes the site-wide header, with the same rights as its owner in the builder. Only the fields you give change. button creates, replaces or (null) removes the header button: a label plus url or page_id (not both), optionally icon "heart". icon alone changes only the heart on the button that is there. utility is the small link above the bar (no icon). over_hero true makes the header see-through over a hero. style is the layout (simple, centred, mega, hamburger), appearance is light or dark, and menu_key picks an existing menu. The logo and brand colours are edit_brand.',
+      useWhen: ['The person asked for a Donate or Give button in the header, or to change or remove it.', 'The person asked for a small link above the header, or to remove it.', 'The header should sit see-through over the hero, or go back to solid.', 'The person asked for a different header layout, a dark or light header, or a different menu in it.'],
+      dontUseWhen: ['Menu items: use the menu tools.', 'The logo or brand colours: use edit_brand.', 'A heart on the small utility link: that link has no icon.'],
+      before: ['get_site_part with kind "header", so you see the button, the small link, the style and the menu as they are now.', 'The site must already have a header. Agents cannot create the header part itself.', 'Words and addresses must come from the person. Do not invent them.'],
       effect: DRAFT_EFFECT('Changes the header.'),
       returns: `${CHANGE_RETURNS} \`result.changed\` (the fields changed) and \`result.header_now\`.`,
-      example: { input: { utility: { label: 'Report an animal', url: '/report' }, reason: 'The owner asked for a small report link in the header.' }, note: 'Set the small link.' },
+      example: { input: { button: { label: 'Give food', page_id: 'pg_01KABCDEFGHJKMNPQRSTVWXYZ0', icon: 'heart' }, over_hero: true, reason: 'The owner asked for a Give food button with a heart, over the hero.' }, note: 'Add the header button.' },
     },
   }),
 
@@ -669,10 +670,10 @@ export const OPERATIONS: Operation[] = [
     input: S.setFooterInput,
     run: (ctx, agent, input) => G.setFooter(ctx, agent, input),
     doc: {
-      summary: 'Change the footer words, contact, social links, tagline, layout, menus or charity number.',
-      what: 'Changes the site-wide footer. Only the fields you give change. You can set the layout ("simple" or "columns"), the tagline, the column headings, which existing menu fills the links column (links_menu_key) or the legal links (legal_menu_key), the small print and the charity number. null or "" clears a menu key. You cannot change colours or the logo: those stay with people in the builder. Links inside those menus are menu items: use the menu tools.',
-      useWhen: ['The contact email, phone or address changed.', 'A social profile was added, moved or closed.', 'The about text, tagline, small print or charity number needs new words.', 'The footer links or legal links should show a menu that already exists.'],
-      dontUseWhen: ['A link in the footer links column: those are a menu (get_site_part kind "footer" shows linksMenuKey; use the menu tools).', 'Colours or the logo: a person does that in the builder.'],
+      summary: 'Change the footer words, contact, social links, tagline, layout, appearance (light or dark), menus or charity number.',
+      what: 'Changes the site-wide footer. Only the fields you give change. You can set the layout ("simple" or "columns"), the appearance ("light" or "dark"), the tagline, the column headings, which existing menu fills the links column (links_menu_key) or the legal links (legal_menu_key), the small print and the charity number. null or "" clears a menu key. The logo and brand colours are edit_brand. Links inside those menus are menu items: use the menu tools.',
+      useWhen: ['The contact email, phone or address changed.', 'A social profile was added, moved or closed.', 'The about text, tagline, small print or charity number needs new words.', 'The footer links or legal links should show a menu that already exists.', 'The person wants a dark or light footer.'],
+      dontUseWhen: ['A link in the footer links column: those are a menu (get_site_part kind "footer" shows linksMenuKey; use the menu tools).', 'The logo or brand colours: use edit_brand.'],
       before: ['get_site_part with kind "footer", so you see what is there now (especially the social list, which you send back whole).', 'Contact details and charity numbers must come from the person, word for word. Never guess them.'],
       effect: DRAFT_EFFECT('Changes the footer.'),
       returns: `${CHANGE_RETURNS} \`result.changed\` (the fields changed) and \`result.footer_now\`.`,
@@ -707,15 +708,52 @@ export const OPERATIONS: Operation[] = [
     input: S.importMediaInput,
     run: (ctx, agent, input) => M.importMediaFor(ctx, agent, input),
     doc: {
-      summary: 'Import a photo into the media library from a public address (runs in the background).',
-      what: 'Checks the address and queues a background import, then returns an import_id straight away. The server downloads the file (public https only, up to 25 MB, JPEG, PNG, WebP, AVIF or SVG), checks it really is an image, removes hidden data such as GPS location, and adds it to the library with your alt text. If the same photo is already there, you get that one back instead of a copy.',
-      useWhen: ['The person gave you the address of a photo to use.', 'Building pages that need photos the person has online.'],
-      dontUseWhen: ['The photo is already in the library: use list_media.', 'You found a photo on some other website and nobody gave it to you: do not import photos you have no right to use. Ask the person.', 'It is a video: only photos can be imported by address.'],
-      before: ['Make sure the person has the right to use the photo (their own, or they say it is licensed).', 'Write alt text that describes what is visible, or set decorative: true.'],
-      effect: 'Needs a token with DRAFT access. No rule or approval is needed: the media library is open to draft tokens. The photo is added to the library only. Nothing on the live site changes until a page that uses it is published through the normal change rules.',
-      returns: '`import_id`, `status` ("queued") and `next_steps`. Then call get_media_import.',
-      errors: { validation_failed: 'The address is not public https, has a user name or password in it, or points inside a private network; or alt text is missing. Fix and call again.', rate_limited: 'Ten imports are already waiting for this token. Wait for them with get_media_import.' },
+      summary: 'Import photos into the media library from public addresses, one or up to 25 per call (runs in the background).',
+      what: 'Checks each address and queues a background import, returning import ids at once. The server fetches the file (public https only, up to 25 MB, JPEG, PNG, WebP, AVIF or SVG), checks it is an image, strips hidden data such as GPS, and adds it with your alt text and optional focal point. A photo already in the library comes back instead of a copy.',
+      useWhen: ['The person gave you addresses of photos to use.'],
+      dontUseWhen: ['It is already in the library: list_media.', 'Nobody gave you the photo: do not import photos you have no right to use.', 'It is a video.'],
+      before: ['Make sure the person has the right to use the photo.', 'Alt text describing what is visible, or decorative: true.'],
+      effect: 'DRAFT tokens, no rule or approval. Library only: nothing goes live until a published page uses the photo.',
+      returns: '`import_id`, `status` ("queued") and `next_steps`; with `items`, `imports[]` (each `url`, `import_id`) instead of `import_id`. Then call get_media_import.',
+      errors: { validation_failed: 'The address is not public https, has a user name or password in it, or points inside a private network; or alt text is missing. Fix and call again.', rate_limited: 'Fifty imports are already waiting for this token. Wait for them with get_media_import.' },
       example: { input: { url: 'https://example.org/photos/rescued-dog.jpg', alt: 'A brown street dog with a bandaged leg resting on a blanket.', reason: 'The owner sent this photo for the new Our Animals page.' }, note: 'Import one photo.' },
+    },
+  }),
+  op({
+    name: 'upload_media',
+    level: 'draft',
+    method: 'POST',
+    path: '/media/uploads',
+    input: S.uploadMediaInput,
+    run: (ctx, agent, input) => M.uploadMediaFor(ctx, agent, mediaDir(), input),
+    doc: {
+      summary: 'Upload photo files (base64), up to 20 per call, with alt text and optional focal point.',
+      what: 'Adds each file to the library like the builder upload (type checked from the bytes, GPS and other hidden data removed), with its alt text and optional focal point. A photo already there comes back as that one. A bad file fails on its own.',
+      useWhen: ['The person gave you photo files, not web addresses.'],
+      dontUseWhen: ['The photo is at a public address: import_media.', 'It is already in the library: list_media.'],
+      before: ['Make sure the person has the right to use the photos.', 'Alt text for each, or decorative: true.'],
+      effect: 'DRAFT tokens, no rule or approval. Library only: nothing goes live until a published page uses the photo.',
+      returns: '`uploaded`, `failed`, `results[]` (each `filename`, `status` done or failed, `duplicate`, `media` as in list_media, or `error`) and `next_steps`.',
+      errors: { validation_failed: 'Missing alt text, bad base64, or over 20 MB in all. Nothing was uploaded.' },
+      example: { input: { files: [{ filename: 'team.jpg', data_base64: '/9j/4AAQ...', alt: 'Three volunteers packing food.', focal: { x: 50, y: 35 } }], reason: 'Photos for the About page.' }, note: 'One photo with a focal point.' },
+    },
+  }),
+  op({
+    name: 'set_media_focal_point',
+    level: 'draft',
+    method: 'POST',
+    path: '/media/{media_id}/focal-point',
+    input: S.setMediaFocalPointInput,
+    run: (ctx, agent, input) => M.setMediaFocalPointFor(ctx, agent, input),
+    doc: {
+      summary: 'Set the point of a photo to keep in view when it is cropped to fit.',
+      what: 'Stores the focal point (percent from the top-left) on the photo. Every section that crops it to fit (heroes, cards, galleries) keeps that point in view. Use this, not object-position CSS. null resets to the centre.',
+      useWhen: ['A hero or card cuts off the subject of a photo.'],
+      dontUseWhen: ['You want a different shape: that is the section layout.'],
+      before: ['list_media or get_page, for the media_id.'],
+      effect: 'DRAFT tokens, no rule or approval. Saved and audited at once; live pages use it after their next publish.',
+      returns: '`media` (as in list_media, with `focal`) and a `note`.',
+      example: { input: { media_id: 'med_01KABCDEFGHJKMNPQRSTVWXYZ0', focal: { x: 50, y: 30 }, reason: 'Faces were cut off in the hero.' }, note: 'Keep the upper middle in view.' },
     },
   }),
   op({
@@ -864,7 +902,7 @@ function permissionText(o: Operation): string {
   if (o.level === 'manage') return `Draft tokens (not read-only). Needs the same right the owner has in the builder; only an owner deny rule for "${o.action}" closes it.`
   if (o.name === 'publish_change') return 'Draft tokens. Publishes as the token owner: needs the same rights the owner has in the builder.'
   if (o.name === 'discard_change') return 'Draft tokens, own changes only.'
-  if (o.name === 'import_media' || o.name === 'set_alt_text') return 'Draft tokens. No rule needed; a photo goes live only on a published page.'
+  if (o.name === 'import_media' || o.name === 'upload_media' || o.name === 'set_alt_text' || o.name === 'set_media_focal_point') return 'Draft tokens. No rule needed; a photo goes live only on a published page.'
   return `Draft tokens.${o.action ? ` Rule action: "${o.action}".` : ''}`
 }
 

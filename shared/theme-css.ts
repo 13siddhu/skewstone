@@ -566,3 +566,10 @@ export function brandChromeCss(
   if (opts.overHero && pill) parts.push(`.site-header-over.js-over:not(.is-solid) .site-title { background: ${pill}; }`)
   return parts.length ? `\n${parts.join('\n')}\n` : ''
 }
+
+/** Hero `size`. Only on pages with a sized hero, so other pages stay byte-identical. Beats a theme's default hero height.
+ * With the header drawn over the hero, the height includes the header. Short and medium let the hero row shrink to
+ * fit; tall and full keep the base minimum for the hero row as well. */
+export const HERO_SIZES = ['short', 'medium', 'tall', 'full'] as const
+export type HeroSize = (typeof HERO_SIZES)[number]
+export const HERO_SIZE_CSS = `.hero.hero-short{min-height:min(46vh,26rem)}.hero.hero-medium{min-height:min(68vh,36rem)}.hero.hero-tall{min-height:min(90vh,54rem)}.hero.hero-full{min-height:100vh;min-height:100svh}.hero-lead.hero-short,.hero-lead.hero-medium{grid-template-rows:auto 1fr}@media (max-width:700px){.hero.hero-short{min-height:min(40svh,20rem)}.hero.hero-medium{min-height:min(56svh,26rem)}.hero.hero-tall{min-height:min(82svh,38rem)}}`

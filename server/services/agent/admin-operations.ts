@@ -416,7 +416,7 @@ export const ADMIN_OPERATIONS: Operation[] = [
       return { revision: out.revision, doc: out.doc, warnings: out.warnings, next_steps: 'This is a DRAFT. Call publish_brand to put it live.' }
     },
     summary: 'Change the brand draft: colours, fonts, logo, theme, site-wide CSS.',
-    what: 'Merges `set` over the draft brand at the top level and removes `unset` keys, then validates it the same way the builder does. Site-wide CSS is `customCss` and needs the same right as editing the brand (`brand.edit`). Nothing is live until publish_brand.',
+    what: 'Merges `set` over the draft brand at the top level and removes `unset` keys, then validates it the same way the builder does. Site-wide CSS is `customCss` and needs the same right as editing the brand (`brand.edit`). `theme` picks a built-in design layer (`default` or `showcase`, the look of showcase.skewstone.com); customCss loads after it. Nothing is live until publish_brand.',
     use: 'The person asked to change colours, fonts, the look or site-wide CSS.', not: 'You want it live straight away (follow with publish_brand).',
     effect: 'Saves a DRAFT brand. Nothing on the live site changes until publish_brand.', returns: '`revision`, `doc`, `warnings`, `next_steps`.',
     example: { set: { customCss: '.site-footer { padding-block: 3rem; }' }, reason: 'The owner asked for more space in the footer.' },
@@ -486,14 +486,14 @@ export const ADMIN_OPERATIONS: Operation[] = [
     summary: 'Install a declarative plugin from text files, as a self-installed plugin.',
     what: 'Packs the files and installs them the same way Settings, Plugins does (it checks the manifest and test-renders every block). Marked "Self-installed". A plugin that asks for outside origins waits for an operator to approve it.',
     use: 'The person gave you a plugin\'s files and asked you to install it.', not: 'The package has files other than json, html, css, svg (a person uploads that in Settings, Plugins).',
-    effect: 'LIVE. The plugin is installed and, unless it needs an operator, turned on.', returns: '`status` (enabled or pending_owner), `pluginId`, `version`.',
+    effect: 'LIVE. The plugin is installed and, unless it needs an operator, turned on. Its sections are allowed on every page type straight away (no update_page_type needed); a page type with unpublished changes is skipped and listed.', returns: '`status` (enabled or pending_owner), `pluginId`, `version`, `pageTypes` (`allowed` keys, `skipped` with reasons).',
     hint: HINT_SECURITY, example: { files: { 'plugin.json': '{"id":"acme-note"}', 'note.html': '<section>Hello</section>' }, reason: 'The owner asked for a note section.' },
   }),
   m({
     name: 'install_plugin_from_repository', action: 'manage_plugins', path: '/manage/plugins/install-from-repository', input: I.installFromRepo,
     run: async (ctx, agent, input) => { try { return await installFromRepository(ctx, actorOf(agent), { id: input.plugin_id, version: input.version, repoUrl: input.repo_url }) } catch (e) { return wantsRepo(e) } },
     summary: 'Install a plugin from the signed plugin repository.', what: 'Downloads, verifies the signature and installs the named version, the same as the Install button.',
-    use: 'The person chose a plugin from list_plugin_repository.', not: 'You have your own files (install_plugin).', effect: 'LIVE. The plugin is installed.', returns: '`status`, `pluginId`, `version`.',
+    use: 'The person chose a plugin from list_plugin_repository.', not: 'You have your own files (install_plugin).', effect: 'LIVE. The plugin is installed, and its sections are allowed on every page type straight away (new sections only on an upgrade).', returns: '`status`, `pluginId`, `version`, `pageTypes` (`allowed`, `skipped`).',
     hint: HINT_SECURITY, example: { plugin_id: 'faq-accordion', version: '1.0.0', reason: 'The owner chose the FAQ plugin.' },
   }),
   m({

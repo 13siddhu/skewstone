@@ -4,7 +4,7 @@
 import { z } from 'zod'
 import { AGENT_ACTIONS } from '../../../shared/agent/rules'
 import { SECTION_CSS_MAX_BYTES } from '../../../shared/css/limits'
-import { SITE_PART_KINDS, SOCIAL_NETWORKS } from '../../../shared/site-parts'
+import { HEADER_STYLES, HEADER_STYLE_HELP, SITE_PART_KINDS, SOCIAL_NETWORKS } from '../../../shared/site-parts'
 
 const id = (what: string, example: string) => z.string().trim().min(1).max(80).meta({ description: what, examples: [example] })
 
@@ -84,7 +84,15 @@ export const getSitePartInput = z
     key: z.string().trim().max(40).optional().meta({ description: 'Which one, if the site has several of that kind (menus have a key such as "main" or "legal"). Leave out for the first one.', examples: ['main'] }),
   })
   .strict()
-export const listComponentsInput = empty
+export const listComponentsInput = z
+  .object({
+    detail: z.enum(['summary', 'full']).default('full').meta({ description: '"summary": type, label, purpose and field names only (small). "full" (default) adds guidance, an example and the JSON Schema.' }),
+    types: z
+      .preprocess((v) => (typeof v === 'string' ? v.split(',').map((s) => s.trim()).filter(Boolean) : v), z.array(z.string().trim().min(1).max(120)).min(1).max(60))
+      .optional()
+      .meta({ description: 'Only these section types, e.g. ["Hero", "gift-tiers/Tiers"].', examples: [['Hero', 'CardGrid']] }),
+  })
+  .strict()
 export const listPageTypesInput = empty
 export const searchContentInput = z
   .object({
@@ -391,6 +399,7 @@ export const setFooterInput = z
       .optional()
       .meta({ description: 'The FULL list of social links, in order (it replaces the list). Read it first with get_site_part kind "footer" and send it back with your change. [] removes them all.' }),
     layout: z.enum(['simple', 'columns']).optional().meta({ description: '"simple" is the stacked footer. "columns" shows the logo, tagline, about text, a contact column and a links column. Leave out to keep the current layout.' }),
+    appearance: z.enum(['light', 'dark']).optional().meta({ description: '"light" is the footer on the page background. "dark" is the footer on the brand\'s dark ink colour with light text. Leave out to keep it.' }),
     tagline: z
       .object({ lead: z.string().trim().min(1).max(60).meta({ description: 'The first words of the tagline.' }), accent: z.string().trim().max(60).optional().meta({ description: 'Words shown in the accent colour after the lead.' }) })
       .strict()
@@ -416,6 +425,15 @@ const utilityLink = z
   })
   .strict()
 
+const headerButton = z
+  .object({
+    label: z.string().trim().min(1).max(30).meta({ description: 'The words on the button (1 to 30 characters), for example "Donate" or "Give food".' }),
+    url: z.string().trim().max(2048).optional().meta({ description: 'An address starting with https://, http://, mailto:, tel: or /.' }),
+    page_id: z.string().trim().max(80).optional().meta({ description: 'The id of a page on this site, instead of url. Use list_pages for ids.' }),
+    icon: z.enum(['heart']).nullable().optional().meta({ description: '"heart" draws a small heart before the words. null or left out: no heart.' }),
+  })
+  .strict()
+
 export const setHeaderInput = z
   .object({
     utility: z
@@ -423,16 +441,23 @@ export const setHeaderInput = z
       .optional()
       .meta({ description: 'The small link above the bar: { "label", "url" } or { "label", "page_id" }. Give url or page_id, not both. null removes the small link. It has no heart icon. Leave out to keep the current small link.' }),
     over_hero: z.boolean().optional().meta({ description: 'True: the header is see-through over a hero at the top of the page, and solid once the page is scrolled. False: the normal solid header. Leave out to keep the current setting. Without JavaScript the header stays solid either way.' }),
+    button: z
+      .union([headerButton, z.null()])
+      .optional()
+      .meta({ description: 'The header button (usually Donate or Give): { "label", "url" } or { "label", "page_id" }, optionally with icon "heart". It creates the button if there is none, or replaces its words, target and heart. null removes the button. Leave out to keep it.' }),
     icon: z
       .enum(['heart'])
       .nullable()
       .optional()
-      .meta({ description: '"heart" draws a small heart on the Donate button that is already on the header. null removes that heart. It does not create or remove the button, and it does not change the button\'s words or where it goes. If the header has no Donate button, the call fails and nothing is changed.' }),
+      .meta({ description: '"heart" draws a small heart on the header button. null removes that heart. Only the heart changes. If the header has no button (and you are not adding one with `button`), the call fails and nothing is changed.' }),
+    style: z.enum(HEADER_STYLES).optional().meta({ description: `The header layout: ${HEADER_STYLES.map((s) => `"${s}" (${HEADER_STYLE_HELP[s]})`).join(' ')} Leave out to keep it.` }),
+    appearance: z.enum(['light', 'dark']).optional().meta({ description: '"light" is the bar on the page background. "dark" is the bar on the brand\'s dark ink colour with light text. Leave out to keep it.' }),
+    menu_key: z.string().trim().min(1).max(40).optional().meta({ description: 'The key of an existing menu that the header shows. Use get_site_part with kind "menu" for the keys. Leave out to keep it.' }),
     change_id: changeId,
     reason,
   })
   .strict()
-  .refine((v) => [v.utility, v.over_hero, v.icon].some((x) => x !== undefined), { message: 'Give at least one thing to change.' })
+  .refine((v) => [v.utility, v.over_hero, v.icon, v.button, v.style, v.appearance, v.menu_key].some((x) => x !== undefined), { message: 'Give at least one thing to change.' })
 
 export const listMediaInput = z
   .object({
@@ -471,17 +496,68 @@ export const setMenuItemTileInput = z
   .refine(hasItem, { message: 'Give item_id or label.' })
   .refine((v) => v.featured !== undefined || v.image !== undefined, { message: 'Give featured or image.' })
 
+/** Alt text inside a list of files: the full guidance is on the single-photo field. */
+const itemAlt = z.string().trim().min(1).max(250).meta({ description: 'What the photo shows. Required unless decorative.' })
+const itemDecorative = z.boolean().optional()
+const focalPoint = z
+  .object({
+    x: z.number().min(0).max(100).meta({ description: '0 (left) to 100 (right).' }),
+    y: z.number().min(0).max(100).meta({ description: '0 (top) to 100 (bottom).' }),
+  })
+  .strict()
+  .meta({ description: 'Point to keep in view when the photo is cropped to fit (the subject), in percent from the top-left.', examples: [{ x: 50, y: 30 }] })
+
+const importUrl = z.string().trim().min(1).max(2048).meta({ description: 'The public https:// address of the image FILE itself (ends in .jpg, .png, .webp, .avif or similar), not the page it appears on. JPEG, PNG, WebP, AVIF or SVG, up to 25 MB.', examples: ['https://example.org/photos/rescued-dog.jpg'] })
+const importFilename = z.string().trim().min(1).max(120).optional().meta({ description: 'A file name to show in the library. Default: the last part of the address.' })
+
 export const importMediaInput = z
   .object({
-    url: z.string().trim().min(1).max(2048).meta({ description: 'The public https:// address of the image FILE itself (ends in .jpg, .png, .webp, .avif or similar), not the page it appears on. JPEG, PNG, WebP, AVIF or SVG, up to 25 MB.', examples: ['https://example.org/photos/rescued-dog.jpg'] }),
+    url: importUrl.optional(),
     alt: altText.optional(),
     decorative,
-    filename: z.string().trim().min(1).max(120).optional().meta({ description: 'A file name to show in the library. Default: the last part of the address.' }),
+    filename: importFilename,
+    focal: focalPoint.optional(),
+    items: z
+      .array(z.object({ url: z.string().trim().min(1).max(2048), alt: itemAlt.optional(), decorative: itemDecorative, filename: z.string().trim().min(1).max(120).optional(), focal: focalPoint.optional() }).strict())
+      .min(1)
+      .max(25)
+      .optional()
+      .meta({ description: 'Up to 25 photos, each { url, alt or decorative, filename?, focal? }. Instead of url.' }),
+    reason,
+  })
+  .strict()
+  .refine((v) => (v.url === undefined) !== (v.items === undefined), { message: 'Give url (one photo) or items (several), not both.' })
+
+export const getMediaImportInput = z.object({ import_id: id('The import_id that import_media returned.', 'job_01KABCDEFGHJKMNPQRSTVWXYZ0') }).strict()
+
+export const uploadMediaInput = z
+  .object({
+    files: z
+      .array(
+        z
+          .object({
+            filename: z.string().trim().min(1).max(120).meta({ description: 'File name with extension.', examples: ['volunteers.jpg'] }),
+            data_base64: z.string().min(1).meta({ description: 'The file, base64 (no data: prefix). JPEG, PNG, WebP, AVIF or SVG.' }),
+            alt: itemAlt.optional(),
+            decorative: itemDecorative,
+            focal: focalPoint.optional(),
+          })
+          .strict(),
+      )
+      .min(1)
+      .max(20)
+      .meta({ description: '1 to 20 files, under 20 MB together.' }),
     reason,
   })
   .strict()
 
-export const getMediaImportInput = z.object({ import_id: id('The import_id that import_media returned.', 'job_01KABCDEFGHJKMNPQRSTVWXYZ0') }).strict()
+export const setMediaFocalPointInput = z
+  .object({
+    media_id: id('The media_id from list_media, upload_media or get_media_import.', 'med_01KABCDEFGHJKMNPQRSTVWXYZ0'),
+    focal: z.union([focalPoint, z.null()]).meta({ description: '{ x, y } percent, or null for the centre.' }),
+    reason,
+  })
+  .strict()
 
 export const setAltTextInput = z
   .object({

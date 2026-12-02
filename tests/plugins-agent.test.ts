@@ -133,9 +133,11 @@ async function allow(w: World, types: string[]) {
   if (!row) throw new Error('missing standard template')
   const current = getTemplate(w.ctx, row.id)
   const extra = types.filter((type) => !current.doc.allowedBlocks.includes(type))
-  if (!extra.length) return
-  editTemplate(w.ctx, w.admin, row.id, current.revision, { ...current.doc, allowedBlocks: [...current.doc.allowedBlocks, ...extra] })
-  const sub = publishTemplate(w.ctx, w.admin, row.id)
+  // Installing a plugin now allows its sections on every page type; this only tops up anything missing.
+  if (extra.length) {
+    editTemplate(w.ctx, w.admin, row.id, current.revision, { ...current.doc, allowedBlocks: [...current.doc.allowedBlocks, ...extra] })
+    publishTemplate(w.ctx, w.admin, row.id)
+  }
   await drain(w)
   const rules = getTemplateRules(w.ctx, 'standard')
   for (const type of types) expect(rules?.allowedBlocks, type).toContain(type)

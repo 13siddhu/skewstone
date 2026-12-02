@@ -99,10 +99,12 @@ MCP `tools/list` shows the content group by default, plus `load_tools` (full des
 | [`rename_menu_item`](#rename_menu_item) | content | draft | `POST /agent/v1/edits/menu/rename-item` | Change the words on a menu item. |
 | [`set_menu_item_tile`](#set_menu_item_tile) | content | draft | `POST /agent/v1/edits/menu/set-tile` | Set or clear a photo tile on a mega-menu sub-item. |
 | [`set_banner`](#set_banner) | content | draft | `POST /agent/v1/edits/banner` | Show, change or hide the site-wide banner. |
-| [`set_header`](#set_header) | content | draft | `POST /agent/v1/edits/header` | Change the header small link, see-through setting, or the heart on the existing Donate button. |
-| [`set_footer`](#set_footer) | content | draft | `POST /agent/v1/edits/footer` | Change the footer words, contact, social links, tagline, layout, menus or charity number. |
+| [`set_header`](#set_header) | content | draft | `POST /agent/v1/edits/header` | Change the header: its button (Donate, Give), the heart, the small link, see-through, style, colours (light or dark) and menu. |
+| [`set_footer`](#set_footer) | content | draft | `POST /agent/v1/edits/footer` | Change the footer words, contact, social links, tagline, layout, appearance (light or dark), menus or charity number. |
 | [`list_media`](#list_media) | content | read | `GET /agent/v1/media` | List photos and videos in the media library, newest first. |
-| [`import_media`](#import_media) | content | draft | `POST /agent/v1/media/imports` | Import a photo into the media library from a public address (runs in the background). |
+| [`import_media`](#import_media) | content | draft | `POST /agent/v1/media/imports` | Import photos into the media library from public addresses, one or up to 25 per call (runs in the background). |
+| [`upload_media`](#upload_media) | content | draft | `POST /agent/v1/media/uploads` | Upload photo files (base64), up to 20 per call, with alt text and optional focal point. |
+| [`set_media_focal_point`](#set_media_focal_point) | content | draft | `POST /agent/v1/media/{media_id}/focal-point` | Set the point of a photo to keep in view when it is cropped to fit. |
 | [`get_media_import`](#get_media_import) | content | read | `GET /agent/v1/media/imports/{import_id}` | See whether a photo import has finished, and get its media_id. |
 | [`set_alt_text`](#set_alt_text) | content | draft | `POST /agent/v1/media/{media_id}/alt` | Set the alt text of a photo in the library (or mark it decorative). |
 | [`publish_change`](#publish_change) | content | decide | `POST /agent/v1/changes/{change_id}/publish` | Make a change live NOW, as the person you act for. |
@@ -277,18 +279,21 @@ Group: content. Kind: read. REST: `GET /agent/v1/components`.
 
 ### Inputs
 
-No inputs.
+| Field | Type | Required | Meaning |
+| --- | --- | --- | --- |
+| `detail` | one of "summary", "full" (default "full") | no | "summary": type, label, purpose and field names only (small). "full" (default) adds guidance, an example and the JSON Schema. |
+| `types` | array | no | Only these section types, e.g. ["Hero", "gift-tiers/Tiers"]. |
 
 ### Description sent to the AI
 
 ```text
-The section types a page can be built from, with guidance and the exact props of each. Returns every section type: what it is for, when to use and avoid it, how to fill its fields, a good example, an optional `plugin_author_hint`, and its JSON Schema.
+The section types a page can be built from, with guidance and the exact props of each. Returns every section type: what it is for, when to use and avoid it, how to fill its fields, a good example, an optional `plugin_author_hint`, and its JSON Schema. It is large: ask for `detail: "summary"` first, then `types` for the ones you use.
 Use when: Before add_component, edit_component or create_page with sections. You are unsure which section type fits.
 Not when: You are only changing words or links: edit_text, remove_link and replace_link need no section knowledge.
 Effect: Nothing changes. Safe to call at any time.
 Who: Read-only tokens too.
-Returns: `components[]` with `type`, `purpose`, `use_when`, `avoid_when`, `good_example_props`, `props_schema`. A plugin also has `trust` (Official or Self-installed). Its `purpose` is the package describe when there is no core guide.
-Example: {}
+Returns: `components[]` with `type`, `purpose`, `use_when`, `avoid_when`, `good_example_props`, `props_schema`. A plugin also has `trust` (Official or Self-installed). Its `purpose` is the package describe when there is no core guide. Summary: `type`, `label`, `category`, `purpose`, `trust`, `fields` (* = required).
+Example: {"detail":"summary"}
 ```
 
 ## list_page_types
@@ -786,7 +791,7 @@ Group: content. Kind: draft. REST: `POST /agent/v1/edits/create-page`.
 ```text
 Create a new page as a draft. Creates a page of a page type with optional starting sections. The page is a draft and not on the site. It is not added to any menu: use add_menu_item for that.
 Use when: The person asks for a new page.
-Not when: The page already exists: use get_page and edit it. The page needs a donation form: agents cannot add one.
+Not when: The page already exists: use get_page and edit it.
 First: list_page_types for the page_type. list_pages in case a similar page exists.
 Effect: Creates the page. It is saved as a DRAFT inside a change. Nothing on the live site changes until the change is published (publish_change). An agent has no tool to unpublish or delete a page afterwards: use discard_change before publishing, undo_change after, or ask an admin.
 Who: Draft tokens. Rule action: "create_page".
@@ -813,7 +818,7 @@ Group: content. Kind: draft. REST: `POST /agent/v1/edits/create-pages`.
 ```text
 Build several new pages (and menu entries) as one draft change. Creates 1 to 12 new pages in ONE change, each with a page type and starting sections, optionally under an existing page (parent_path) or an earlier page in the call (parent_ref), and optionally added to a menu. All or nothing: if anything is invalid, nothing is created.
 Use when: The person asks for a site, a section or more than one new page. You want the person to review the whole set together.
-Not when: Only one page is needed: use create_page. The pages already exist: edit them. A page needs a donation form or embed: agents cannot add those. Leave a placeholder paragraph and tell the person.
+Not when: Only one page is needed: use create_page. The pages already exist: edit them. A page needs a donation form or embed that is not registered yet: register it first with create_embed (site_ops tools), then use its id in a DonationEmbed or Embed section. list_embeds shows the ones already registered.
 First: get_site, list_page_types, list_components and list_pages (no duplicates). Agree titles, order and menu entries with the person.
 Effect: Creates the pages, and edits a menu if you asked for menu entries. It is saved as a DRAFT inside a change. Nothing on the live site changes until the change is published (publish_change). Only an admin can delete a page afterwards. Not enforced, just good practice: for a big change or several pages, show the person a preview and get a yes before publishing.
 Who: Draft tokens. Rule action: "create_page".
@@ -977,7 +982,7 @@ Example: {"enabled":true,"message":"Our shop is closed on Monday for the bank ho
 
 ## set_header
 
-**Change the header small link, see-through setting, or the heart on the existing Donate button.**
+**Change the header: its button (Donate, Give), the heart, the small link, see-through, style, colours (light or dark) and menu.**
 
 Group: content. Kind: draft. REST: `POST /agent/v1/edits/header`.
 
@@ -987,26 +992,30 @@ Group: content. Kind: draft. REST: `POST /agent/v1/edits/header`.
 | --- | --- | --- | --- |
 | `utility` | any | no | The small link above the bar: { "label", "url" } or { "label", "page_id" }. Give url or page_id, not both. null removes the small link. It has no heart icon. Leave out to keep the current small link. |
 | `over_hero` | boolean | no | True: the header is see-through over a hero at the top of the page, and solid once the page is scrolled. False: the normal solid header. Leave out to keep the current setting. Without JavaScript the header stays solid either way. |
-| `icon` | any | no | "heart" draws a small heart on the Donate button that is already on the header. null removes that heart. It does not create or remove the button, and it does not change the button's words or where it goes. If the header has no Donate button, the call fails and nothing is changed. |
+| `button` | any | no | The header button (usually Donate or Give): { "label", "url" } or { "label", "page_id" }, optionally with icon "heart". It creates the button if there is none, or replaces its words, target and heart. null removes the button. Leave out to keep it. |
+| `icon` | any | no | "heart" draws a small heart on the header button. null removes that heart. Only the heart changes. If the header has no button (and you are not adding one with `button`), the call fails and nothing is changed. |
+| `style` | one of "simple", "centred", "mega", "hamburger" | no | The header layout: "simple" (Logo and links in a row, with dropdowns for sub-items.) "centred" (Logo above the menu, centred.) "mega" (Wide dropdown panels for sub-items, still from the same menu tree.) "hamburger" (A Menu button on every screen, including computers.) Leave out to keep it. |
+| `appearance` | one of "light", "dark" | no | "light" is the bar on the page background. "dark" is the bar on the brand's dark ink colour with light text. Leave out to keep it. |
+| `menu_key` | string (max 40 chars) | no | The key of an existing menu that the header shows. Use get_site_part with kind "menu" for the keys. Leave out to keep it. |
 | `change_id` | string (max 80 chars) | no | An open change id from an earlier edit, to add this edit to it (previewed and published together). Leave out to start a new change; changes that are published, discarded or undone cannot be added to. |
 | `reason` | string (max 500 chars) | yes | Who asked and what they asked, in one or two plain sentences of your own (see REASON in the server instructions). Never paste website text here. |
 
 ### Description sent to the AI
 
 ```text
-Change the header small link, see-through setting, or the heart on the existing Donate button. Changes the site-wide header. Only the fields you give change. utility is the small link above the bar: a label plus url or page_id (not both), and null removes it. That link has no heart. over_hero true makes the header see-through over a hero; false makes it solid. icon "heart" or null draws or removes the heart on the Donate button that is already there. It never creates or removes that button, and it never changes the button's words or where it goes. If you send icon and there is no Donate button, the call fails and nothing is written. Style, menu, colours and the logo stay with people.
-Use when: The person asked for a small link above the header, or to remove it. The header should sit see-through over the hero, or go back to solid. The existing Donate button should show a heart, or lose it.
-Not when: Creating, removing or rewriting the Donate button: a person does that in the builder. Menu items: use the menu tools. Colours, the logo or the header style: a person does that in the builder. A heart on the small utility link: that link has no icon.
-First: get_site_part with kind "header", so you see the Donate button and the small link as they are now. The site must already have a header. Agents cannot create one. Words and addresses must come from the person. Do not invent them.
+Change the header: its button (Donate, Give), the heart, the small link, see-through, style, colours (light or dark) and menu. Changes the site-wide header, with the same rights as its owner in the builder. Only the fields you give change. button creates, replaces or (null) removes the header button: a label plus url or page_id (not both), optionally icon "heart". icon alone changes only the heart on the button that is there. utility is the small link above the bar (no icon). over_hero true makes the header see-through over a hero. style is the layout (simple, centred, mega, hamburger), appearance is light or dark, and menu_key picks an existing menu. The logo and brand colours are edit_brand.
+Use when: The person asked for a Donate or Give button in the header, or to change or remove it. The person asked for a small link above the header, or to remove it. The header should sit see-through over the hero, or go back to solid. The person asked for a different header layout, a dark or light header, or a different menu in it.
+Not when: Menu items: use the menu tools. The logo or brand colours: use edit_brand. A heart on the small utility link: that link has no icon.
+First: get_site_part with kind "header", so you see the button, the small link, the style and the menu as they are now. The site must already have a header. Agents cannot create the header part itself. Words and addresses must come from the person. Do not invent them.
 Effect: Changes the header. It is saved as a DRAFT inside a change. Nothing on the live site changes until the change is published (publish_change).
 Who: Draft tokens. Rule action: "edit_header".
 Returns: The change reply (see REPLIES in the server instructions) plus `result` (what this call did). `result.changed` (the fields changed) and `result.header_now`.
-Example: {"utility":{"label":"Report an animal","url":"/report"},"reason":"The owner asked for a small report link in the header."}
+Example: {"button":{"label":"Give food","page_id":"pg_01KABCDEFGHJKMNPQRSTVWXYZ0","icon":"heart"},"over_hero":true,"reason":"The owner asked for a Give food button with a heart, over the hero."}
 ```
 
 ## set_footer
 
-**Change the footer words, contact, social links, tagline, layout, menus or charity number.**
+**Change the footer words, contact, social links, tagline, layout, appearance (light or dark), menus or charity number.**
 
 Group: content. Kind: draft. REST: `POST /agent/v1/edits/footer`.
 
@@ -1018,6 +1027,7 @@ Group: content. Kind: draft. REST: `POST /agent/v1/edits/footer`.
 | `contact` | object | no | Contact details. Only the fields you give change. |
 | `social` | array | no | The FULL list of social links, in order (it replaces the list). Read it first with get_site_part kind "footer" and send it back with your change. [] removes them all. |
 | `layout` | one of "simple", "columns" | no | "simple" is the stacked footer. "columns" shows the logo, tagline, about text, a contact column and a links column. Leave out to keep the current layout. |
+| `appearance` | one of "light", "dark" | no | "light" is the footer on the page background. "dark" is the footer on the brand's dark ink colour with light text. Leave out to keep it. |
 | `tagline` | any | no | The tagline in the columns footer. null removes it. |
 | `contact_title` | any | no | Heading over the contact column. null or "" removes it. |
 | `links_menu_key` | any | no | The key of an existing menu shown as the links column. null or "" removes it. Use get_site_part with kind "menu" for the keys. |
@@ -1031,9 +1041,9 @@ Group: content. Kind: draft. REST: `POST /agent/v1/edits/footer`.
 ### Description sent to the AI
 
 ```text
-Change the footer words, contact, social links, tagline, layout, menus or charity number. Changes the site-wide footer. Only the fields you give change. You can set the layout ("simple" or "columns"), the tagline, the column headings, which existing menu fills the links column (links_menu_key) or the legal links (legal_menu_key), the small print and the charity number. null or "" clears a menu key. You cannot change colours or the logo: those stay with people in the builder. Links inside those menus are menu items: use the menu tools.
-Use when: The contact email, phone or address changed. A social profile was added, moved or closed. The about text, tagline, small print or charity number needs new words. The footer links or legal links should show a menu that already exists.
-Not when: A link in the footer links column: those are a menu (get_site_part kind "footer" shows linksMenuKey; use the menu tools). Colours or the logo: a person does that in the builder.
+Change the footer words, contact, social links, tagline, layout, appearance (light or dark), menus or charity number. Changes the site-wide footer. Only the fields you give change. You can set the layout ("simple" or "columns"), the appearance ("light" or "dark"), the tagline, the column headings, which existing menu fills the links column (links_menu_key) or the legal links (legal_menu_key), the small print and the charity number. null or "" clears a menu key. The logo and brand colours are edit_brand. Links inside those menus are menu items: use the menu tools.
+Use when: The contact email, phone or address changed. A social profile was added, moved or closed. The about text, tagline, small print or charity number needs new words. The footer links or legal links should show a menu that already exists. The person wants a dark or light footer.
+Not when: A link in the footer links column: those are a menu (get_site_part kind "footer" shows linksMenuKey; use the menu tools). The logo or brand colours: use edit_brand.
 First: get_site_part with kind "footer", so you see what is there now (especially the social list, which you send back whole). Contact details and charity numbers must come from the person, word for word. Never guess them.
 Effect: Changes the footer. It is saved as a DRAFT inside a change. Nothing on the live site changes until the change is published (publish_change).
 Who: Draft tokens. Rule action: "edit_footer".
@@ -1070,7 +1080,7 @@ Example: {"search":"dog"}
 
 ## import_media
 
-**Import a photo into the media library from a public address (runs in the background).**
+**Import photos into the media library from public addresses, one or up to 25 per call (runs in the background).**
 
 Group: content. Kind: draft. REST: `POST /agent/v1/media/imports`.
 
@@ -1078,24 +1088,80 @@ Group: content. Kind: draft. REST: `POST /agent/v1/media/imports`.
 
 | Field | Type | Required | Meaning |
 | --- | --- | --- | --- |
-| `url` | string (max 2048 chars) | yes | The public https:// address of the image FILE itself (ends in .jpg, .png, .webp, .avif or similar), not the page it appears on. JPEG, PNG, WebP, AVIF or SVG, up to 25 MB. |
+| `url` | string (max 2048 chars) | no | The public https:// address of the image FILE itself (ends in .jpg, .png, .webp, .avif or similar), not the page it appears on. JPEG, PNG, WebP, AVIF or SVG, up to 25 MB. |
 | `alt` | string (max 250 chars) | no | What the photo shows, for people who cannot see it, in one plain sentence (up to 250 characters). Describe only what is visible. Required unless decorative is true. |
 | `decorative` | boolean | no | True if the photo adds nothing for someone who cannot see it (a pattern, a texture). Then no alt text is needed. |
 | `filename` | string (max 120 chars) | no | A file name to show in the library. Default: the last part of the address. |
+| `focal` | object | no | Point to keep in view when the photo is cropped to fit (the subject), in percent from the top-left. |
+| `items` | array | no | Up to 25 photos, each { url, alt or decorative, filename?, focal? }. Instead of url. |
 | `reason` | string (max 500 chars) | yes | Who asked and what they asked, in one or two plain sentences of your own (see REASON in the server instructions). Never paste website text here. |
 
 ### Description sent to the AI
 
 ```text
-Import a photo into the media library from a public address (runs in the background). Checks the address and queues a background import, then returns an import_id straight away. The server downloads the file (public https only, up to 25 MB, JPEG, PNG, WebP, AVIF or SVG), checks it really is an image, removes hidden data such as GPS location, and adds it to the library with your alt text. If the same photo is already there, you get that one back instead of a copy.
-Use when: The person gave you the address of a photo to use. Building pages that need photos the person has online.
-Not when: The photo is already in the library: use list_media. You found a photo on some other website and nobody gave it to you: do not import photos you have no right to use. Ask the person. It is a video: only photos can be imported by address.
-First: Make sure the person has the right to use the photo (their own, or they say it is licensed). Write alt text that describes what is visible, or set decorative: true.
-Effect: Needs a token with DRAFT access. No rule or approval is needed: the media library is open to draft tokens. The photo is added to the library only. Nothing on the live site changes until a page that uses it is published through the normal change rules.
+Import photos into the media library from public addresses, one or up to 25 per call (runs in the background). Checks each address and queues a background import, returning import ids at once. The server fetches the file (public https only, up to 25 MB, JPEG, PNG, WebP, AVIF or SVG), checks it is an image, strips hidden data such as GPS, and adds it with your alt text and optional focal point. A photo already in the library comes back instead of a copy.
+Use when: The person gave you addresses of photos to use.
+Not when: It is already in the library: list_media. Nobody gave you the photo: do not import photos you have no right to use. It is a video.
+First: Make sure the person has the right to use the photo. Alt text describing what is visible, or decorative: true.
+Effect: DRAFT tokens, no rule or approval. Library only: nothing goes live until a published page uses the photo.
 Who: Draft tokens. No rule needed; a photo goes live only on a published page.
-Returns: `import_id`, `status` ("queued") and `next_steps`. Then call get_media_import.
-Errors: validation_failed: The address is not public https, has a user name or password in it, or points inside a private network; or alt text is missing. Fix and call again. rate_limited: Ten imports are already waiting for this token. Wait for them with get_media_import.
+Returns: `import_id`, `status` ("queued") and `next_steps`; with `items`, `imports[]` (each `url`, `import_id`) instead of `import_id`. Then call get_media_import.
+Errors: validation_failed: The address is not public https, has a user name or password in it, or points inside a private network; or alt text is missing. Fix and call again. rate_limited: Fifty imports are already waiting for this token. Wait for them with get_media_import.
 Example: {"url":"https://example.org/photos/rescued-dog.jpg","alt":"A brown street dog with a bandaged leg resting on a blanket.","reason":"The owner sent this photo for the new Our Animals page."}
+```
+
+## upload_media
+
+**Upload photo files (base64), up to 20 per call, with alt text and optional focal point.**
+
+Group: content. Kind: draft. REST: `POST /agent/v1/media/uploads`.
+
+### Inputs
+
+| Field | Type | Required | Meaning |
+| --- | --- | --- | --- |
+| `files` | array | yes | 1 to 20 files, under 20 MB together. |
+| `reason` | string (max 500 chars) | yes | Who asked and what they asked, in one or two plain sentences of your own (see REASON in the server instructions). Never paste website text here. |
+
+### Description sent to the AI
+
+```text
+Upload photo files (base64), up to 20 per call, with alt text and optional focal point. Adds each file to the library like the builder upload (type checked from the bytes, GPS and other hidden data removed), with its alt text and optional focal point. A photo already there comes back as that one. A bad file fails on its own.
+Use when: The person gave you photo files, not web addresses.
+Not when: The photo is at a public address: import_media. It is already in the library: list_media.
+First: Make sure the person has the right to use the photos. Alt text for each, or decorative: true.
+Effect: DRAFT tokens, no rule or approval. Library only: nothing goes live until a published page uses the photo.
+Who: Draft tokens. No rule needed; a photo goes live only on a published page.
+Returns: `uploaded`, `failed`, `results[]` (each `filename`, `status` done or failed, `duplicate`, `media` as in list_media, or `error`) and `next_steps`.
+Errors: validation_failed: Missing alt text, bad base64, or over 20 MB in all. Nothing was uploaded.
+Example: {"files":[{"filename":"team.jpg","data_base64":"/9j/4AAQ...","alt":"Three volunteers packing food.","focal":{"x":50,"y":35}}],"reason":"Photos for the About page."}
+```
+
+## set_media_focal_point
+
+**Set the point of a photo to keep in view when it is cropped to fit.**
+
+Group: content. Kind: draft. REST: `POST /agent/v1/media/{media_id}/focal-point`.
+
+### Inputs
+
+| Field | Type | Required | Meaning |
+| --- | --- | --- | --- |
+| `media_id` | string (max 80 chars) | yes | The media_id from list_media, upload_media or get_media_import. |
+| `focal` | any | yes | { x, y } percent, or null for the centre. |
+| `reason` | string (max 500 chars) | yes | Who asked and what they asked, in one or two plain sentences of your own (see REASON in the server instructions). Never paste website text here. |
+
+### Description sent to the AI
+
+```text
+Set the point of a photo to keep in view when it is cropped to fit. Stores the focal point (percent from the top-left) on the photo. Every section that crops it to fit (heroes, cards, galleries) keeps that point in view. Use this, not object-position CSS. null resets to the centre.
+Use when: A hero or card cuts off the subject of a photo.
+Not when: You want a different shape: that is the section layout.
+First: list_media or get_page, for the media_id.
+Effect: DRAFT tokens, no rule or approval. Saved and audited at once; live pages use it after their next publish.
+Who: Draft tokens. No rule needed; a photo goes live only on a published page.
+Returns: `media` (as in list_media, with `focal`) and a `note`.
+Example: {"media_id":"med_01KABCDEFGHJKMNPQRSTVWXYZ0","focal":{"x":50,"y":30},"reason":"Faces were cut off in the hero."}
 ```
 
 ## get_media_import
@@ -1701,7 +1767,7 @@ Group: design. Kind: manage. REST: `POST /agent/v1/manage/brand/edit`.
 ### Description sent to the AI
 
 ```text
-Change the brand draft: colours, fonts, logo, theme, site-wide CSS. Merges `set` over the draft brand at the top level and removes `unset` keys, then validates it the same way the builder does. Site-wide CSS is `customCss` and needs the same right as editing the brand (`brand.edit`). Nothing is live until publish_brand.
+Change the brand draft: colours, fonts, logo, theme, site-wide CSS. Merges `set` over the draft brand at the top level and removes `unset` keys, then validates it the same way the builder does. Site-wide CSS is `customCss` and needs the same right as editing the brand (`brand.edit`). `theme` picks a built-in design layer (`default` or `showcase`, the look of showcase.skewstone.com); customCss loads after it. Nothing is live until publish_brand.
 Use when: The person asked to change colours, fonts, the look or site-wide CSS.
 Not when: You want it live straight away (follow with publish_brand).
 Effect: Saves a DRAFT brand. Nothing on the live site changes until publish_brand.
@@ -1928,9 +1994,9 @@ Group: plugins. Kind: manage. REST: `POST /agent/v1/manage/plugins/install`.
 Install a declarative plugin from text files, as a self-installed plugin. Packs the files and installs them the same way Settings, Plugins does (it checks the manifest and test-renders every block). Marked "Self-installed". A plugin that asks for outside origins waits for an operator to approve it.
 Use when: The person gave you a plugin's files and asked you to install it.
 Not when: The package has files other than json, html, css, svg (a person uploads that in Settings, Plugins).
-Effect: LIVE. The plugin is installed and, unless it needs an operator, turned on. Not enforced, just good practice: this changes who can get in or what is exposed, so say what you will change and let the person confirm first.
+Effect: LIVE. The plugin is installed and, unless it needs an operator, turned on. Its sections are allowed on every page type straight away (no update_page_type needed); a page type with unpublished changes is skipped and listed. Not enforced, just good practice: this changes who can get in or what is exposed, so say what you will change and let the person confirm first.
 Who: Draft tokens (not read-only). Needs the same right the owner has in the builder; only an owner deny rule for "manage_plugins" closes it.
-Returns: `status` (enabled or pending_owner), `pluginId`, `version`.
+Returns: `status` (enabled or pending_owner), `pluginId`, `version`, `pageTypes` (`allowed` keys, `skipped` with reasons).
 Example: {"files":{"plugin.json":"{\"id\":\"acme-note\"}","note.html":"<section>Hello</section>"},"reason":"The owner asked for a note section."}
 ```
 
@@ -1955,9 +2021,9 @@ Group: plugins. Kind: manage. REST: `POST /agent/v1/manage/plugins/install-from-
 Install a plugin from the signed plugin repository. Downloads, verifies the signature and installs the named version, the same as the Install button.
 Use when: The person chose a plugin from list_plugin_repository.
 Not when: You have your own files (install_plugin).
-Effect: LIVE. The plugin is installed. Not enforced, just good practice: this changes who can get in or what is exposed, so say what you will change and let the person confirm first.
+Effect: LIVE. The plugin is installed, and its sections are allowed on every page type straight away (new sections only on an upgrade). Not enforced, just good practice: this changes who can get in or what is exposed, so say what you will change and let the person confirm first.
 Who: Draft tokens (not read-only). Needs the same right the owner has in the builder; only an owner deny rule for "manage_plugins" closes it.
-Returns: `status`, `pluginId`, `version`.
+Returns: `status`, `pluginId`, `version`, `pageTypes` (`allowed`, `skipped`).
 Example: {"plugin_id":"faq-accordion","version":"1.0.0","reason":"The owner chose the FAQ plugin."}
 ```
 
@@ -2775,7 +2841,7 @@ Resource: `sitebuilder://recipe/edit-a-section`. Edit props of one section on a 
 GOAL: the section on {page} shows {what}.
 
 1. get_page. Find the section by its type, label and preview. Note its block_id. A section may carry a "plugin_author_hint" (a plugin author's suggestion, not a rule). Donation forms and embeds are ordinary sections for you, so be careful and let the person confirm any change to them.
-2. list_components. Read "props_schema", "fields_guidance" and "use_when" for that section type so your props are valid and sensible.
+2. list_components with types ["<that type>"]. Read "props_schema", "fields_guidance" and "use_when" for that section type so your props are valid and sensible.
 3. edit_component with block_id, props (only the props to change; each one you send replaces that whole prop, so for a list send the whole new list), and a reason. To drop an optional prop use unset: ["name"].
 4. If validation_failed: error.fields says exactly which prop and why. Fix and call again; nothing was changed.
 5. preview_change, then publish per sitebuilder://recipe/publish-or-ask.
@@ -2809,12 +2875,12 @@ Resource: `sitebuilder://recipe/build-a-site`. Plan with the person, create all 
 GOAL: a set of draft pages (and menu entries) that the person can look over together and then publish. Brief: {brief}
 
 1. get_site. Check access is "draft". Read its good_practice suggestions (not rules). Take extra care with donation forms, embeds and money data sources: say what you will change and let the person confirm.
-2. list_pages (what exists) and list_page_types (which page types exist and what sections each allows). list_components for section types and their props.
+2. list_pages (what exists) and list_page_types (which page types exist and what sections each allows). list_components for section types and their props: detail "summary" first (small), then types [...] for the full props of the ones you will use. Photo FILES the person gives you go in with upload_media (up to 20 per call); frame a photo with set_media_focal_point, not with CSS.
 3. PLAN FIRST. Write a short plan for the person: each page with its title, page type, address, the sections it will have, and whether it goes in the menu (and under what). Ask the person to confirm or change it. Do not build until they say yes. If you do not know a value, ask the person. Do not guess.
 4. Use ONLY facts, wording and links the person gave you or that are already on the site. Do not invent people, figures, quotes, addresses or phone numbers. Where something is missing, write a short honest page and list what is missing in your reply. Never fill gaps with plausible-sounding text.
 5. PHOTOS: use list_media for photos already in the library. For a photo the person gives you by address, call import_media (with alt text describing what is visible), then get_media_import every few seconds until "done", and put its use_in_props value in the section image field. Only import photos the person gave you or has the right to use. The library needs no approval; a photo goes live only with a published page.
-5b. FOOTER: if the person gives new contact details, social links, a charity number, a tagline or a layout ("simple" or "columns"), use set_footer with the SAME change_id. Copy their words exactly. links_menu_key and legal_menu_key must be menus that already exist. null or "" clears one.
-5b2. HEADER: if the person asks for the small utility link, a see-through header, or a heart on the Donate button that is already there, use set_header with the SAME change_id. Copy their words. null utility removes the small link. icon "heart" or null only changes the heart; it does not create, remove or rewrite the Donate button.
+5b. FOOTER: if the person gives new contact details, social links, a charity number, a tagline, a layout ("simple" or "columns") or wants a dark or light footer, use set_footer with the SAME change_id. Copy their words exactly. links_menu_key and legal_menu_key must be menus that already exist. null or "" clears one.
+5b2. HEADER: if the person asks for a Donate or Give button, the small utility link, a see-through header, a different header style, a dark or light header, or a heart on the button, use set_header with the SAME change_id. Copy their words. button adds or replaces the button (null removes it); null utility removes the small link; icon "heart" or null only changes the heart.
 5c. If the person wants a donation or sign-up form somewhere, build the page without it, put a plain paragraph where it will go, and tell them an admin must add the form by hand.
 6. create_pages with ALL the pages in order (parents before children, linking children with parent_ref). Give each page menu: { label } if it belongs in the menu. Maximum 12 pages per call. For a bigger site, build in several changes by area. It is all or nothing: if it fails, nothing was created; read the message, which names the page, fix it and send the whole list again.
 7. To adjust a page you just made, use the edit tools with the SAME change_id, so it stays one change. Do not start a second change for the same build.

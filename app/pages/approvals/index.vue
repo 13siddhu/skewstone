@@ -7,17 +7,17 @@ import type { ReviewListItem } from '../../utils/reviews'
 definePageMeta({ layout: 'builder' })
 
 const items = ref<ReviewListItem[]>([])
-const filter = ref<'pending' | 'all'>('pending')
+const filter = ref<'all' | 'published' | 'failed'>('all')
 const error = ref('')
 const loading = ref(true)
 
-const shown = computed(() => (filter.value === 'pending' ? items.value.filter((i) => i.state === 'pending') : items.value))
+const shown = computed(() => (filter.value === 'all' ? items.value : items.value.filter((i) => i.state === filter.value)))
 
 async function load() {
   loading.value = true
   error.value = ''
   try {
-    const data = await api<{ items: ReviewListItem[] }>(filter.value === 'pending' ? '/reviews?state=pending' : '/reviews')
+    const data = await api<{ items: ReviewListItem[] }>('/reviews')
     items.value = data.items
   } catch (err) {
     error.value = err instanceof ApiError ? err.message : 'Could not load reviews.'
@@ -39,15 +39,14 @@ const stateClass = (state: string) => (state === 'pending' ? 'sb-status-in_revie
 
 <template>
   <div class="sb-page">
-    <UiPageHeader title="Approvals" description="Changes waiting for a second pair of eyes. Open one to see it on the real page, then publish it or send it back.">
-      <UiSegmented v-model="filter" label="Show" :options="[{ value: 'pending', label: 'Waiting' }, { value: 'all', label: 'All' }]" />
+    <UiPageHeader title="Publish history" description="A record of what was published, and any publish that failed. Open one to see the version that went out.">
+      <UiSegmented v-model="filter" label="Show" :options="[{ value: 'all', label: 'All' }, { value: 'published', label: 'Live' }, { value: 'failed', label: 'Failed' }]" />
     </UiPageHeader>
     <FwbAlert v-if="error" type="danger" class="mb-4">{{ error }}</FwbAlert>
     <UiCardGrid v-if="loading">
       <div v-for="n in 3" :key="n" class="h-40 animate-pulse rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900" />
     </UiCardGrid>
-    <UiEmptyState v-else-if="!shown.length" icon="approvals" :title="filter === 'pending' ? 'Nothing waiting' : 'No reviews yet'" :description="filter === 'pending' ? 'When someone submits a page or a site part, it shows up here.' : 'Submitted changes and what happened to them will be listed here.'">
-      <FwbButton v-if="filter === 'pending'" color="light" @click="filter = 'all'">Show earlier reviews</FwbButton>
+    <UiEmptyState v-else-if="!shown.length" icon="approvals" title="No publishes yet" description="When someone clicks Publish, the record will show up here.">
     </UiEmptyState>
     <UiCardGrid v-else>
       <UiCard v-for="item in shown" :key="item.id" :to="`/approvals/${item.id}`">

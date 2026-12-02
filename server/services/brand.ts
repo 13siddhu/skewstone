@@ -3,13 +3,12 @@ import { and, desc, eq, gt, ne } from 'drizzle-orm'
 import { newId } from '../../shared/ids'
 import { can } from '../../shared/roles'
 import { brandContrastChecks, defaultBrandDoc, migrateBrandDoc, validateBrandDoc, type BrandDoc } from '../../shared/brand'
-import { canSubmit, restingState } from '../../shared/workflow'
+import { canPublish, restingState } from '../../shared/workflow'
 import { brandPacks, draftOps, reviews, versions } from '../db/schema'
 import { audit } from './audit'
 import { sameDraft } from '../../shared/clone'
 import { actorKey, inTx, iso, type ActingAs, type ServiceCtx } from './context'
 import { AppError, forbidden, notFound } from './errors'
-import { notify, usersWithRoles } from './notify'
 import { getVersionRow, insertVersion, saveDraftSnapshot } from './versions'
 
 export type BrandRow = typeof brandPacks.$inferSelect
@@ -106,30 +105,19 @@ export function editBrand(ctx: ServiceCtx, actor: ActingAs, baseRevision: number
   })
 }
 
-export function submitBrand(ctx: ServiceCtx, actor: ActingAs, input: { note?: string } = {}) {
-  requireActorCanEdit(actor)
-  return inTx(ctx, () => {
-    const pack = getOrCreateBrand(ctx)
-    if (!canSubmit(pack.workflowState)) throw new AppError('invalid_state', pack.workflowState === 'in_review' ? 'This is already waiting for approval.' : 'This is being published.')
-    if (pack.draftVersionId === pack.publishedVersionId) throw new AppError('invalid_state', 'There are no changes to submit.')
-    const doc = readBrandDoc(ctx, pack)
-    const checks = brandContrastChecks(doc)
-    const head = getVersionRow(ctx, pack.draftVersionId!)
-    const summary = pack.publishedVersionId ? 'Changed the brand and design' : 'New brand and design'
-    let versionId = head.id
-    if (!head.sealed) ctx.db.update(versions).set({ sealed: true, kind: 'submitted', summary, updatedAt: iso(ctx) }).where(eq(versions.id, head.id)).run()
-    else {
-      versionId = insertVersion(ctx, 'brand', pack.id, doc, actor, 'submitted', true, summary)
-      ctx.db.update(brandPacks).set({ draftVersionId: versionId }).where(eq(brandPacks.id, pack.id)).run()
-    }
-    const reviewId = newId('review', ctx.now().getTime())
-    ctx.db
-      .insert(reviews)
-      .values({ id: reviewId, siteId: ctx.siteId, targetType: 'brand', targetId: pack.id, versionId, state: 'pending', note: input.note ?? null, changeSummary: summary, submittedBy: actor.id, createdAt: iso(ctx) })
-      .run()
-    ctx.db.update(brandPacks).set({ workflowState: 'in_review', updatedAt: iso(ctx) }).where(eq(brandPacks.id, pack.id)).run()
-    audit(ctx, actor, 'review.submitted', { type: 'brand', id: pack.id }, { reviewId, versionId })
-    notify(ctx, usersWithRoles(ctx, ['admin']).filter((u) => u !== actor.id), 'review_requested', 'The brand and design is waiting for approval.', { type: 'review', id: reviewId })
-    return { reviewId, versionId, summary, warnings: checks.warnings }
-  })
+export function sealBrandForPublish(ctx: ServiceCtx, _actor: ActingAs) {
+  const pack = getOrCreateBrand(ctx)
+  if (!canPublish(pack.workflowState)) throw new AppError('invalid_state', 'This is being published. Try again in a moment.')
+  if (pack.draftVersionId === pack.publishedVersionId) throw new AppError('invalid_state', 'There are no changes to publish.')
+  const doc = readBrandDoc(ctx, pack)
+  const checks = brandContrastChecks(doc)
+  const head = getVersionRow(ctx, pack.draftVersionId!)
+  const summary = pack.publishedVersionId ? 'Changed the brand and design' : 'New brand and design'
+  let versionId = head.id
+  if (!head.sealed) ctx.db.update(versions).set({ sealed: true, kind: 'submitted', summary, updatedAt: iso(ctx) }).where(eq(versions.id, head.id)).run()
+  else {
+    versionId = insertVersion(ctx, 'brand', pack.id, doc, _actor, 'submitted', true, summary)
+    ctx.db.update(brandPacks).set({ draftVersionId: versionId }).where(eq(brandPacks.id, pack.id)).run()
+  }
+  return { versionId, summary, warnings: checks.warnings }
 }

@@ -191,7 +191,7 @@ describe('brand pack over HTTP', () => {
     expect(saved.body.doc.menuStyle).toBe('hamburger')
     const sub = await admin.post('/brand/submit', { note: 'New look' })
     expect(sub.status).toBe(200)
-    expect((await admin.get('/brand')).body.pack.workflowState).toBe('in_review')
+    expect((await admin.get('/brand')).body.pack.workflowState).toBe('approved')
   })
 })
 
@@ -212,7 +212,7 @@ describe('page types over HTTP', () => {
     expect(saved.body.doc.requiredBlocks).toEqual(['Hero'])
     const sub = await admin.post(`/templates/${campaign.id}/submit`, { note: 'Relax the campaign rules' })
     expect(sub.status).toBe(200)
-    expect((await admin.get(`/templates/${campaign.id}`)).body.template.workflowState).toBe('in_review')
+    expect((await admin.get(`/templates/${campaign.id}`)).body.template.workflowState).toBe('approved')
     const created = await admin.post('/templates', { key: 'briefing', rules: { label: 'Briefing', allowedBlocks: ['RichText'] } })
     expect(created.status).toBe(200)
     expect((await editor.post('/templates', { key: 'other', rules: { label: 'Other', allowedBlocks: ['RichText'] } })).status).toBe(403)

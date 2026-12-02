@@ -9,7 +9,7 @@ Built with Vue 3, Tailwind and Flowbite / flowbite-vue. The current look, shell 
 - **Calm and neutral.** The builder has its own quiet look (white and light grey, one accent colour for main actions). Only the canvas and previews use the site's theme.
 - **Comfortable density.** 14 to 16 pixel text, generous spacing, large click targets. This is for busy charity staff, not web designers.
 - **Plain words** from the [glossary](#glossary). No developer terms on screen.
-- **One main action per screen**, always top right ("New page", "Submit for approval", "Approve and publish").
+- **One main action per screen**, always top right ("New page", "Publish", "Approve and publish").
 - **Status always visible** as a coloured label next to every page title, in lists and in the editor header.
 - Items a user cannot use are **hidden, not greyed out**.
 
@@ -27,7 +27,7 @@ What staff see, and what it means in the docs and code.
 | Live | `published` |
 | Live, with changes | `published` with a newer draft |
 | Offline | `unpublished` |
-| Submit for approval | Create a review |
+| Publish | Publish the current draft |
 | Send back | Review sent back with a comment |
 | Approve and publish | Approve the pinned version and queue a publish |
 | Site parts | Header, footer, menus, banner |
@@ -57,7 +57,7 @@ flowchart TD
   List --> Editor
   Parts --> PartEditor["Site part editor<br/>(header, footer, menus)<br/>by hand, no assistant"]
   Editor --> Preview["Preview<br/>desktop / tablet / mobile<br/>+ speed score"]
-  Editor --> Submit["Submit for approval"]
+  Editor --> Submit["Publish"]
   PartEditor --> Submit
   Submit --> Approvals
   Approvals --> Review["Review<br/>preview, changes, checks, comments"]
@@ -76,7 +76,7 @@ flowchart TD
 | **Site parts** | Header, footer, menus. Later: reusable sections, site banner | Approvers and up |
 | **Media** | Library, upload, processing status, alt text, crops, bin | Editors and up |
 | **Forms and embeds** | Registered donation forms (for example Virtuous) and other embeds by name. Only from domains on the admin allow-list | Approvers and up |
-| **Approvals** | Items waiting for approval, with a count badge; the review screen | Approvers and up |
+| **Publish history** | A record of publishes and failures | Approvers and up |
 | **Brand and Design** 🤖 | Brand pack, contrast checks, favicon from logo, optional logo for dark backgrounds, re-run wizard steps, Design tab for themes, and custom CSS for the whole site ([11-theming.md](11-theming.md)) | Admins |
 | **Page types** 🤖 | Allowed page types, allowed and required sections per type | Admins |
 | **Settings** | See below | Admins (System: operators) |
@@ -126,7 +126,7 @@ The first-party Vue editor (ADR 0014) is in the app: sign in, the pages list, an
 ```
 +---------------------------------------------------------------------------------+
 | < Pages  Winter appeal [Draft]  Saved      [Desktop|Tablet|Mobile]  Undo Redo    |
-|                                             Preview   [Submit for approval]     |
+|                                             Preview   [Publish]     |
 +--+-------------------+---------------------------------------+-----------------+
 |  | Assistant|Add|Outline                                     | Section|Page|History|
 |  |                   |                                       |                 |
@@ -197,7 +197,7 @@ While the assistant is working, typing in the canvas is allowed. If you change s
 
 ## Approval flow
 
-1. **Submit for approval** opens a panel: optional note, an automatic change summary (editable), and the checks ([17-testing-and-budgets.md](17-testing-and-budgets.md#checks-before-review)). Blocking problems have **Fix** links.
+1. **Publish** opens a panel: optional note, an automatic change summary (editable), and the checks ([17-testing-and-budgets.md](17-testing-and-budgets.md#checks-before-review)). Blocking problems have **Fix** links.
 2. The review is **pinned to that version**. Editing the draft afterwards withdraws it, with a warning before the first edit.
 3. The approver opens it from the email or **Approvals**.
 4. **Approve and publish** or **Send back** (comment required).
@@ -279,7 +279,7 @@ Started from the Pages list. The person describes the page, answers three to fiv
 
 ```
 +---------------------------------------------------------------------------+
-| Site parts > Main menu [Live]               [Preview]  [Submit for approval]|
+| Site parts > Main menu [Live]               [Preview]  [Publish]|
 +-------------------------------------+-------------------------------------+
 | = Home                         [..] |  Header preview  [Computer][Phone]  |
 | = About us                     [..] |                                     |
@@ -358,7 +358,7 @@ Step 2 of 5: Site parts                       [Save and finish later]
 |  full-screen text      |
 |  editor with [Done]    |
 +------------------------+
-| [Submit for approval]  |
+| [Publish]  |
 +------------------------+
 ```
 

@@ -1,14 +1,13 @@
 // Templates (page types). Rules live in the template's version document. See docs/03-block-model.md#templates-page-types.
 import { and, desc, eq, gt, ne } from 'drizzle-orm'
 import { newId } from '../../shared/ids'
-import { templateRulesSchema, withLibraryBlockUpdates, type TemplateRules } from '../../shared/templates'
+import { templateChecks, templateRulesSchema, withLibraryBlockUpdates, type TemplateRules } from '../../shared/templates'
 import { can } from '../../shared/roles'
-import { canSubmit, restingState } from '../../shared/workflow'
+import { canPublish, restingState } from '../../shared/workflow'
 import { draftOps, reviews, templates, versions } from '../db/schema'
 import { audit } from './audit'
 import { actorKey, inTx, iso, type ActingAs, type ServiceCtx } from './context'
 import { AppError, forbidden, notFound } from './errors'
-import { notify, usersWithRoles } from './notify'
 import { getVersionRow, insertVersion, saveDraftSnapshot } from './versions'
 
 export function getTemplateRules(ctx: ServiceCtx, key: string): TemplateRules | null {
@@ -163,29 +162,20 @@ export function editTemplate(ctx: ServiceCtx, actor: ActingAs, id: string, baseR
   })
 }
 
-export function submitTemplate(ctx: ServiceCtx, actor: ActingAs, id: string, input: { note?: string } = {}) {
-  if (actor.aiSessionId || !can(actor, 'template.edit')) throw forbidden()
-  return inTx(ctx, () => {
-    const pack = requireTemplate(ctx, id)
-    if (!canSubmit(pack.workflowState)) throw new AppError('invalid_state', pack.workflowState === 'in_review' ? 'This is already waiting for approval.' : 'This is being published.')
-    if (pack.draftVersionId === pack.publishedVersionId) throw new AppError('invalid_state', 'There are no changes to submit.')
-    const doc = readTemplateDoc(ctx, pack)
-    const head = getVersionRow(ctx, pack.draftVersionId!)
-    const summary = pack.publishedVersionId ? `Changed the ${doc.label} page type` : `New page type: ${doc.label}`
-    let versionId = head.id
-    if (!head.sealed) ctx.db.update(versions).set({ sealed: true, kind: 'submitted', summary, updatedAt: iso(ctx) }).where(eq(versions.id, head.id)).run()
-    else {
-      versionId = insertVersion(ctx, 'template', id, doc, actor, 'submitted', true, summary)
-      ctx.db.update(templates).set({ draftVersionId: versionId }).where(eq(templates.id, id)).run()
-    }
-    const reviewId = newId('review', ctx.now().getTime())
-    ctx.db
-      .insert(reviews)
-      .values({ id: reviewId, siteId: ctx.siteId, targetType: 'template', targetId: id, versionId, state: 'pending', note: input.note ?? null, changeSummary: summary, submittedBy: actor.id, createdAt: iso(ctx) })
-      .run()
-    ctx.db.update(templates).set({ workflowState: 'in_review', updatedAt: iso(ctx) }).where(eq(templates.id, id)).run()
-    audit(ctx, actor, 'review.submitted', { type: 'template', id }, { reviewId, versionId })
-    notify(ctx, usersWithRoles(ctx, ['admin']).filter((u) => u !== actor.id), 'review_requested', `The ${doc.label} page type is waiting for approval.`, { type: 'review', id: reviewId })
-    return { reviewId, versionId, summary }
-  })
+export function sealTemplateForPublish(ctx: ServiceCtx, actor: ActingAs, id: string) {
+  const pack = requireTemplate(ctx, id)
+  if (!canPublish(pack.workflowState)) throw new AppError('invalid_state', 'This is being published. Try again in a moment.')
+  if (pack.draftVersionId === pack.publishedVersionId) throw new AppError('invalid_state', 'There are no changes to publish.')
+  const doc = readTemplateDoc(ctx, pack)
+  const checks = templateChecks(doc)
+  if (checks.blocking.length) throw new AppError('validation_failed', 'Fix these before publishing.', checks.blocking, { warnings: checks.warnings })
+  const head = getVersionRow(ctx, pack.draftVersionId!)
+  const summary = pack.publishedVersionId ? `Changed the ${doc.label} page type` : `New page type: ${doc.label}`
+  let versionId = head.id
+  if (!head.sealed) ctx.db.update(versions).set({ sealed: true, kind: 'submitted', summary, updatedAt: iso(ctx) }).where(eq(versions.id, head.id)).run()
+  else {
+    versionId = insertVersion(ctx, 'template', id, doc, actor, 'submitted', true, summary)
+    ctx.db.update(templates).set({ draftVersionId: versionId }).where(eq(templates.id, id)).run()
+  }
+  return { versionId, summary, warnings: checks.warnings }
 }

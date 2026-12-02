@@ -2,11 +2,11 @@ import { AppError } from '../server/services/errors'
 import { runJobsOnce } from '../server/services/jobs'
 import { applyPageOps, createPage } from '../server/services/pages'
 import { createPublishHandler } from '../server/services/publish'
-import { approveReview, submitPage } from '../server/services/reviews'
-import { createSitePart, editSitePart, submitSitePart } from '../server/services/site-parts'
+import { createSitePart, editSitePart } from '../server/services/site-parts'
 import { createAgentToken, authenticateAgent } from '../server/services/agent/tokens'
 import { setup, IMG } from './helpers'
 import { type RichTextDoc } from '../shared/richtext'
+import { publishPage, publishSitePart } from '../server/services/publish-now'
 
 export const handlers = { publish: createPublishHandler(), purge_cache: { run: () => ({}) }, send_email: { run: () => ({}) } }
 
@@ -35,8 +35,7 @@ export async function world(rules: unknown[] = [{ label: 'Take links down', acti
     { op: 'add_block', block: { type: 'RichText', props: { content: linked } } },
     { op: 'add_block', block: { type: 'Hero', props: { heading: 'Events', image: IMG, cta: { label: 'Sign up', href: SIGNUP } } } },
   ])
-  const sub = submitPage(s.ctx, s.editor, page.id)
-  approveReview(s.ctx, s.approver, sub.reviewId, { versionId: sub.versionId })
+  const sub = publishPage(s.ctx, s.approver, page.id)
   await runJobsOnce(s.ctx, handlers)
   const menuId = createSitePart(s.ctx, 'menu', 'main', 'Menu')
   editSitePart(s.ctx, s.admin, menuId, 0, {
@@ -46,8 +45,7 @@ export async function world(rules: unknown[] = [{ label: 'Take links down', acti
       { id: 'b_menu0002', label: 'Sign up', target: { type: 'url', url: SIGNUP }, children: [] },
     ],
   })
-  const ms = submitSitePart(s.ctx, s.admin, menuId)
-  approveReview(s.ctx, s.approver, ms.reviewId, { versionId: ms.versionId })
+  const ms = publishSitePart(s.ctx, s.admin, menuId)
   await runJobsOnce(s.ctx, handlers)
   const created = createAgentToken(s.ctx, s.admin, { name: 'Claude at 3am', access: 'draft', rules, ...extra })
   const agent = authenticateAgent(s.ctx, created.secret, null)

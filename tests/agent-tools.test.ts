@@ -4,12 +4,12 @@ import { callOperation } from '../server/services/agent/operations'
 import { AppError } from '../server/services/errors'
 import { applyPageOps, createPage, getPage, readDoc, requirePage, restoreVersion } from '../server/services/pages'
 import { authenticateAgent, enableAlwaysAllow } from '../server/services/agent/tokens'
-import { approveReview, submitPage } from '../server/services/reviews'
-import { createSitePart, editSitePart, requireSitePart, submitSitePart } from '../server/services/site-parts'
+import { createSitePart, editSitePart, requireSitePart } from '../server/services/site-parts'
 import { richTextToMarkdown } from '../shared/agent/content'
 import { richTextFromParagraphs } from '../shared/richtext'
 import { IMG } from './helpers'
 import { PASSWORD_FOR_TESTS, PUBLISH_ALL, SIGNUP, code, drain, world, type World } from './agent-helpers'
+import { publishPage, publishSitePart } from '../server/services/publish-now'
 
 const REASON = 'Testing the agent gateway'
 const call = (w: World, name: string, input: Record<string, unknown>) => callOperation(w.ctx, w.agent, name, input) as any
@@ -284,8 +284,7 @@ describe('sections, details, pages, menus and banner', () => {
     const header = async (w: World, style: string, menuKey = 'main') => {
       const id = createSitePart(w.ctx, 'header', 'main', 'Header')
       editSitePart(w.ctx, w.admin, id, 0, { schemaVersion: 1, style, menuKey })
-      const sub = submitSitePart(w.ctx, w.admin, id)
-      approveReview(w.ctx, w.approver, sub.reviewId, { versionId: sub.versionId })
+      const sub = publishSitePart(w.ctx, w.admin, id)
       await drain(w)
       return id
     }
@@ -371,8 +370,7 @@ describe('custom CSS', () => {
   }
   const judge = (w: World) => evaluateTargets(w.ctx, w.agent.token, [asSections(w)])
   async function publishDraft(w: World) {
-    const sub = submitPage(w.ctx, w.editor, w.pageId)
-    approveReview(w.ctx, w.admin, sub.reviewId, { versionId: sub.versionId })
+    const sub = publishPage(w.ctx, w.admin, w.pageId)
     await drain(w)
   }
   async function thrown(fn: () => unknown): Promise<AppError> {
@@ -578,7 +576,6 @@ describe('custom CSS', () => {
     expect(set.if_you_publish.outcome).toBe('goes_to_review')
     const sent = call(w, 'publish_change', { change_id: add.change.id })
     expect(sent.result.sent_for_review).toBe(true)
-    w.setSelfApproval(true)
     approveWholeChange(w.ctx, w.admin, add.change.id)
     await drain(w)
     const published = call(w, 'get_change', { change_id: add.change.id })

@@ -52,7 +52,6 @@ watch(
   () => route.path,
   (path) => {
     sheetOpen.value = false
-    if (path.startsWith('/approvals')) void loadPendingCount()
   },
 )
 
@@ -70,7 +69,7 @@ const groups = computed(() => {
         { to: '/forms', label: 'Forms and embeds', icon: 'forms', show: can(actor, 'embed.manage') },
       ],
     },
-    { label: 'Review', items: [{ to: '/approvals', label: 'Approvals', icon: 'approvals', show: can(actor, 'review.read') }] },
+    { label: 'Review', items: [{ to: '/approvals', label: 'Publish history', icon: 'approvals', show: can(actor, 'review.read') }] },
     {
       label: 'Design and setup',
       items: [

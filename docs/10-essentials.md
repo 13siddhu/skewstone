@@ -79,7 +79,7 @@ In the spirit of doing one thing well, the list is deliberately lean. Anything t
 | Review | Submit for review with a note, approver sends back or approves | must | Page editor, Approvals |
 | Publish | Approve and publish: build, atomic deploy, Cloudflare purge, with progress | must | Approvals > Review |
 | Unpublish | Take a page offline (with optional redirect) | must | Pages list, page editor menu |
-| Self-approval | Off by default, on if the wizard is told one person approves. Checks still apply, release marked self-approved (ADR 0005) | must | Settings > Workflow |
+| Publish rights | Editors edit drafts only. Approvers, admins, and operators publish pages and site parts. Admins and operators publish Brand and page types. No second-person review, no self-approval setting (ADR 0005, amended 2 Dec 2026) | must | Publish button |
 | Scheduled publish | Publish or unpublish at a set date and time | nice | Review screen, page editor |
 | Concurrent editing | Show who else is editing; conflicts only on the same field, resolved by the person (no locks) | must | Page editor |
 | Autosave | Every change saved within a second, with offline buffering | must | Page editor |

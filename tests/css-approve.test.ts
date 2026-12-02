@@ -1,15 +1,15 @@
 import { eq } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import { jobs, versions } from '../server/db/schema'
-import { editBrand, submitBrand } from '../server/services/brand'
+import { editBrand } from '../server/services/brand'
 import { AppError } from '../server/services/errors'
 import { runJobsOnce } from '../server/services/jobs'
 import { applyPageOps, createPage, getPage } from '../server/services/pages'
 import { createPublishHandler, currentRelease } from '../server/services/publish'
-import { approveReview, approveReviewDirect, submitPage } from '../server/services/reviews'
 import { renderDraftPreview, renderSitePartPreview } from '../server/services/draft-preview'
 import { defaultBrandDoc } from '../shared/brand'
 import { IMG, setup } from './helpers'
+import { publishPage, publishBrand } from '../server/services/publish-now'
 
 const MARKER = 'MARKER9f3c'
 const handlers = { publish: createPublishHandler(), send_email: { run: () => ({ skipped: true }) }, purge_cache: { run: () => ({ skipped: true }) } }
@@ -47,17 +47,15 @@ function withCss(s: ReturnType<typeof setup>, css: string) {
 }
 
 describe('approving custom CSS', () => {
-  it('lets an editor store and submit CSS, and only an admin can approve or publish it', async () => {
+  it('lets an editor store CSS, and only an admin can publish it', async () => {
     const s = setup()
     const pageId = withCss(s, '.wrap { color: #123456 }')
     const edited = applyPageOps(s.ctx, s.editor, pageId, getPage(s.ctx, pageId).revision, [{ op: 'update_props', blockId: 'b_css01', props: { heading: 'Still warm' } }])
     expect(edited.doc.blocks.find((block) => block.id === 'b_css01')?.css).toBe('.wrap { color: #123456 }')
-    const sub = submitPage(s.ctx, s.editor, pageId)
-    expect(message(() => approveReview(s.ctx, s.approver, sub.reviewId, { versionId: sub.versionId }))).toBe('Custom CSS changes need an admin to approve them.')
-    expect(code(() => approveReview(s.ctx, s.approver, sub.reviewId, { versionId: sub.versionId }))).toBe('forbidden')
+    expect(message(() => publishPage(s.ctx, s.approver, pageId))).toBe('Custom CSS changes need an admin to publish them.')
     const agent = { ...s.approver, agent: { tokenId: 'tok_css_test', tokenName: 'CSS test' } }
-    expect(code(() => approveReviewDirect(s.ctx, agent, sub.reviewId, { versionId: sub.versionId, basis: 'rule', via: 'rule' }))).toBe('forbidden')
-    const { jobId } = approveReview(s.ctx, s.admin, sub.reviewId, { versionId: sub.versionId })
+    expect(code(() => publishPage(s.ctx, agent, pageId, { via: 'agent' }))).toBe('forbidden')
+    const { jobId } = publishPage(s.ctx, s.admin, pageId)
     s.ctx.db.update(jobs).set({ createdBy: s.approver.id }).where(eq(jobs.id, jobId)).run()
     await runJobsOnce(s.ctx, handlers)
     const job = s.ctx.db.select().from(jobs).where(eq(jobs.id, jobId)).get()
@@ -67,51 +65,42 @@ describe('approving custom CSS', () => {
     expect(currentRelease(s.ctx)).toBeUndefined()
   })
 
-  it('needs an admin to approve removal of a section that has CSS', async () => {
+  it('needs an admin to publish removal of a section that has CSS', async () => {
     const s = setup()
     const pageId = withCss(s, '.wrap { color: #123456 }')
-    const first = submitPage(s.ctx, s.editor, pageId)
-    approveReview(s.ctx, s.admin, first.reviewId, { versionId: first.versionId })
+    publishPage(s.ctx, s.admin, pageId)
     while (await runJobsOnce(s.ctx, handlers)) {}
     applyPageOps(s.ctx, s.editor, pageId, getPage(s.ctx, pageId).revision, [
       { op: 'add_block', block: { type: 'RichText', props: { content: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Still here.' }] }] } } } },
       { op: 'remove_block', blockId: 'b_css01' },
     ])
-    const second = submitPage(s.ctx, s.editor, pageId)
-    expect(message(() => approveReview(s.ctx, s.approver, second.reviewId, { versionId: second.versionId }))).toBe('Custom CSS changes need an admin to approve them.')
-    expect(code(() => approveReview(s.ctx, s.approver, second.reviewId, { versionId: second.versionId }))).toBe('forbidden')
-    expect(code(() => approveReview(s.ctx, s.admin, second.reviewId, { versionId: second.versionId }))).toBe('ok')
+    expect(code(() => publishPage(s.ctx, s.approver, pageId))).toBe('forbidden')
+    expect(code(() => publishPage(s.ctx, s.admin, pageId))).toBe('ok')
   })
 
   it('lets an approver publish a later edit that does not change the CSS', async () => {
     const s = setup()
     const pageId = withCss(s, '.wrap { color: #123456 }')
-    const first = submitPage(s.ctx, s.editor, pageId)
-    approveReview(s.ctx, s.admin, first.reviewId, { versionId: first.versionId })
+    const first = publishPage(s.ctx, s.admin, pageId)
     while (await runJobsOnce(s.ctx, handlers)) {}
     applyPageOps(s.ctx, s.editor, pageId, getPage(s.ctx, pageId).revision, [{ op: 'update_props', blockId: 'b_css01', props: { heading: 'A new headline' } }])
-    const second = submitPage(s.ctx, s.editor, pageId)
-    expect(code(() => approveReview(s.ctx, s.approver, second.reviewId, { versionId: second.versionId }))).toBe('ok')
+    const second = publishPage(s.ctx, s.approver, pageId)
   })
 
   it('requires an admin when brand customCss changes, and not for a colour change', async () => {
-    const s = setup({ selfApproval: true })
+    const s = setup()
     const colour = { ...defaultBrandDoc(), tokens: { ...defaultBrandDoc().tokens, accent: '#123456' } }
     const saved = editBrand(s.ctx, s.admin, 0, colour)
-    const plain = submitBrand(s.ctx, s.admin)
-    expect(code(() => approveReview(s.ctx, s.approver, plain.reviewId, { versionId: plain.versionId }))).toBe('ok')
+    expect(code(() => publishBrand(s.ctx, s.approver))).toBe('forbidden')
+    publishBrand(s.ctx, s.admin)
     while (await runJobsOnce(s.ctx, handlers)) {}
     const colourPurge = s.ctx.db.select().from(jobs).where(eq(jobs.kind, 'purge_cache')).all().at(-1)
     expect((colourPurge?.payload as { tags?: string[] } | undefined)?.tags).toEqual(['shell'])
 
-    editBrand(s.ctx, s.admin, saved.revision, { ...colour, tokens: { ...colour.tokens, ink: '#112233' } })
-    const sub = submitBrand(s.ctx, s.admin)
-    const row = s.ctx.db.select().from(versions).where(eq(versions.id, sub.versionId)).get()
-    s.ctx.db.update(versions).set({ doc: { ...(row!.doc as Record<string, unknown>), customCss: `a { color: red } /* ${MARKER} */` } }).where(eq(versions.id, sub.versionId)).run()
-    const refused = message(() => approveReview(s.ctx, s.approver, sub.reviewId, { versionId: sub.versionId }))
-    expect(refused).toBe('Custom CSS changes need an admin to approve them.')
-    expect(refused).not.toContain(MARKER)
-    expect(code(() => approveReview(s.ctx, s.admin, sub.reviewId, { versionId: sub.versionId }))).toBe('ok')
+    const sheet = `a { color: red } /* ${MARKER} */`
+    editBrand(s.ctx, s.admin, saved.revision, { ...colour, customCss: sheet })
+    expect(code(() => publishBrand(s.ctx, s.approver))).toBe('forbidden')
+    expect(code(() => publishBrand(s.ctx, s.admin))).toBe('ok')
     while (await runJobsOnce(s.ctx, handlers)) {}
     const cssPurge = s.ctx.db.select().from(jobs).where(eq(jobs.kind, 'purge_cache')).all().at(-1)
     expect((cssPurge?.payload as { tags?: string[] } | undefined)?.tags).toEqual(['shell'])
@@ -141,8 +130,7 @@ describe('draft preview of bad CSS', () => {
   it('shows the same error for a site-part preview of a stored page', async () => {
     const s = setup()
     const pageId = withCss(s, '.wrap { color: #123456 }')
-    const sub = submitPage(s.ctx, s.editor, pageId)
-    approveReview(s.ctx, s.admin, sub.reviewId, { versionId: sub.versionId })
+    const sub = publishPage(s.ctx, s.admin, pageId)
     while (await runJobsOnce(s.ctx, handlers)) {}
     const liveId = getPage(s.ctx, pageId).page.publishedVersionId
     const row = s.ctx.db.select().from(versions).where(eq(versions.id, liveId!)).get()

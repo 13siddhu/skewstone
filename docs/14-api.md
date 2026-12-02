@@ -35,7 +35,7 @@ One shape for every error, written so the GUI can show `message` to a person as 
 | 403 | `csrf` | Missing or wrong `Origin` |
 | 404 | `not_found` | No such thing on this site |
 | 409 | `conflict` | Someone else changed the same thing since `baseRevision` (body includes `current` and `conflicts`) |
-| 409 | `invalid_state` | For example approving a review that was withdrawn |
+| 409 | `invalid_state` | For example publishing while a publish is already in flight |
 | 429 | `rate_limited` | Too many attempts (sign-in, AI messages) |
 | 500 | `internal` | Something broke. A reference id is included and logged |
 
@@ -69,7 +69,7 @@ One shape for every error, written so the GUI can show `message` to a person as 
 | `GET /pages/:id/versions` | Editor+ | Version history (sealed versions and the latest autosave) |
 | `GET /pages/:id/versions/:versionId` | Editor+ | One version's document (migrated forward) |
 | `POST /pages/:id/versions/:versionId/restore` | Editor+ | Copy an old version into a new draft snapshot |
-| `POST /pages/:id/submit` | Editor+ | Submit for review: `{ note? }`. Seals a version and pins a review to it. Runs blocking checks first |
+| `POST /pages/:id/publish` (and `/submit`, kept as an alias) | Approver+ | Publish the current draft: `{ note? }`. Seals a version, records the publish, queues a job. Runs blocking checks first. Editors get 403 |
 | `POST /pages/:id/unpublish` | Approver+ | Take offline: `{ redirectTo? }`. Queues a publish |
 | `DELETE /pages/:id` | Editor+ (own drafts), Approver+ | Move to the bin. Live pages must be unpublished first |
 | `GET /pages/bin` | Approver+ | Pages in the bin |
@@ -79,15 +79,14 @@ One shape for every error, written so the GUI can show `message` to a person as 
 
 | Method and path | Who | Does |
 | --- | --- | --- |
-| `GET /reviews` | Approver+ (editors see only their own) | Pending reviews (and recent decided ones with `state`) |
-| `GET /reviews/:id` | Approver+, submitter | Review, pinned version, diff against live, check results, comments |
-| `POST /reviews/:id/approve` | Approver+ | `{ versionId }` must match the pinned version. Self-approval rules apply ([ADR 0005](decisions/0005-rollback-and-approval.md)). Queues a publish job and returns its id |
-| `POST /reviews/:id/send-back` | Approver+ | `{ comment }` (required) |
-| `POST /reviews/:id/comments` | Approver+, submitter | `{ body, blockId? }` |
+| `GET /reviews` | Approver+ | Publish history (who published what) |
+| `GET /reviews/:id` | Approver+ | One publish record, pinned version, diff against what was live |
+| `POST /reviews/:id/approve` and `.../send-back` | — | Removed. Returns `invalid_state`. Click Publish instead ([ADR 0005](decisions/0005-rollback-and-approval.md)) |
+| `POST /reviews/:id/comments` | Approver+ | `{ body, blockId? }` (kept for notes on a publish record) |
 
 ### Site parts, templates, brand
 
-Same pattern as pages: `GET /site-parts`, `GET /site-parts/:id`, `GET /site-parts/:id/versions`, `POST /site-parts/:id/ops`, `POST /site-parts/:id/submit` (edits and submit: approvers and admins). Site parts are small, so their one operation is `{ op: 'replace', doc }` with the whole document, checked against the schema for its kind (`shared/site-parts.ts`). Menu links point at page ids, so they follow page moves; a link to a page that no longer exists blocks the edit, and a link to a page that is not live yet is a warning. A page a menu links to can't be binned until the link is removed. Templates and the brand pack follow the same shape under `/templates` and `/brand` (admins only). `GET /brand`, `POST /brand/ops` (`{ op: 'replace', doc }`), `POST /brand/submit` and `GET /brand/versions` edit the one brand pack for the site: colours, fonts, logo, active theme, and the menu look (`simple`, `centred`, `mega`, `hamburger`). The menu look changes how the header presents the same menu tree, and the static renderer reads it from the published brand pack (falling back to the header's own style).
+Same pattern as pages: `GET /site-parts`, `GET /site-parts/:id`, `GET /site-parts/:id/versions`, `POST /site-parts/:id/ops`, `POST /site-parts/:id/publish` (and `/submit`, an alias; edits and publish: approvers and admins). Site parts are small, so their one operation is `{ op: 'replace', doc }` with the whole document, checked against the schema for its kind (`shared/site-parts.ts`). Menu links point at page ids, so they follow page moves; a link to a page that no longer exists blocks the edit, and a link to a page that is not live yet is a warning. A page a menu links to can't be binned until the link is removed. Templates and the brand pack follow the same shape under `/templates` and `/brand` (admins only). `GET /brand`, `POST /brand/ops` (`{ op: 'replace', doc }`), `POST /brand/publish` (and `/submit`) and `GET /brand/versions` edit the one brand pack for the site: colours, fonts, logo, active theme, and the menu look (`simple`, `centred`, `mega`, `hamburger`). The menu look changes how the header presents the same menu tree, and the static renderer reads it from the published brand pack (falling back to the header's own style).
 
 ### Media and embeds
 

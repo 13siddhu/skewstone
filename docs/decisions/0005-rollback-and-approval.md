@@ -39,3 +39,15 @@ Approval now has a second legitimate source and undo a second shape, both for th
 - **Admin undo of an agent change.** An admin can undo a published agent change in one step. It restores the earlier content as a new change that is published straight away, with the audit action `review.approved_admin_undo`. It is refused if the pages were published again since; the whole-site rollback above is still the tool for that.
 - Editors still cannot approve their own work, and approval is still pinned to a version.
 
+
+
+## Amendment, 2 December 2026: Publish is the last gate
+
+The two-person review workflow and the self-approval site setting are removed.
+
+- **Publish is the last human gate.** Anyone whose role can publish a thing (approver, admin, or an operator in god mode) publishes it directly. Editors can still edit drafts; they cannot publish. Brand and Design and page types stay admin (and operator) to publish.
+- **Custom CSS** still needs `design.css` (admin, or an operator) to go live. That is a permission, not a second person.
+- **The assistant cannot publish.** An agent token only publishes when its own confirm-and-rule checks allow it (`via: 'agent'`). If the rules do not allow auto-publish, the change stays waiting and a person with publish rights confirms it. Locked assistant rules are unchanged.
+- **Existing data.** A migration withdraws leftover pending reviews and returns in-review targets to their resting state (draft, published, or unpublished). Old `workflow.selfApproval` values still parse and are ignored; they are not written back. The `reviews` table is kept as the publish log (who published what, including agent publishes by rule). Historical pending/sent-back rows remain readable.
+- **The approver role stays.** It is still the ladder step that can publish pages and site parts, unpublish, manage embeds, redirects, and so on. This branch has no separate `plugin.install` permission (plugin install is admin `settings.manage`). The role name is not deleted.
+- Page rollback still makes an old version the new draft; a person with publish rights then clicks Publish. Emergency site rollback is unchanged.

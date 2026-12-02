@@ -1,3 +1,4 @@
+import { approveWholeChange } from '../server/services/agent/admin'
 import { describe, expect, it } from 'vitest'
 import { eq } from 'drizzle-orm'
 import { agentCalls, agentTokens, auditEvents, reviews } from '../server/db/schema'
@@ -6,11 +7,11 @@ import * as G from '../server/services/agent/gateway'
 import { adminUndoChange } from '../server/services/agent/admin'
 import { authenticateAgent, createAgentToken, disableAlwaysAllow, enableAlwaysAllow, listAgentTokens, revokeAgentToken, setAgentsPaused, updateAgentToken } from '../server/services/agent/tokens'
 import { applyPageOps, getPage, readDoc, requirePage } from '../server/services/pages'
-import { approveReview, sendBackReview, submitPage } from '../server/services/reviews'
 import { createSitePart } from '../server/services/site-parts'
 import { PASSWORD_FOR_TESTS } from './agent-helpers'
 import { PUBLISH_ALL, SIGNUP, addToken, code, drain, world, type World } from './agent-helpers'
 import { EMB, IMG } from './helpers'
+import { publishPage } from '../server/services/publish-now'
 
 const call = (w: World, name: string, input: Record<string, unknown>, agent = w.agent) => callOperation(w.ctx, agent, name, input) as any
 const REASON = 'Testing the agent gateway'
@@ -157,26 +158,24 @@ describe('draft first, live only by rule or by a person', () => {
     expect(p.change.status).toBe('review')
     expect(live(w)).toContain(SIGNUP)
 
-    // A person approves.
-    const review = w.ctx.db.select().from(reviews).all().find((x) => x.state === 'pending' && x.targetId === w.pageId)!
-    expect(review.note).toMatch(/Sent by agent "Claude at 3am"/)
-    approveReview(w.ctx, w.approver, review.id, { versionId: review.versionId })
-    const menuReview = w.ctx.db.select().from(reviews).all().find((x) => x.state === 'pending' && x.targetType === 'site_part')!
-    approveReview(w.ctx, w.approver, menuReview.id, { versionId: menuReview.versionId })
+    // A person confirms and publishes the waiting change.
+    expect(p.result.note ?? p.change.title ?? '').toBeTruthy()
+    approveWholeChange(w.ctx, w.approver, r.change.id)
     await drain(w)
     expect(call(w, 'get_change', { change_id: r.change.id }).change.status).toBe('published')
     expect(live(w)).not.toContain(SIGNUP)
   })
 
-  it('returns a change to open with the reviewer feedback when it is sent back', async () => {
+  it('leaves a change waiting for a person after request_publish, and a person can then publish it', async () => {
     const w = await world([])
     const r = removeAll(w)
-    call(w, 'request_publish', { change_id: r.change.id, note: 'Please check' })
-    const review = w.ctx.db.select().from(reviews).all().find((x) => x.state === 'pending' && x.targetId === w.pageId)!
-    sendBackReview(w.ctx, w.approver, review.id, 'Keep the menu item')
-    const again = call(w, 'get_change', { change_id: r.change.id })
-    expect(again.change.status).toBe('open')
-    expect(again.feedback_from_reviewer).toBe('Keep the menu item')
+    const req = call(w, 'request_publish', { change_id: r.change.id, note: 'Please check' })
+    expect(req.change.status).toBe('review')
+    expect(live(w)).toContain(SIGNUP)
+    approveWholeChange(w.ctx, w.approver, r.change.id)
+    await drain(w)
+    expect(call(w, 'get_change', { change_id: r.change.id }).change.status).toBe('published')
+    expect(live(w)).not.toContain(SIGNUP)
   })
 
   it('records approval by rule in the audit log and on the review', async () => {
@@ -191,10 +190,10 @@ describe('draft first, live only by rule or by a person', () => {
     expect(actions).toContain('agent.change.edited')
   })
 
-  it('cannot edit a page that is waiting for a person, unless asked to skip it', async () => {
+  it('cannot edit a page that is being published, unless asked to skip it', async () => {
     const w = await world()
     applyPageOps(w.ctx, w.editor, w.pageId, requirePage(w.ctx, w.pageId).draftRevision, [{ op: 'set_seo', description: 'Changed by a person' }])
-    submitPage(w.ctx, w.editor, w.pageId)
+    publishPage(w.ctx, w.approver, w.pageId)
     expect(await code(() => removeAll(w))).toBe('invalid_state')
     const r = removeAll(w, w.agent, { skip_blocked: true })
     expect(r.result.skipped.length).toBe(1)

@@ -15,7 +15,6 @@ import { AppError, forbidden, notFound } from './errors'
 import { resolveCrop } from './media'
 import { applyPageOps, createPage, getPage, requirePage, sealDraft, slugify } from './pages'
 import { renderSessionPreview } from './preview'
-import { submitPage } from './reviews'
 import { getTemplateRules } from './templates'
 
 export type AiSession = typeof aiSessions.$inferSelect
@@ -202,12 +201,9 @@ async function dispatch(ctx: ServiceCtx, actor: ActingAs, session: AiSession, to
       const { page, doc } = getPage(ctx, pageId)
       return runChecks(doc, ctx.registry, getTemplateRules(ctx, page.template))
     }
-    case 'submit_for_review': {
-      sealDraft(ctx, pageId, actor, 'ai')
-      // Submitted in the person's name: they asked for it and they are accountable.
-      const { aiSessionId: _s, ...person } = actor
-      return submitPage(ctx, person, pageId, { note: typeof args.summary === 'string' ? args.summary.slice(0, 500) : undefined })
-    }
+    case 'submit_for_review':
+    case 'publish':
+      throw forbidden('The assistant cannot publish. Ask the person to click Publish.')
     case 'remember': {
       const text = typeof args.text === 'string' ? args.text.trim().slice(0, 300) : ''
       if (!text) throw new AppError('validation_failed', 'Nothing to remember.')

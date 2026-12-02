@@ -9,10 +9,10 @@ import { MAX_PENDING_IMPORTS, createMediaImportHandler } from '../server/service
 import { callOperation } from '../server/services/agent/operations'
 import { revokeAgentToken } from '../server/services/agent/tokens'
 import { runJobsOnce } from '../server/services/jobs'
-import { approveReview } from '../server/services/reviews'
-import { createSitePart, editSitePart, submitSitePart } from '../server/services/site-parts'
+import { createSitePart, editSitePart } from '../server/services/site-parts'
 import { defaultSitePartDoc } from '../shared/site-parts'
 import { PUBLISH_ALL, code, drain, handlers, world, type World } from './agent-helpers'
+import { publishSitePart } from '../server/services/publish-now'
 
 const REASON = 'The owner sent this for the site'
 const call = (w: World, name: string, input: Record<string, unknown>) => callOperation(w.ctx, w.agent, name, input) as any
@@ -148,8 +148,7 @@ describe('set_footer', () => {
     const w = await world(rules)
     const id = createSitePart(w.ctx, 'footer', 'main', 'Footer')
     editSitePart(w.ctx, w.admin, id, 0, { ...(defaultSitePartDoc('footer') as object), contact: { email: 'old@example.org', phone: null, address: null } } as never)
-    const sub = submitSitePart(w.ctx, w.admin, id)
-    approveReview(w.ctx, w.approver, sub.reviewId, { versionId: sub.versionId })
+    const sub = publishSitePart(w.ctx, w.admin, id)
     await drain(w)
     return w
   }
@@ -241,8 +240,7 @@ describe('set_header', () => {
     const w = await world(rules)
     const id = createSitePart(w.ctx, 'header', 'main', 'Header')
     editSitePart(w.ctx, w.admin, id, 0, { ...(defaultSitePartDoc('header') as object), ...extra } as never)
-    const sub = submitSitePart(w.ctx, w.admin, id)
-    approveReview(w.ctx, w.approver, sub.reviewId, { versionId: sub.versionId })
+    const sub = publishSitePart(w.ctx, w.admin, id)
     await drain(w)
     return w
   }

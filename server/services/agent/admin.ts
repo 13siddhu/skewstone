@@ -5,11 +5,11 @@ import { diffPages } from '../../../shared/diff'
 import { ACTION_LABELS, AGENT_ACTIONS } from '../../../shared/agent/rules'
 import { RULE_PRESETS } from '../../../shared/agent/presets'
 import { agentChanges, agentTokens, auditEvents, reviews } from '../../db/schema'
-import { approveReview } from '../reviews'
+import { publishPage, publishSitePart } from '../publish-now'
 import { audit } from '../audit'
 import { readDoc, requirePage } from '../pages'
 import { readSitePartDoc, requireSitePart } from '../site-parts'
-import { inTx, type ActingAs, type ServiceCtx } from '../context'
+import { inTx, iso, type ActingAs, type ServiceCtx } from '../context'
 import { AppError, forbidden, notFound } from '../errors'
 import { can } from '../../../shared/roles'
 import { changeTargets, refreshChange, requireChange, undoChange, type ChangeRow } from './changes'
@@ -117,21 +117,40 @@ function pendingReviewsOf(ctx: ServiceCtx, row: ChangeRow) {
 }
 
 /**
- * Approve every page and part of an agent change that is waiting, in one step and all or nothing (Spencer, 21 Nov
- * 2026). Each one goes through the normal approval, so self-approval settings and blocking checks still apply.
+ * Publish every page and part of an agent change that is waiting for a person, in one step and all or nothing.
+ * This is the human confirm for an agent that was not allowed to publish by its own rules. The assistant and
+ * the agent itself cannot do this.
  */
 export function approveWholeChange(ctx: ServiceCtx, actor: ActingAs, id: string, input: { overrideReason?: string } = {}) {
-  if (actor.agent || actor.aiSessionId || !can(actor, 'review.decide')) throw forbidden('Only a person who can approve can approve a change.')
+  if (actor.agent || actor.aiSessionId || !can(actor, 'page.publish')) throw forbidden('Only a person who can publish can confirm an agent change.')
   return inTx(ctx, () => {
     const row = requireChange(ctx, id)
     if (row.siteId !== ctx.siteId) throw notFound('That change')
     const fresh = refreshChange(ctx, row)
-    if (fresh.status !== 'review') throw new AppError('invalid_state', `This change is "${fresh.status}". Only a change waiting for approval can be approved.`, undefined, { status: fresh.status })
-    const pending = pendingReviewsOf(ctx, fresh)
-    if (!pending.length) throw new AppError('invalid_state', 'Nothing in this change is waiting for approval.')
-    for (const { review } of pending) approveReview(ctx, actor, review.id, { versionId: review.versionId, overrideReason: input.overrideReason })
-    audit(ctx, actor, 'agent.change.approved_whole', { type: 'agent_change', id: fresh.id }, { reviews: pending.map((p) => p.review.id), overrideReason: input.overrideReason ?? null })
-    return { approved: pending.map((p) => p.target.label), change: { id: fresh.id, title: fresh.title } }
+    if (fresh.status !== 'review') throw new AppError('invalid_state', `This change is "${fresh.status}". Only a change waiting for a person can be published.`, undefined, { status: fresh.status })
+    const targets = changeTargets(fresh).filter((t) => {
+      if (t.type === 'page') {
+        const page = requirePage(ctx, t.id)
+        return page.draftVersionId !== page.publishedVersionId
+      }
+      const part = requireSitePart(ctx, t.id)
+      return part.draftVersionId !== part.publishedVersionId
+    })
+    if (!targets.length) throw new AppError('invalid_state', 'Nothing in this change still has unpublished work.')
+    const published: { label: string; reviewId: string }[] = []
+    const nextTargets = changeTargets(fresh).map((t) => ({ ...t }))
+    for (const t of nextTargets) {
+      if (!targets.some((u) => u.id === t.id && u.type === t.type)) continue
+      const sub = t.type === 'page'
+        ? publishPage(ctx, actor, t.id, { overrideReason: input.overrideReason })
+        : publishSitePart(ctx, actor, t.id, { overrideReason: input.overrideReason })
+      t.reviewId = sub.reviewId
+      t.afterVersionId = sub.versionId
+      published.push({ label: t.label, reviewId: sub.reviewId })
+    }
+    ctx.db.update(agentChanges).set({ targets: nextTargets, status: 'publishing', updatedAt: iso(ctx) }).where(eq(agentChanges.id, fresh.id)).run()
+    audit(ctx, actor, 'agent.change.approved_whole', { type: 'agent_change', id: fresh.id }, { reviews: published.map((p) => p.reviewId), overrideReason: input.overrideReason ?? null })
+    return { approved: published.map((p) => p.label), change: { id: fresh.id, title: fresh.title } }
   })
 }
 

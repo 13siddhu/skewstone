@@ -15,7 +15,8 @@ import { enqueueJob, type Job, type JobHandler } from './jobs'
 import { notify, usersWithRoles } from './notify'
 import { requirePage } from './pages'
 import { assertJobMayPublishCss } from './css-gate'
-import { requireReview, setTargetState } from './reviews'
+import { restingState } from '../../shared/workflow'
+import { loadReviewTarget, requireReview, setTargetState } from './reviews'
 import { getOrCreateBrand, readBrandDoc } from './brand'
 import { readTemplateDoc, requireTemplate } from './templates'
 import { requireSitePart } from './site-parts'
@@ -249,9 +250,12 @@ export function createPublishHandler(writer: ReleaseWriter = noopReleaseWriter):
           notify(ctx, usersWithRoles(ctx, ['admin']), 'publish_failed', `Publishing failed: ${message}`, { type: 'site', id: ctx.siteId })
         } else if (payload.reviewId) {
           const review = requireReview(ctx, payload.reviewId)
-          // Back to pending, so an approver can retry by approving again.
-          ctx.db.update(reviews).set({ state: 'pending', decisionComment: `Publish failed: ${message}` }).where(eq(reviews.id, review.id)).run()
-          if (review.targetType === 'page' || review.targetType === 'site_part' || review.targetType === 'brand' || review.targetType === 'template') setTargetState(ctx, { type: review.targetType, id: review.targetId }, 'in_review')
+          // Mark the publish record failed and put the target back so the person can click Publish again.
+          ctx.db.update(reviews).set({ state: 'failed', decisionComment: `Publish failed: ${message}` }).where(eq(reviews.id, review.id)).run()
+          if (review.targetType === 'page' || review.targetType === 'site_part' || review.targetType === 'brand' || review.targetType === 'template') {
+            const target = loadReviewTarget(ctx, review.targetType, review.targetId)
+            setTargetState(ctx, target, restingState(target))
+          }
           notify(ctx, [review.decidedBy ?? '', ...usersWithRoles(ctx, ['admin'])].filter(Boolean), 'publish_failed', `Publishing failed: ${message}`, { type: 'review', id: review.id })
         } else if (payload.unpublishPageId) {
           ctx.db.update(pages).set({ workflowState: 'published', updatedAt: iso(ctx) }).where(eq(pages.id, payload.unpublishPageId)).run()

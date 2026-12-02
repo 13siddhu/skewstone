@@ -39,16 +39,11 @@ describe('pages over HTTP', () => {
     const bad = await editor.post(`/pages/${id}/ops`, { baseRevision: e2.body.revision, ops: [{ op: 'add_block', block: { type: 'Script', props: {} } }] })
     expect(bad.status).toBe(400)
 
-    const sub = await editor.post(`/pages/${id}/submit`, { note: 'Ready' })
+    expect((await editor.post(`/pages/${id}/submit`, { note: 'Ready' })).status).toBe(403)
+    const sub = await approver.post(`/pages/${id}/publish`, { note: 'Ready' })
     expect(sub.status).toBe(200)
-    expect((await editor.get('/reviews')).body.items.map((r: { id: string }) => r.id)).toContain(sub.body.reviewId)
-
-    const wrong = await approver.post(`/reviews/${sub.body.reviewId}/approve`, { versionId: 'ver_wrong' })
-    expect(wrong.status).toBe(409)
-    expect((await editor.post(`/reviews/${sub.body.reviewId}/approve`, { versionId: sub.body.versionId })).status).toBe(403)
-    const ok = await approver.post(`/reviews/${sub.body.reviewId}/approve`, { versionId: sub.body.versionId })
-    expect(ok.status).toBe(200)
-    expect((await approver.job(ok.body.jobId)).state).toBe('done')
+    expect((await approver.get('/reviews')).body.items.map((r: { id: string }) => r.id)).toContain(sub.body.reviewId)
+    expect((await approver.job(sub.body.jobId)).state).toBe('done')
     const live = await editor.get(`/pages/${id}`)
     expect(live.body.page.workflowState).toBe('published')
     expect(live.body.page.publishedVersionId).toBe(sub.body.versionId)
@@ -81,7 +76,7 @@ describe('pages over HTTP', () => {
 })
 
 describe('site parts over HTTP', () => {
-  it('admin edits the main menu, another approver approves it', async () => {
+  it('admin edits the main menu and publishes it directly', async () => {
     const parts = (await editor.get('/site-parts')).body.items as { id: string; key: string }[]
     const menu = parts.find((p) => p.key === 'main')!
     const doc = { schemaVersion: 1, items: [{ id: 'b_home0001', label: 'Home', target: { type: 'url', url: '/' } }] }
@@ -89,11 +84,10 @@ describe('site parts over HTTP', () => {
     const current = (await admin.get(`/site-parts/${menu.id}`)).body
     const e = await admin.post(`/site-parts/${menu.id}/ops`, { baseRevision: current.revision, ops: [{ op: 'replace', doc }] })
     expect(e.status).toBe(200)
-    const sub = await admin.post(`/site-parts/${menu.id}/submit`, {})
+    expect((await editor.post(`/site-parts/${menu.id}/publish`, {})).status).toBe(403)
+    const sub = await admin.post(`/site-parts/${menu.id}/publish`, {})
     expect(sub.status).toBe(200)
-    expect((await admin.post(`/reviews/${sub.body.reviewId}/approve`, { versionId: sub.body.versionId })).status).toBe(403)
-    const ok = await approver.post(`/reviews/${sub.body.reviewId}/approve`, { versionId: sub.body.versionId })
-    await approver.job(ok.body.jobId)
+    await admin.job(sub.body.jobId)
     expect((await admin.get(`/site-parts/${menu.id}`)).body.part.workflowState).toBe('published')
   })
 })

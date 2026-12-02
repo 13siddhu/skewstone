@@ -80,8 +80,8 @@ async function visitReviewFlows(page: Page, scheme: 'light' | 'dark') {
   await assertNoHorizontalOverflow(page)
   await page.screenshot({ path: shot(`admin-mobile-editor-${scheme}.png`), fullPage: true })
 
-  if (await page.getByRole('button', { name: 'Submit for approval' }).count()) {
-    await page.getByRole('button', { name: 'Submit for approval' }).click()
+  if (await page.getByRole('button', { name: 'Publish' }).count()) {
+    await page.getByRole('button', { name: 'Publish' }).click()
     const issues = page.getByTestId('submit-issues')
     if (await issues.isVisible().catch(() => false)) {
       await assertNoHorizontalOverflow(page)

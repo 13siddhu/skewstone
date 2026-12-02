@@ -13,10 +13,10 @@ import { acceptMemory, addMemory, deleteMemory, listMemory } from '../server/ser
 import { applyPageOps, binPage, createPage, getPage, listBin, restoreFromBin } from '../server/services/pages'
 import { createPublishHandler } from '../server/services/publish'
 import { createRedirect, deleteRedirect, listRedirects } from '../server/services/redirects'
-import { approveReview, submitPage } from '../server/services/reviews'
 import { getSettings, updateSettings } from '../server/services/settings'
 import { systemStatus } from '../server/services/system'
 import { setup } from './helpers'
+import { publishPage } from '../server/services/publish-now'
 
 function code(fn: () => unknown): string {
   try {
@@ -31,7 +31,7 @@ function code(fn: () => unknown): string {
 describe('settings', () => {
   it('reads defaults, merges patches, validates ids, and is admin only', async () => {
     const s = setup()
-    expect(getSettings(s.ctx).settings.workflow.selfApproval).toBe(false)
+    expect(getSettings(s.ctx).settings.workflow).toEqual({})
     expect(getSettings(s.ctx).secretsSet).toEqual({ ai_api_key: false, cloudflare_token: false, google_oauth_client_secret: false })
     const next = updateSettings(s.ctx, s.admin, { name: 'Animal rescue', tracking: { ga4: 'G-ABC123XYZ' } })
     expect(next.name).toBe('Animal rescue')
@@ -51,14 +51,16 @@ describe('settings', () => {
     s.sqlite.close()
   })
 
-  it('self-approval setting is what approval reads', async () => {
+  it('ignores a stored or patched selfApproval flag', async () => {
     const s = setup()
+    const next = updateSettings(s.ctx, s.admin, { workflow: { selfApproval: true } })
+    expect(next.settings.workflow).toEqual({})
+    expect(getSettings(s.ctx).settings.workflow).toEqual({})
     const { page } = createPage(s.ctx, s.approver, { title: 'Contact', template: 'standard' })
     applyPageOps(s.ctx, s.approver, page.id, 0, [{ op: 'set_seo', description: 'How to reach us' }])
-    const { reviewId, versionId } = submitPage(s.ctx, s.approver, page.id)
-    expect(code(() => approveReview(s.ctx, s.approver, reviewId, { versionId }))).toBe('forbidden')
-    updateSettings(s.ctx, s.admin, { workflow: { selfApproval: true } })
-    expect(approveReview(s.ctx, s.approver, reviewId, { versionId }).selfApproved).toBe(true)
+    const { reviewId } = publishPage(s.ctx, s.approver, page.id)
+    expect(reviewId).toBeTruthy()
+    expect(s.ctx.db.select().from((await import('../server/db/schema')).pages).all().find((p) => p.id === page.id)?.workflowState).toBe('approved')
   })
 
   it('does not rebuild when nothing is live', () => {
@@ -129,12 +131,12 @@ describe('settings', () => {
     const s = setup()
     const { page } = createPage(s.ctx, s.editor, { title: 'About', template: 'standard' })
     applyPageOps(s.ctx, s.editor, page.id, 0, [{ op: 'set_seo', description: 'About the charity' }])
-    const { reviewId } = submitPage(s.ctx, s.editor, page.id)
+    const { reviewId } = publishPage(s.ctx, s.admin, page.id)
     const jobId = enqueueJob(s.ctx, 'publish', { rebuild: 'settings' }, { createdBy: s.admin.id })
     const job = getJob(s.ctx, jobId)!
     createPublishHandler().onFinalFailure!(s.ctx, job, new Error('disk full'))
-    expect(s.ctx.db.select().from(reviews).where(eq(reviews.id, reviewId)).get()?.state).toBe('pending')
-    expect(s.ctx.db.select().from(pages).where(eq(pages.id, page.id)).get()?.workflowState).toBe('in_review')
+    expect(s.ctx.db.select().from(reviews).where(eq(reviews.id, reviewId)).get()?.state).toBe('approved')
+    expect(s.ctx.db.select().from(pages).where(eq(pages.id, page.id)).get()?.workflowState).toBe('approved')
     const notes = s.ctx.db.select().from(notifications).all().filter((note) => note.kind === 'publish_failed')
     expect(notes.map((note) => note.userId)).toEqual([s.admin.id])
     expect(notes[0]!.message).toBe('Publishing failed: disk full')
@@ -154,8 +156,7 @@ function settingsRebuildJobs(s: ReturnType<typeof setup>) {
 async function publishOnePage(s: ReturnType<typeof setup>) {
   const { page } = createPage(s.ctx, s.editor, { title: 'About', template: 'standard' })
   applyPageOps(s.ctx, s.editor, page.id, 0, [{ op: 'set_seo', description: 'About the charity' }])
-  const submitted = submitPage(s.ctx, s.editor, page.id)
-  approveReview(s.ctx, s.approver, submitted.reviewId, { versionId: submitted.versionId })
+  const submitted = publishPage(s.ctx, s.approver, page.id)
   await runJobsOnce(s.ctx, { publish: createPublishHandler(), purge_cache: { run: () => ({}) }, send_email: { run: () => ({}) } })
   return page
 }
@@ -174,8 +175,7 @@ describe('redirects', () => {
     // A page published at a redirected address removes the redirect.
     const { page } = createPage(s.ctx, s.editor, { title: 'New page', template: 'standard', slug: 'old-page' })
     applyPageOps(s.ctx, s.editor, page.id, 0, [{ op: 'set_seo', description: 'Back again' }])
-    const { reviewId, versionId } = submitPage(s.ctx, s.editor, page.id)
-    approveReview(s.ctx, s.approver, reviewId, { versionId })
+    const { reviewId, versionId } = publishPage(s.ctx, s.approver, page.id)
     await runJobsOnce(s.ctx, { publish: createPublishHandler(), purge_cache: { run: () => ({}) }, send_email: { run: () => ({}) } })
     expect(listRedirects(s.ctx).map((r) => r.fromPath)).not.toContain('/old-page')
     expect(code(() => createRedirect(s.ctx, s.approver, { fromPath: '/old-page', toPath: '/x' }))).toBe('validation_failed')

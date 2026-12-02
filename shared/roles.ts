@@ -28,6 +28,8 @@ const ACTIONS = {
   'page.read': 'editor',
   'page.edit': 'editor',
   'page.submit': 'editor',
+  /** Publish a page. Approver+, the same people who used to approve reviews. Editors can still edit drafts. */
+  'page.publish': 'approver',
   'page.unpublish': 'approver',
   'page.restoreFromBin': 'approver',
   'media.upload': 'editor',

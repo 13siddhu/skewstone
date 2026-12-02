@@ -52,9 +52,9 @@ Words in the GUI follow the [glossary](04-gui.md#glossary).
 4. If the photo is too small: "This photo is 900 pixels wide. This space needs at least 1280, so it may look blurry on big screens. **Use it anyway** or **Choose another**."
 5. Then alt text: "Describe the photo for people who can't see it." A **Suggest** button asks the assistant for a description. Or tick "Decorative only".
 
-## 5. Submit for approval
+## 5. Publish
 
-1. **Submit for approval** (top right).
+1. **Publish** (top right).
 2. A small panel opens with:
    - an optional note to the approver,
    - a change summary written automatically ("Changed the headline, added a donation form"), which can be edited,
@@ -83,7 +83,7 @@ Words in the GUI follow the [glossary](04-gui.md#glossary).
 1. Spencer spots a typo on the live site on his phone.
 2. Opens the builder (signed in already; Access remembers the device for a while).
 3. Search, tap the page. The mobile editor shows the page; he taps the paragraph and it opens in a full-screen text editor.
-4. Fixes it, **Done**, then **Submit for approval**, or **Publish** if self-approval is on for the site.
+4. Fixes it, **Done**, then **Publish** (an approver, admin, or operator; editors cannot).
 5. The mobile mode only offers: find a page, edit text, swap a photo for one already uploaded, submit, review and approve. Everything else says "Open on a computer to do this".
 
 ## 9. Change the menu
@@ -93,7 +93,7 @@ Words in the GUI follow the [glossary](04-gui.md#glossary).
 3. **Add item**: search for a page by title, or add a web address. The label defaults to the page title.
 4. A live preview of the header at computer and phone widths, including the phone menu opened.
 5. A warning if an item points to a page that isn't live ("'Volunteer' is still a draft. The link won't work until it's live.").
-6. **Submit for approval**, then the same review and publish as a page. Because the menu is on every page, the publish re-renders the whole site; the progress strip says so.
+6. **Publish**. Because the menu is on every page, the publish re-renders the whole site; the progress strip says so.
 
 ## 10. Roll back
 

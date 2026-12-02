@@ -1,4 +1,4 @@
-// Approving or publishing a review that changes custom CSS needs design.css (admin).
+// Publishing a change that includes custom CSS needs design.css (admin).
 // Storing CSS on a draft does not. Agents and editors can carry it; an admin has to let it go live.
 // pageCssChanged already treats a removed section that had non-empty CSS as a change, so this gate already requires design.css for that review.
 import { eq } from 'drizzle-orm'
@@ -36,7 +36,7 @@ export function reviewIntroducesCustomCss(ctx: ServiceCtx, review: CssReviewRef)
 export function assertCanApproveCustomCss(ctx: ServiceCtx, actor: ActingAs, review: CssReviewRef) {
   if (can(actor, 'design.css')) return
   if (!reviewIntroducesCustomCss(ctx, review)) return
-  throw forbidden('Custom CSS changes need an admin to approve them.')
+  throw forbidden('Custom CSS changes need an admin to publish them.')
 }
 
 /** The publish job's own check, for a job that was queued without going through approval. */

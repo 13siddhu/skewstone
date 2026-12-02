@@ -3,12 +3,13 @@ import { cssTextChange } from '../app/utils/reviews'
 import { runJobsOnce } from '../server/services/jobs'
 import { applyPageOps, createPage, getPage } from '../server/services/pages'
 import { createPublishHandler } from '../server/services/publish'
-import { approveReview, getReview, submitPage, summariseDiff } from '../server/services/reviews'
+import { getReview, summariseDiff } from '../server/services/reviews'
 import { createDefaultRegistry } from '../shared/blocks/registry'
 import { runChecks } from '../shared/checks'
 import { diffPages, type BlockChange } from '../shared/diff'
 import { emptyPageDoc, type PageDoc } from '../shared/page'
 import { setup } from './helpers'
+import { publishPage } from '../server/services/publish-now'
 
 const registry = createDefaultRegistry()
 const handlers = { publish: createPublishHandler(), send_email: { run: () => ({ skipped: true }) }, purge_cache: { run: () => ({ skipped: true }) } }
@@ -92,13 +93,12 @@ describe('review of a later CSS edit', () => {
     const firstCss = '.wrap { color: #112233 }'
     const secondCss = '.wrap { color: #445566 }'
     applyPageOps(s.ctx, s.admin, page.id, getPage(s.ctx, page.id).revision, [{ op: 'set_block_css', blockId: 'b_css01', css: firstCss }])
-    const first = submitPage(s.ctx, s.editor, page.id)
-    approveReview(s.ctx, s.admin, first.reviewId, { versionId: first.versionId })
+    const first = publishPage(s.ctx, s.admin, page.id)
     while (await runJobsOnce(s.ctx, handlers)) {}
     expect(getPage(s.ctx, page.id).page.publishedVersionId).toBeTruthy()
 
     applyPageOps(s.ctx, s.admin, page.id, getPage(s.ctx, page.id).revision, [{ op: 'set_block_css', blockId: 'b_css01', css: secondCss }])
-    const second = submitPage(s.ctx, s.editor, page.id)
+    const second = publishPage(s.ctx, s.admin, page.id)
     const detail = getReview(s.ctx, s.admin, second.reviewId)
     expect(detail.target.type).toBe('page')
     if (!('diff' in detail)) throw new Error('expected a page review')

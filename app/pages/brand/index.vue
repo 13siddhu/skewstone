@@ -169,7 +169,7 @@ async function flush() {
     review.value = fresh.review
     warnings.value = fresh.checks?.warnings ?? warnings.value
     if (result.reviewWithdrawn) {
-      withdrawnNotice.value = 'The approval was withdrawn because the draft changed. Submit it again when you are ready.'
+      withdrawnNotice.value = 'The draft changed after a publish was started. Publish it again when you are ready.'
     }
   } catch (err) {
     error.value = err instanceof ApiError ? err.message : err instanceof Error ? err.message : 'Could not save the brand pack.'
@@ -228,12 +228,12 @@ async function onSubmit() {
   error.value = ''
   withdrawnNotice.value = ''
   try {
-    await api('/brand/submit', { method: 'POST', body: submitNote.value.trim() ? { note: submitNote.value.trim() } : {} })
+    await api('/brand/publish', { method: 'POST', body: submitNote.value.trim() ? { note: submitNote.value.trim() } : {} })
     showSubmit.value = false
     submitNote.value = ''
     await load()
   } catch (err) {
-    error.value = err instanceof ApiError ? err.message : 'Could not submit this for approval.'
+    error.value = err instanceof ApiError ? err.message : 'Could not publish this.'
   } finally {
     submitting.value = false
   }
@@ -253,16 +253,12 @@ onBeforeUnmount(() => {
     <UiPageHeader title="Brand and Design" description="Colours, type and logos for the whole site. The menu look is set on the Header.">
       <span class="sb-status" data-testid="brand-status" :class="statusClass">{{ status }}</span>
       <span class="text-sm text-gray-500 dark:text-gray-400" data-testid="save-status">{{ saveStatus === 'saving' ? 'Saving…' : saveStatus === 'error' ? 'Not saved' : 'Saved' }}</span>
-      <FwbButton v-if="canSubmitNow" :disabled="submitting || saveStatus === 'saving'" @click="showSubmit = true">Submit for approval</FwbButton>
+      <FwbButton v-if="canSubmitNow" :disabled="submitting || saveStatus === 'saving'" @click="showSubmit = true">Publish</FwbButton>
     </UiPageHeader>
     <FwbAlert v-if="error" type="danger" class="mb-4">{{ error }}</FwbAlert>
     <FwbAlert v-else-if="withdrawnNotice" type="warning" class="mb-4">{{ withdrawnNotice }}</FwbAlert>
-    <p v-if="!loading && pack?.workflowState === 'in_review' && review" class="mb-4 text-sm text-gray-700 dark:text-gray-300">
-      These changes are waiting for approval.
-      <NuxtLink :to="`/approvals/${review.id}`" class="text-blue-700 no-underline hover:underline dark:text-blue-400">Open the review</NuxtLink>.
-    </p>
-    <p v-else-if="!loading && pack?.workflowState === 'approved'" class="mb-4 text-sm text-gray-700 dark:text-gray-300">Publishing. Every live page is being updated.</p>
-    <p v-else-if="!loading && hasUnpublishedChanges" class="mb-4 text-sm text-gray-700 dark:text-gray-300">The live site still has the last published look. Submit these changes when you are ready.</p>
+    <p v-if="!loading && pack?.workflowState === 'approved'" class="mb-4 text-sm text-gray-700 dark:text-gray-300">Publishing. Every live page is being updated.</p>
+    <p v-else-if="!loading && hasUnpublishedChanges" class="mb-4 text-sm text-gray-700 dark:text-gray-300">The live site still has the last published look. Publish these changes when you are ready.</p>
     <p v-if="loading" class="text-gray-500 dark:text-gray-400">Loading brand and design…</p>
     <div v-else class="grid gap-8 lg:grid-cols-[minmax(0,1fr)_24rem]">
       <div class="space-y-8">
@@ -372,15 +368,15 @@ onBeforeUnmount(() => {
     <MediaPickerModal v-if="showLogoDark" :selected-id="doc.logoDarkMediaId" @close="showLogoDark = false" @pick="onLogoDark" />
 
     <FwbModal v-if="showSubmit" @close="showSubmit = false">
-      <template #header>Submit for approval</template>
+      <template #header>Publish these changes</template>
       <template #body>
         <p class="mb-3 text-sm text-gray-600 dark:text-gray-400">An approver will review this look. After it is published, every page will be updated (about a minute).</p>
-        <FwbInput v-model="submitNote" label="Note for the approver (optional)" />
+        <FwbInput v-model="submitNote" label="Note (optional)" />
       </template>
       <template #footer>
         <div class="flex justify-end gap-2">
           <FwbButton color="light" @click="showSubmit = false">Cancel</FwbButton>
-          <FwbButton :disabled="submitting" @click="onSubmit">{{ submitting ? 'Submitting…' : 'Submit' }}</FwbButton>
+          <FwbButton :disabled="submitting" @click="onSubmit">{{ submitting ? 'Publishing…' : 'Publish' }}</FwbButton>
         </div>
       </template>
     </FwbModal>

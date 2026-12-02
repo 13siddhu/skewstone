@@ -12,10 +12,10 @@ import { applyPageOps, readDoc, requirePage } from '../server/services/pages'
 import { installPluginArchive } from '../server/services/plugins/install'
 import { disablePlugin } from '../server/services/plugins/lifecycle'
 import { clearPluginRuntimes } from '../server/services/plugins/runtime'
-import { approveReview } from '../server/services/reviews'
-import { editTemplate, getTemplate, getTemplateRules, listTemplates, submitTemplate } from '../server/services/templates'
+import { editTemplate, getTemplate, getTemplateRules, listTemplates } from '../server/services/templates'
 import { setBlockRegistry } from '../server/utils/state'
 import { PASSWORD_FOR_TESTS, PUBLISH_ALL, addToken, code, drain, world, type World } from './agent-helpers'
+import { publishTemplate } from '../server/services/publish-now'
 
 afterEach(() => {
   setBlockRegistry(createDefaultRegistry())
@@ -138,8 +138,7 @@ async function allow(w: World, types: string[]) {
   const extra = types.filter((type) => !current.doc.allowedBlocks.includes(type))
   if (!extra.length) return
   editTemplate(w.ctx, w.admin, row.id, current.revision, { ...current.doc, allowedBlocks: [...current.doc.allowedBlocks, ...extra] })
-  const sub = submitTemplate(w.ctx, w.admin, row.id)
-  approveReview(w.ctx, w.approver, sub.reviewId, { versionId: sub.versionId })
+  const sub = publishTemplate(w.ctx, w.admin, row.id)
   await drain(w)
   const rules = getTemplateRules(w.ctx, 'standard')
   for (const type of types) expect(rules?.allowedBlocks, type).toContain(type)

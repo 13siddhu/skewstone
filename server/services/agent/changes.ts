@@ -30,8 +30,9 @@ import { AppError, notFound } from '../errors'
 import { notify, usersWithRoles } from '../notify'
 import { applyPageOps, binPage, readDoc, requirePage, restoreVersion, undoOp } from '../pages'
 import { unpublishOwnAgentPage, unpublishPage } from '../publish'
-import { approveReviewDirect, checksFor, summariseDiff, submitPage } from '../reviews'
-import { editSitePart, readSitePartDoc, requireSitePart, sitePartChecks, submitSitePart } from '../site-parts'
+import { checksFor, summariseDiff } from '../reviews'
+import { publishPage, publishSitePart } from '../publish-now'
+import { editSitePart, readSitePartDoc, requireSitePart, sitePartChecks } from '../site-parts'
 import { assertCanPublish, recordViolation, takeCall } from './limits'
 import { queueWebhook } from './webhook'
 import { alwaysAllowActive, tokenRules, type AgentTokenRow, type SignedInAgent } from './tokens'
@@ -415,19 +416,26 @@ export function sendChange(ctx: ServiceCtx, agent: SignedInAgent, row: ChangeRow
     for (const t of targets) {
       const evalT = ev.targets.find((e) => e.target.id === t.id && e.target.type === t.type)!
       if (evalT.unchanged) continue
-      const submitActor = actor
       if (t.type === 'page') {
         const page = requirePage(ctx, t.id)
         t.beforePublishedVersionId = page.publishedVersionId
-        const sub = submitPage(ctx, submitActor, t.id, { note })
-        t.reviewId = sub.reviewId
-        if (publish) jobIds.push(approveReviewDirect(ctx, actor, sub.reviewId, { versionId: sub.versionId, ...basis(ev, opts, agent) }).jobId)
+        if (publish) {
+          const how = basis(ev, opts, agent)
+          const sub = publishPage(ctx, actor, t.id, { note, ...how })
+          t.reviewId = sub.reviewId
+          t.afterVersionId = sub.versionId
+          jobIds.push(sub.jobId)
+        }
       } else {
         const part = requireSitePart(ctx, t.id)
         t.beforePublishedVersionId = part.publishedVersionId
-        const sub = submitSitePart(ctx, submitActor, t.id, { note })
-        t.reviewId = sub.reviewId
-        if (publish) jobIds.push(approveReviewDirect(ctx, actor, sub.reviewId, { versionId: sub.versionId, ...basis(ev, opts, agent) }).jobId)
+        if (publish) {
+          const how = basis(ev, opts, agent)
+          const sub = publishSitePart(ctx, actor, t.id, { note, ...how })
+          t.reviewId = sub.reviewId
+          t.afterVersionId = sub.versionId
+          jobIds.push(sub.jobId)
+        }
       }
     }
 
@@ -466,9 +474,9 @@ export function sendChange(ctx: ServiceCtx, agent: SignedInAgent, row: ChangeRow
   })
 }
 
-function basis(ev: ChangeEvaluation, opts: SendOptions, agent: SignedInAgent): { basis: string; via: 'rule' | 'admin_undo' } {
+function basis(ev: ChangeEvaluation, opts: SendOptions, agent: SignedInAgent): { basis: string; via: 'agent' | 'admin_undo' } {
   if (opts.adminActor) return { basis: `Undo by an admin of an agent change (token "${agent.token.name}").`, via: 'admin_undo' }
-  return { basis: ev.decision.viaAlwaysAllow ? `Approved by always-allow on token "${agent.token.name}".` : `Approved by rule ${ev.decision.ruleIds.join(', ')} on token "${agent.token.name}".`, via: 'rule' }
+  return { basis: ev.decision.viaAlwaysAllow ? `Approved by always-allow on token "${agent.token.name}".` : `Approved by rule ${ev.decision.ruleIds.join(', ')} on token "${agent.token.name}".`, via: 'agent' }
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -494,13 +502,13 @@ export function refreshChange(ctx: ServiceCtx, row: ChangeRow): ChangeRow {
   if (states.every((r) => r!.state === 'published')) {
     withReview.forEach((t, i) => (t.afterVersionId = states[i]!.versionId))
     status = 'published'
-  } else if (row.status === 'publishing' && states.some((r) => r!.state === 'pending' && r!.decisionComment?.startsWith('Publish failed'))) {
+  } else if (row.status === 'publishing' && states.some((r) => r!.state === 'failed')) {
     status = 'failed'
     decision = { ...(decision ?? {}), failure: states.find((r) => r!.decisionComment?.startsWith('Publish failed'))?.decisionComment ?? 'Publishing failed.' }
-  } else if (row.status === 'review' && states.some((r) => r!.state === 'sent_back' || r!.state === 'withdrawn')) {
+  } else if (row.status === 'review' && states.some((r) => r!.state === 'sent_back')) {
     status = 'open'
     const sentBack = states.find((r) => r!.state === 'sent_back')
-    decision = { ...(decision ?? {}), feedback: sentBack?.decisionComment ?? 'The review was withdrawn because the draft changed. Make your edits again and send it again.' }
+    decision = { ...(decision ?? {}), feedback: sentBack?.decisionComment ?? 'A person sent this back. Make your edits again and send it again.' }
   } else return row
   const patch: Partial<typeof agentChanges.$inferInsert> = { status, targets, decision, publishedAt: status === 'published' ? iso(ctx) : row.publishedAt }
   ctx.db.update(agentChanges).set({ ...patch, updatedAt: iso(ctx) }).where(eq(agentChanges.id, row.id)).run()

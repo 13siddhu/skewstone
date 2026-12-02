@@ -120,10 +120,10 @@ export function useSitePartEditor(id: MaybeRefOrGetter<string>) {
     submitting.value = true
     error.value = ''
     try {
-      await api(`/site-parts/${toValue(id)}/submit`, { method: 'POST', body: note ? { note } : {} })
+      await api(`/site-parts/${toValue(id)}/publish`, { method: 'POST', body: note ? { note } : {} })
       await load()
     } catch (err) {
-      error.value = err instanceof ApiError ? err.message : 'Could not submit this for approval.'
+      error.value = err instanceof ApiError ? err.message : 'Could not publish this.'
     } finally {
       submitting.value = false
     }

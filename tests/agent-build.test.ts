@@ -4,6 +4,7 @@ import { callOperation } from '../server/services/agent/operations'
 import { richTextFromParagraphs } from '../shared/richtext'
 import { enableAlwaysAllow, authenticateAgent } from '../server/services/agent/tokens'
 import { PASSWORD_FOR_TESTS, PUBLISH_ALL, code, drain, world, type World } from './agent-helpers'
+import { publishPage } from '../server/services/publish-now'
 
 const REASON = 'Owner asked for an About area'
 const call = (w: World, name: string, input: Record<string, unknown>) => callOperation(w.ctx, w.agent, name, input) as any
@@ -139,11 +140,9 @@ describe('undoing a build', () => {
     expect(await code(() => callOperation(w.ctx, other.agent, 'undo_change', { change_id: changeId, reason: REASON }))).toBe('not_found')
 
     const { applyPageOps } = await import('../server/services/pages')
-    const { approveReview, submitPage } = await import('../server/services/reviews')
     const page = call(w, 'get_page', { path: '/about-us' }).page
     applyPageOps(w.ctx, w.editor, page.page_id, (await import('../server/services/pages')).getPage(w.ctx, page.page_id).revision, [{ op: 'set_seo', description: 'Edited by a person' }])
-    const sub = submitPage(w.ctx, w.editor, page.page_id)
-    approveReview(w.ctx, w.approver, sub.reviewId, { versionId: sub.versionId })
+    const sub = publishPage(w.ctx, w.approver, page.page_id)
     await drain(w)
     expect(await code(() => call(w, 'undo_change', { change_id: changeId, reason: REASON }))).toBe('conflict')
     expect(call(w, 'get_page', { path: '/about-us' }).page.is_live).toBe(true)
@@ -176,18 +175,12 @@ describe('undoing a build', () => {
 })
 
 describe('approve whole change', () => {
-  it('an approver approves every page and part of a change in one step', async () => {
-    const { approveWholeChange, changeForReview } = await import('../server/services/agent/admin')
+  it('an approver publishes every page and part of a waiting change in one step', async () => {
+    const { approveWholeChange } = await import('../server/services/agent/admin')
     const w = await world()
     const r = call(w, 'create_pages', { pages: ABOUT, reason: REASON })
     const sent = call(w, 'publish_change', { change_id: r.change.id })
     expect(sent.change.status).toBe('review')
-    const { reviews } = await import('../server/db/schema')
-    const firstReview = w.ctx.db.select().from(reviews).all().find((x) => x.state === 'pending')!.id
-    const info = changeForReview(w.ctx, w.approver, firstReview)
-    expect(info.change).toMatchObject({ id: r.change.id, pending: 3, total: 3 })
-    expect(changeForReview(w.ctx, w.editor, firstReview).change).toBeNull()
-
     expect(await code(() => approveWholeChange(w.ctx, w.editor, r.change.id))).toBe('forbidden')
     const done = approveWholeChange(w.ctx, w.approver, r.change.id)
     expect(done.approved).toHaveLength(3)
@@ -197,17 +190,23 @@ describe('approve whole change', () => {
     expect(await code(() => approveWholeChange(w.ctx, w.approver, r.change.id))).toBe('invalid_state')
   })
 
-  it('is all or nothing: one item that cannot be approved approves none', async () => {
+  it('is all or nothing: one item that cannot be published publishes none', async () => {
     const { approveWholeChange } = await import('../server/services/agent/admin')
+    const { applyPageOps, getPage } = await import('../server/services/pages')
     const w = await world()
     const r = call(w, 'create_pages', { pages: ABOUT, reason: REASON })
     call(w, 'publish_change', { change_id: r.change.id })
-    const { reviews } = await import('../server/db/schema')
-    const { eq } = await import('drizzle-orm')
-    // The approver submitted one of them themselves and self-approval is off.
-    const one = w.ctx.db.select().from(reviews).where(eq(reviews.state, 'pending')).all()[0]!
-    w.ctx.db.update(reviews).set({ submittedBy: w.approver.id }).where(eq(reviews.id, one.id)).run()
+    const about = call(w, 'get_page', { path: '/about-us' }).page
+    const quoteId = 'b_css01'
+    applyPageOps(w.ctx, w.admin, about.page_id, getPage(w.ctx, about.page_id).revision, [
+      { op: 'add_block', block: { id: quoteId, type: 'Quote', props: { text: 'They gave him a second chance.', attribution: 'A volunteer' } } },
+    ])
+    applyPageOps(w.ctx, w.admin, about.page_id, getPage(w.ctx, about.page_id).revision, [
+      { op: 'set_block_css', blockId: quoteId, css: '.wrap { color: #112233 }' },
+    ])
     expect(await code(() => approveWholeChange(w.ctx, w.approver, r.change.id))).toBe('forbidden')
-    expect(w.ctx.db.select().from(reviews).where(eq(reviews.state, 'pending')).all()).toHaveLength(3)
+    expect(call(w, 'get_change', { change_id: r.change.id }).change.status).toBe('review')
+    expect(call(w, 'get_page', { path: '/about-us' }).page.is_live).toBe(false)
+    expect(call(w, 'get_page', { path: '/about-us/our-team' }).page.is_live).toBe(false)
   })
 })

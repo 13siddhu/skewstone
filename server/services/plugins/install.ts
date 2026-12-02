@@ -16,13 +16,14 @@ import { inTx, iso, type ActingAs, type ServiceCtx } from '../context'
 import { AppError, forbidden } from '../errors'
 import { queuePluginRebuild } from '../publish'
 import { applyPluginRegistry } from './load'
+import { allowPluginBlocksOnPageTypes, type PageTypesAllowed } from './page-types'
 import { officialKeys } from './official-keys'
 import { testRenderPlugin } from './render-check'
 
 export type PluginTrust = 'official' | 'self'
 
 export type InstallResult =
-  | { status: 'enabled'; id: string; pluginId: string; version: string; trust: PluginTrust }
+  | { status: 'enabled'; id: string; pluginId: string; version: string; trust: PluginTrust; pageTypes: PageTypesAllowed }
   | {
       status: 'needs_owner'
       id: string
@@ -221,6 +222,14 @@ export async function installPluginArchive(
   if (status === 'pending_owner') {
     return { status: 'needs_owner', id: rowId, pluginId: manifest.id, version: manifest.version, trust: verdict.trust, origins, permissions: manifest.permissions }
   }
+  // New sections (all of them on a first install, only the new ones on an upgrade) are allowed on every page type.
+  const before = new Set(existing ? previousBlockTypes(existing.manifestJson, manifest.id) : [])
+  const pageTypes = allowPluginBlocksOnPageTypes(ctx, actor, manifest.blocks.map((block) => `${manifest.id}/${block.type}`).filter((type) => !before.has(type)))
   queuePluginRebuild(ctx, actor)
-  return { status: 'enabled', id: rowId, pluginId: manifest.id, version: manifest.version, trust: verdict.trust }
+  return { status: 'enabled', id: rowId, pluginId: manifest.id, version: manifest.version, trust: verdict.trust, pageTypes }
+}
+
+function previousBlockTypes(manifestJson: unknown, pluginId: string): string[] {
+  const blocks = (manifestJson as { blocks?: { type?: unknown }[] } | null)?.blocks
+  return Array.isArray(blocks) ? blocks.flatMap((block) => (typeof block?.type === 'string' ? [`${pluginId}/${block.type}`] : [])) : []
 }

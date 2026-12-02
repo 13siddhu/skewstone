@@ -14,6 +14,7 @@ import { inTx, iso, type ActingAs, type ServiceCtx } from '../context'
 import { AppError, forbidden, notFound } from '../errors'
 import { queuePluginRebuild } from '../publish'
 import { installPluginArchive, type InstallResult } from './install'
+import { allowPluginBlocksOnPageTypes } from './page-types'
 import { officialKeys } from './official-keys'
 import { applyPluginRegistry } from './load'
 import { getPluginRuntime } from './runtime'
@@ -262,8 +263,10 @@ async function turnOn(ctx: ServiceCtx, actor: ActingAs, row: PluginRow, action: 
   })
   const registry = await applyPluginRegistry(ctx)
   assertLoaded(registry, manifest)
+  // An approved plugin is switching on for the first time: allow its sections on every page type, as a normal install does.
+  const pageTypes = action === 'plugin.approved' ? allowPluginBlocksOnPageTypes(ctx, actor, manifest.blocks.map((block) => `${row.pluginId}/${block.type}`)) : undefined
   const pageIds = queuePluginRebuild(ctx, actor)
-  return { status: 'enabled' as const, id: row.id, pluginId: row.pluginId, version: row.version, pageIds }
+  return { status: 'enabled' as const, id: row.id, pluginId: row.pluginId, version: row.version, pageIds, ...(pageTypes ? { pageTypes } : {}) }
 }
 
 export async function enablePlugin(ctx: ServiceCtx, actor: ActingAs, id: string) {

@@ -7532,7 +7532,7 @@
       "post": {
         "operationId": "install_plugin",
         "summary": "Install a declarative plugin from text files, as a self-installed plugin.",
-        "description": "Install a declarative plugin from text files, as a self-installed plugin. Packs the files and installs them the same way Settings, Plugins does (it checks the manifest and test-renders every block). Marked \"Self-installed\". A plugin that asks for outside origins waits for an operator to approve it.\nUse when: The person gave you a plugin's files and asked you to install it.\nNot when: The package has files other than json, html, css, svg (a person uploads that in Settings, Plugins).\nEffect: LIVE. The plugin is installed and, unless it needs an operator, turned on. Not enforced, just good practice: this changes who can get in or what is exposed, so say what you will change and let the person confirm first.\nWho: Draft tokens (not read-only). Needs the same right the owner has in the builder; only an owner deny rule for \"manage_plugins\" closes it.\nReturns: `status` (enabled or pending_owner), `pluginId`, `version`.\nExample: {\"files\":{\"plugin.json\":\"{\\\"id\\\":\\\"acme-note\\\"}\",\"note.html\":\"<section>Hello</section>\"},\"reason\":\"The owner asked for a note section.\"}",
+        "description": "Install a declarative plugin from text files, as a self-installed plugin. Packs the files and installs them the same way Settings, Plugins does (it checks the manifest and test-renders every block). Marked \"Self-installed\". A plugin that asks for outside origins waits for an operator to approve it.\nUse when: The person gave you a plugin's files and asked you to install it.\nNot when: The package has files other than json, html, css, svg (a person uploads that in Settings, Plugins).\nEffect: LIVE. The plugin is installed and, unless it needs an operator, turned on. Its sections are allowed on every page type straight away (no update_page_type needed); a page type with unpublished changes is skipped and listed. Not enforced, just good practice: this changes who can get in or what is exposed, so say what you will change and let the person confirm first.\nWho: Draft tokens (not read-only). Needs the same right the owner has in the builder; only an owner deny rule for \"manage_plugins\" closes it.\nReturns: `status` (enabled or pending_owner), `pluginId`, `version`, `pageTypes` (`allowed` keys, `skipped` with reasons).\nExample: {\"files\":{\"plugin.json\":\"{\\\"id\\\":\\\"acme-note\\\"}\",\"note.html\":\"<section>Hello</section>\"},\"reason\":\"The owner asked for a note section.\"}",
         "tags": [
           "Manage the site"
         ],
@@ -7543,7 +7543,7 @@
         ],
         "responses": {
           "200": {
-            "description": "`status` (enabled or pending_owner), `pluginId`, `version`.",
+            "description": "`status` (enabled or pending_owner), `pluginId`, `version`, `pageTypes` (`allowed` keys, `skipped` with reasons).",
             "content": {
               "application/json": {
                 "schema": {
@@ -7643,7 +7643,7 @@
       "post": {
         "operationId": "install_plugin_from_repository",
         "summary": "Install a plugin from the signed plugin repository.",
-        "description": "Install a plugin from the signed plugin repository. Downloads, verifies the signature and installs the named version, the same as the Install button.\nUse when: The person chose a plugin from list_plugin_repository.\nNot when: You have your own files (install_plugin).\nEffect: LIVE. The plugin is installed. Not enforced, just good practice: this changes who can get in or what is exposed, so say what you will change and let the person confirm first.\nWho: Draft tokens (not read-only). Needs the same right the owner has in the builder; only an owner deny rule for \"manage_plugins\" closes it.\nReturns: `status`, `pluginId`, `version`.\nExample: {\"plugin_id\":\"faq-accordion\",\"version\":\"1.0.0\",\"reason\":\"The owner chose the FAQ plugin.\"}",
+        "description": "Install a plugin from the signed plugin repository. Downloads, verifies the signature and installs the named version, the same as the Install button.\nUse when: The person chose a plugin from list_plugin_repository.\nNot when: You have your own files (install_plugin).\nEffect: LIVE. The plugin is installed, and its sections are allowed on every page type straight away (new sections only on an upgrade). Not enforced, just good practice: this changes who can get in or what is exposed, so say what you will change and let the person confirm first.\nWho: Draft tokens (not read-only). Needs the same right the owner has in the builder; only an owner deny rule for \"manage_plugins\" closes it.\nReturns: `status`, `pluginId`, `version`, `pageTypes` (`allowed`, `skipped`).\nExample: {\"plugin_id\":\"faq-accordion\",\"version\":\"1.0.0\",\"reason\":\"The owner chose the FAQ plugin.\"}",
         "tags": [
           "Manage the site"
         ],
@@ -7654,7 +7654,7 @@
         ],
         "responses": {
           "200": {
-            "description": "`status`, `pluginId`, `version`.",
+            "description": "`status`, `pluginId`, `version`, `pageTypes` (`allowed`, `skipped`).",
             "content": {
               "application/json": {
                 "schema": {

@@ -20,9 +20,17 @@ export function formatMoney(currency: string | undefined, amount: string): strin
   const prefix = currency?.trim() ?? ''
   const body = amount.trim()
   if (!body) return prefix
-  if (!prefix) return body
-  if (body.startsWith(prefix)) return body
-  return `${prefix}${body}`
+  const grouped = groupThousands(body)
+  if (!prefix) return grouped
+  if (grouped.startsWith(prefix)) return grouped
+  return `${prefix}${grouped}`
+}
+
+/** "3200" -> "3,200" and "12500.50" -> "12,500.50". Anything else (already grouped, words, "TBC") is left alone. */
+export function groupThousands(body: string): string {
+  const m = /^(\d{4,})(\.\d{1,2})?$/.exec(body)
+  if (!m) return body
+  return m[1]!.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (m[2] ?? '')
 }
 
 /** Inclusive end of the given YYYY-MM-DD in UTC. */

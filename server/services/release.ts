@@ -2,6 +2,8 @@
 // copy of the previous one, changed pages are overwritten, then `current` is switched
 // with an atomic symlink replace. sitemap.xml, robots.txt, nginx maps and the dependency
 // map are rewritten on every publish.
+import { hostedFontFiles } from '../../shared/fonts'
+import { HOSTED_FONT_DATA } from './fonts-data'
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync, linkSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 import { eq } from 'drizzle-orm'
@@ -183,6 +185,12 @@ function writeSiteFiles(ctx: ServiceCtx, dest: string, manifest: ReleaseManifest
   if (needsHeroJs) writeNew(join(dest, 'hero.js'), HERO_JS)
   if (needsThermometerJs) writeNew(join(dest, 'thermometer.js'), THERMOMETER_JS)
   writeNew(join(dest, 'csp.map'), nginxMapLines(cspEntries))
+  // Hosted fonts the brand turned on (shared/fonts.ts), at /fonts/<file>, same origin as the pages (font-src 'self').
+  const fontFiles = hostedFontFiles(site.brand?.fonts.hosted)
+  for (const file of fontFiles) {
+    const data = HOSTED_FONT_DATA[file]
+    if (data) writeNew(join(dest, 'fonts', file), Buffer.from(data, 'base64'))
+  }
 
   const rows = ctx.db.select().from(redirects).where(eq(redirects.siteId, ctx.siteId)).all()
   const maps = redirectsMap(rows)

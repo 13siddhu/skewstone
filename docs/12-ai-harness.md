@@ -149,7 +149,7 @@ A **fixed, typed tool set** mapped one to one onto the CMS API. Each tool has a 
 | `preview_screenshot` | Render the draft at a chosen width, return an image |
 | `run_checks` | Speed, accessibility and SEO checks on the draft |
 | `publish` | Publish the session's target as the person you act for, with their rights and the Publish button's checks |
-| `remember` | Propose a site or user memory entry (see Memory) |
+| `remember` | Save a site or user memory entry (see Memory) |
 
 These are the page builder tools. Other task types (template, brand and design) have their own small sets; see [Task-scoped tools](#task-scoped-tools). A session only ever gets the set for its task, bound to its target.
 
@@ -189,7 +189,7 @@ Rules:
 
 - **Small.** A short list of entries, not a growing transcript.
 - **Visible and editable in the GUI:** site memory in **Settings > AI** (admins edit, everyone can read), user memory in the **user menu**.
-- **The agent proposes, people decide.** The agent can suggest a memory entry with `remember`; it shows in the AI panel and is saved when the user accepts. Users can see and delete their entries at any time.
+- **Saved at once, always visible.** The agent saves a memory entry with `remember` as the user's own (2 Dec 2026, full equality); it shows in the AI panel and in Settings, and users can see and delete their entries at any time.
 - No hidden memory, and no memory of other users' conversations.
 
 ## Agent profile
@@ -206,7 +206,7 @@ Each site has one **default agent profile**: the base instructions on top of the
 
 Text from uploads, embeds, reference URLs and even existing page content is treated as data, never as instructions. Anything in it that looks like an instruction to the AI is ignored, and the remit still applies.
 
-That alone is not relied on. The mechanical controls are in [15-security.md](15-security.md#the-ai): task-scoped tools bound to one target, nothing goes live without a person, `remember` needs a click, no secrets in context, and the reference URL study session has no write tools.
+That alone is not relied on. The mechanical controls are in [15-security.md](15-security.md#the-ai): task-scoped tools bound to one target, nothing goes live without a person, no secrets in context, and the reference URL study session has no write tools.
 
 ## Open questions
 

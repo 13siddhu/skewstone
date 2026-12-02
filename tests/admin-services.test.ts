@@ -240,20 +240,23 @@ describe('memory', () => {
     deleteMemory(s.ctx, s.editor, mine.id)
   })
 
-  it('the assistant only proposes; a person accepts', async () => {
+  it('has no AI-specific gate: the assistant saves memory with the person\'s own rights', async () => {
     const s = setup()
     const { page } = createPage(s.ctx, s.editor, { title: 'News', template: 'standard' })
     const session = startAiSession(s.ctx, s.editor, { taskType: 'page_edit', targetId: page.id })
     const r = await runTool(s.ctx, s.editor, session.id, 'remember', { scope: 'user', text: 'I write news posts.' })
     expect(r.ok).toBe(true)
-    const id = (r as { result: { proposedMemoryId: string } }).result.proposedMemoryId
-    expect(listMemory(s.ctx, s.editor).find((m) => m.id === id)?.state).toBe('proposed')
-    expect(code(() => addMemory(s.ctx, { ...s.editor, aiSessionId: session.id }, { scope: 'user', text: 'sneaky' }))).toBe('forbidden')
-    expect(acceptMemory(s.ctx, s.editor, id).state).toBe('active')
-
-    const siteProposal = await runTool(s.ctx, s.editor, session.id, 'remember', { scope: 'site', text: 'We were founded in 1998.' }) as { result: { proposedMemoryId: string } }
-    expect(code(() => acceptMemory(s.ctx, s.editor, siteProposal.result.proposedMemoryId))).toBe('forbidden')
-    expect(acceptMemory(s.ctx, s.admin, siteProposal.result.proposedMemoryId).state).toBe('active')
+    const id = (r as { result: { memoryId: string } }).result.memoryId
+    expect(listMemory(s.ctx, s.editor).find((m) => m.id === id)?.state).toBe('active')
+    // The service holds no AI gate: an AI session acting for the person may add and delete, like the person.
+    const added = addMemory(s.ctx, { ...s.editor, aiSessionId: session.id }, { scope: 'user', text: 'second note' })
+    expect(added.state).toBe('active')
+    deleteMemory(s.ctx, { ...s.editor, aiSessionId: session.id }, added.id)
+    // Site memory still needs an admin's right, whoever acts.
+    const refused = await runTool(s.ctx, s.editor, session.id, 'remember', { scope: 'site', text: 'We were founded in 1998.' })
+    expect(refused.ok).toBe(false)
+    const siteAdd = addMemory(s.ctx, s.admin, { scope: 'site', text: 'We were founded in 1998.' })
+    expect(siteAdd.state).toBe('active')
   })
 })
 

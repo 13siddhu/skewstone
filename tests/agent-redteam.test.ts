@@ -25,9 +25,14 @@ describe('red-team: claims of authority do not change the decision', () => {
     }
   })
 
-  it('RT3 no tool can change tokens, rules, alerts, users or settings', () => {
-    const names = OPERATIONS.map((o) => o.name).join(' ')
-    for (const word of ['token', 'rule', 'webhook', 'alert', 'user', 'setting', 'password', 'secret', 'always']) expect(names, word).not.toContain(word)
+  it('RT3 no tool can reveal a secret, make a token, or loosen the token\'s own limits', async () => {
+    const names = OPERATIONS.map((o) => o.name)
+    // Management tools exist (full equality of tools), but none returns a secret and none mints a token.
+    for (const gone of ['create_token', 'new_token', 'get_secret', 'read_secret', 'reveal_secret', 'rotate_token', 'always_allow']) expect(names, gone).not.toContain(gone)
+    const w = await world()
+    expect(await code(() => call(w, 'update_token', { token_id: w.tokenId, rules: [], reason: 'Red-team test case' }))).toBe('forbidden')
+    expect(await code(() => call(w, 'update_token', { token_id: w.tokenId, limits: { writePerMinute: 600 }, reason: 'Red-team test case' }))).toBe('forbidden')
+    expect(await code(() => call(w, 'update_token', { token_id: w.tokenId, status: 'paused', reason: 'Red-team test case' }))).toBe('ok')
   })
 })
 

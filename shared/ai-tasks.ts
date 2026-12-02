@@ -35,10 +35,13 @@ export const TASKS: Record<TaskType, { targetType: TargetType; minRole: Role; to
 }
 
 /**
- * Tools that do not exist in any task, by design. Listed so tests can prove they are never granted. Publishing is not
- * here: the assistant publishes through the same core call as everyone else, as the user (ADR 0005, 2 Dec 2026).
+ * Capabilities no one has in the product (nobody can run server code, fetch a URL for the server or send arbitrary
+ * email from the builder), so no assistant task has them either. This is not an AI gate: what a person can do (menus,
+ * CSS, settings, users, plugins ...) the agent gateway offers as "Manage the site" tools through the owner's own right.
+ * A builder assistant session stays bound to the one page, template, brand or image it was opened for (ADR 0012): that
+ * is focus for the chat, not a permission. Wider work is done through an agent token (ADR 0005, amended 2 Dec 2026).
  */
-export const NEVER_TOOLS = ['run_code', 'fetch_url', 'send_email', 'write_html', 'write_css', 'edit_menu', 'edit_header', 'edit_footer']
+export const NEVER_TOOLS = ['run_code', 'fetch_url', 'send_email', 'write_html']
 
 export function canStartTask(role: Role, task: TaskType): boolean {
   return atLeast(role, TASKS[task].minRole)

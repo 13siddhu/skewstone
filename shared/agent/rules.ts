@@ -6,11 +6,52 @@
 import { z } from 'zod'
 import { SITE_PART_KINDS, type SitePartKind } from '../site-parts'
 
-export const AGENT_ACTIONS = ['edit_text', 'remove_link', 'add_link', 'edit_sections', 'edit_css', 'edit_page_details', 'create_page', 'edit_menu', 'edit_banner', 'edit_footer', 'edit_header', 'undo_change'] as const
+/**
+ * Content actions: drafted inside a change, and decided against the pages or parts a change touches.
+ */
+export const CONTENT_ACTIONS = ['edit_text', 'remove_link', 'add_link', 'edit_sections', 'edit_css', 'edit_page_details', 'create_page', 'edit_menu', 'edit_banner', 'edit_footer', 'edit_header', 'undo_change'] as const
+
+/**
+ * Site-management actions (ADR 0005, amended 2 Dec 2026: full equality of tools). Every tool a person has in the builder
+ * has a tool here, checked by the same `can` with the owner's actor. These names exist only so an owner can write a deny
+ * rule that closes one area to a token. Nothing refuses them on its own. A deny rule scoped to pages or parts is about
+ * those pages or parts, so it never applies to these site-wide actions.
+ */
+export const MANAGE_ACTIONS = [
+  'manage_settings',
+  'manage_brand',
+  'manage_users',
+  'manage_tokens',
+  'manage_plugins',
+  'manage_redirects',
+  'manage_pages',
+  'manage_media',
+  'manage_memory',
+  'rollback_site',
+  'read_audit',
+  'manage_backups',
+  'operator',
+] as const
+export type ManageAction = (typeof MANAGE_ACTIONS)[number]
+
+export const AGENT_ACTIONS = [...CONTENT_ACTIONS, ...MANAGE_ACTIONS] as const
 export type AgentAction = (typeof AGENT_ACTIONS)[number]
 
 /** Plain words for each action, shown to the owner and to the AI (docs, rule errors, `get_site`). */
 export const ACTION_LABELS: Record<AgentAction, string> = {
+  manage_settings: 'Site settings, domain, tracking, SEO, AI and mail settings, secrets (write-only), the AI personality, agent alerts and Google or xAI connections',
+  manage_brand: 'The brand and design: colours, fonts, logo and site-wide CSS, and page types (templates)',
+  manage_users: 'See, invite and change users and their roles (the operator flag needs an operator owner)',
+  manage_tokens: 'See, change and revoke agent tokens (not itself), and pause all agents',
+  manage_plugins: 'Install, enable, disable, configure and remove plugins',
+  manage_redirects: 'Redirects and donation form or embed registrations',
+  manage_pages: 'Delete or restore a page, take a page offline, and restore an older version',
+  manage_media: 'Change or delete photos in the media library',
+  manage_memory: 'Read, add and delete the assistant\'s memory',
+  rollback_site: 'Roll the whole live site back to an earlier release',
+  read_audit: 'Read the audit log',
+  manage_backups: 'See and start backups (needs an operator or admin owner)',
+  operator: 'Operator-only actions: system status and other operator-only reads',
   edit_text: 'Change words in existing text (no links added or removed, no sections added or removed)',
   remove_link: 'Take links out (the words stay, or the button or menu item goes)',
   add_link: 'Add a link, or point an existing link somewhere new',
@@ -171,3 +212,14 @@ export function decideChange(parts: PartFacts[], input: DecideInput): ChangeDeci
 export function stagingDenial(rules: AgentRule[], action: AgentAction, target: PartTarget): AgentRule | null {
   return rules.find((r) => r.result === 'deny' && ruleCoversAction(r, action) && ruleMatchesTarget(r, target)) ?? null
 }
+
+/**
+ * Is a site-management action closed to this token? Only a deny rule the owner wrote can say so, and only an unscoped one
+ * (no page types, addresses or site parts): a deny scoped to some pages is about those pages, not about the site settings.
+ */
+export function manageDenial(rules: AgentRule[], action: ManageAction): AgentRule | null {
+  const scoped = (r: AgentRule) => !!(r.targets.pageTemplates?.length || r.targets.pagePaths?.length || r.targets.siteParts?.length)
+  return rules.find((r) => r.result === 'deny' && !scoped(r) && (r.actions === '*' || r.actions.includes(action))) ?? null
+}
+
+export const isManageAction = (action: string): action is ManageAction => (MANAGE_ACTIONS as readonly string[]).includes(action)

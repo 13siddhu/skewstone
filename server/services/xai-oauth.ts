@@ -119,7 +119,7 @@ function secretKey(): Buffer {
 }
 
 function requireManage(actor: ActingAs) {
-  if (actor.aiSessionId || !can(actor, 'settings.manage')) throw new AppError('forbidden', "You don't have permission to do that.")
+  if (!can(actor, 'settings.manage')) throw new AppError('forbidden', "You don't have permission to do that.")
 }
 
 export function isXaiOauthConnected(ctx: ServiceCtx): boolean {

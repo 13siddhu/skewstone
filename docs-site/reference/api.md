@@ -4,7 +4,7 @@ title: API
 
 # Agent API
 
-Generated from `docs/agent-gateway-openapi.json`. This reference lists **39** operations. The count is produced by the generator.
+Generated from `docs/agent-gateway-openapi.json`. This reference lists **94** operations. The count is produced by the generator.
 
 | Method | Path | Summary |
 | --- | --- | --- |
@@ -45,7 +45,62 @@ Generated from `docs/agent-gateway-openapi.json`. This reference lists **39** op
 | `POST` | `/changes/{change_id}/publish` | Make a change live NOW, as the person you act for. |
 | `POST` | `/changes/{change_id}/discard` | Throw away an open change you do not want. Live pages are untouched. |
 | `POST` | `/changes/{change_id}/undo` | Undo a change that went live: restore the earlier content as a new change. |
-| `POST` | `/soul` | Propose a new AI personality. A person must approve it. |
-| `POST` | `/plugins` | Propose a plugin. A person must approve it. |
+| `GET` | `/manage/settings` | Read the site settings: name, domain, tracking, SEO, AI and mail setup. |
+| `POST` | `/manage/settings/update` | Change site settings: name, public domain, title pattern, tracking, SEO, AI, mail. |
+| `POST` | `/manage/secrets` | Store an API key or secret (write-only). It can never be read back. |
+| `POST` | `/soul` | Change the AI personality (tone of voice) the builder assistant uses. |
+| `POST` | `/manage/agent-alerts` | Set where agent alerts (published, blocked, paused) are sent. |
+| `POST` | `/manage/mail/test` | Send a test email through the site's mail setup. |
+| `POST` | `/manage/ai/test` | Check that the AI provider settings work. |
+| `POST` | `/manage/mail/google/start` | Start connecting Google Workspace for mail. Returns a sign-in link for a person to open. |
+| `POST` | `/manage/mail/google/disconnect` | Disconnect the Google Workspace mail connection. |
+| `POST` | `/manage/ai/xai/disconnect` | Disconnect the xAI sign-in used by the builder assistant. |
+| `GET` | `/manage/users` | List the people who can sign in, with their role and status. |
+| `POST` | `/manage/users/invite` | Invite a person and give them a role. They get an invite email. |
+| `POST` | `/manage/users/update` | Change a user's role, operator flag or active status. |
+| `GET` | `/manage/tokens` | List the agent tokens: name, access, rules, status. Never the secrets. |
+| `POST` | `/manage/tokens/update` | Change another agent token: name, access, deny rules, limits, expiry, pause or resume. |
+| `POST` | `/manage/tokens/revoke` | Revoke an agent token for good. Revoking your own ends this connection. |
+| `POST` | `/manage/agents/pause` | Pause or resume every agent token at once (the kill switch). |
+| `GET` | `/manage/brand` | Read the brand draft: colours, fonts, logo, theme and site-wide CSS. |
+| `POST` | `/manage/brand/edit` | Change the brand draft: colours, fonts, logo, theme, site-wide CSS. |
+| `POST` | `/manage/brand/publish` | Publish the brand draft, putting the new look live. |
+| `GET` | `/manage/brand/versions` | List earlier saved versions of the brand. |
+| `GET` | `/manage/page-types/get` | Read a page type's rules: which sections it allows, requires and orders. |
+| `POST` | `/manage/page-types/create` | Create a new page type (template) as a draft. |
+| `POST` | `/manage/page-types/update` | Change a page type's rules (draft). |
+| `POST` | `/manage/page-types/publish` | Publish a page type draft. |
+| `GET` | `/manage/plugins` | List installed plugins, their trust label, settings and any waiting proposals. |
+| `GET` | `/manage/plugins/repository` | List the plugins offered by the official plugin repository. |
+| `POST` | `/manage/plugins/install` | Install a declarative plugin from text files, as a self-installed plugin. |
+| `POST` | `/manage/plugins/install-from-repository` | Install a plugin from the signed plugin repository. |
+| `POST` | `/manage/plugins/enabled` | Turn a plugin on or off. |
+| `POST` | `/manage/plugins/remove` | Uninstall a plugin. Its stored settings are kept until removed. |
+| `POST` | `/manage/plugins/settings` | Save a plugin's settings. |
+| `POST` | `/manage/plugins/remove-data` | Delete the leftover data of an uninstalled plugin. |
+| `POST` | `/manage/plugins/decide` | Approve or reject a waiting plugin: an old proposal, or a plugin that asks for outside origins. |
+| `GET` | `/manage/redirects` | List the site's redirects. |
+| `POST` | `/manage/redirects/create` | Add a redirect from an old address to a new one. |
+| `POST` | `/manage/redirects/delete` | Delete a redirect. |
+| `GET` | `/manage/embeds` | List registered donation forms and embeds. |
+| `POST` | `/manage/embeds/create` | Register a donation form or embed (Virtuous, YouTube, Tally, Google Forms). |
+| `POST` | `/manage/pages/delete` | Move a page to the bin (taking it offline if it was live). |
+| `GET` | `/manage/pages/deleted` | List pages in the bin. |
+| `POST` | `/manage/pages/restore` | Bring a page back from the bin as a draft. |
+| `POST` | `/manage/pages/unpublish` | Take a live page offline, optionally forwarding its address. |
+| `GET` | `/manage/pages/versions` | List the saved versions of a page. |
+| `POST` | `/manage/pages/restore-version` | Restore an older version of a page as the new draft. |
+| `POST` | `/manage/media/delete` | Move a photo to the media bin. |
+| `POST` | `/manage/site-parts/add` | Add a new menu or top banner (a draft until edited and published). |
+| `GET` | `/manage/releases` | List recent site releases (what has been live). |
+| `POST` | `/manage/releases/rollback` | Roll the whole live site back to an earlier release. |
+| `GET` | `/manage/audit` | Read the audit log: who changed what, and whether a person, the assistant or a token did. |
+| `GET` | `/manage/memory` | List the assistant's saved memory (site and the owner's own). |
+| `POST` | `/manage/memory/add` | Save a short note in the assistant's memory. |
+| `POST` | `/manage/memory/delete` | Delete a memory note. |
+| `GET` | `/manage/system` | Operator only: server version, disk, database, last publish, last backup and job queue. |
+| `GET` | `/manage/backups` | List backup jobs and the stored backup files. |
+| `POST` | `/manage/backups/create` | Start a backup now. |
+| `GET` | `/manage/job` | Check a background job (a backup, a publish, an email). |
 
 The same operations are the tools in [Tools](/reference/tools). Nothing here is copied by hand.

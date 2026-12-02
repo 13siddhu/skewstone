@@ -113,7 +113,8 @@ describe('storage', () => {
     }
     expect(getSoul(s.ctx).text).toBe('a'.repeat(48_000))
     expect(() => saveSoul(s.ctx, s.editor, 'no')).toThrow(AppError)
-    expect(() => saveSoul(s.ctx, { ...s.admin, aiSessionId: 'ai_test' }, 'no')).toThrow(AppError)
+    // No AI-specific gate (ADR 0005, 2 Dec 2026): an AI session acting for an admin may save, like the admin.
+    expect(saveSoul(s.ctx, { ...s.admin, aiSessionId: 'ai_test' }, 'fine').isDefault).toBe(false)
   })
 })
 

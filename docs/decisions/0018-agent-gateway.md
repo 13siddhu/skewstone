@@ -79,8 +79,17 @@ Superseded by this amendment: the decision order (floor, always-allow, publish r
 
 - **A token acts as its owner**, through the same core services and the same `can` as the UI and the AI assistant. `publish_change` publishes. Audit: `publish.requested` with `via: "token"`, `agent.change.published`, and the owner and admins are notified.
 - **Rules only narrow.** A `deny` rule refuses an action on a page or part when the draft is made. `publish` and `review` rules, and their limits, parse for old data and are dropped on save. Presets are deny rules (`takedown`, `copy-editor`), or none (`drafts`, now "same as its owner").
-- **Never-list removed (2 Dec 2026, "no gates for AI").** An agent has exactly its owner's access, narrowed only by deny rules. Donation forms, embeds and bound props are ordinary sections for it. The former never-list is now `good_practice` hints in `get_site` and the MCP instructions. Theme, settings, users, tokens and site-wide code still have no agent tool.
-- **Kept:** rate limits (reads, edits, publishes), auto-pause after three blocked attempts in ten minutes, the pause-all kill switch, and one-call undo. A person still approves `update_soul` and `propose_plugin`.
+- **Never-list removed (2 Dec 2026, "no gates for AI").** An agent has exactly its owner's access, narrowed only by deny rules. Donation forms, embeds and bound props are ordinary sections for it. The former never-list is now `good_practice` hints in `get_site` and the MCP instructions. (Superseded by the amendment of 2 Dec 2026, full equality of tools: they now have tools.)
+- **Kept:** rate limits (reads, edits, publishes), auto-pause after three blocked attempts in ten minutes, the pause-all kill switch, and one-call undo. (`update_soul` and `propose_plugin` no longer need a person; see below.)
 - **Process is a hint.** The server instructions and the descriptions of `publish_change`, `undo_change`, `create_pages`, `remove_link`, `remove_component`, `remove_menu_item`, `edit_text` and `replace_link` say, as "not enforced, just good practice", to show the person a preview and get a yes before a big change, several pages, a delete or a bulk edit. Nothing checks it. `tests/agent-mcp.test.ts` asserts the hints exist.
 - **Data:** migration 0008 moves `review` changes to `open` and clears always-allow. The always-allow API, dialog and CLI commands are removed.
 
+## Amendment, 2 December 2026 (third): the gateway offers every management action
+
+The tool table now has two groups: content tools (drafts, changes, publish, undo) and "Manage the site" tools (`ADMIN_OPERATIONS`, level `manage`). A management tool acts directly, not through a change, because settings, users and plugins have no draft. Each one calls the core service with the owner's actor, so `can()` is the only permission check, writes the audit event with `via` and the token, and records the call as `agent.tool` (tool name and reason, never the input).
+
+- **Deny rules.** New actions `manage_*`, `rollback_site`, `read_audit` and `operator` (`shared/agent/rules.ts`, `manageDenial`). Page-scoped rules do not apply to them.
+- **Self-lock.** A token cannot change its own access, rules, limits, expiry or address list, and cannot un-pause itself. It cannot create a token. Secrets are write-only everywhere.
+- **Removed.** `propose_plugin` (now `install_plugin`), the proposal mode of `update_soul`, and the `actor.agent` and `aiSessionId` guards on non-content services.
+- **Context budget.** The tool list is about 66k tokens, so the budget in `shared/agent/context-budget.ts` was raised and others lowered.
+- See [ADR 0005](0005-rollback-and-approval.md), amendment three, for the full list of what was added and what stays.

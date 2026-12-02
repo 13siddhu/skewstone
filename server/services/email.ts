@@ -118,7 +118,7 @@ export function createEmailHandler(opts: { mailer?: Mailer | null; getMailer?: (
 /** Send a test message now, through the same transport the jobs use, so Settings can confirm it works. */
 export async function sendTestEmail(ctx: ServiceCtx, actor: ActingAs, to?: string) {
   if (demoMode()) throw new AppError('forbidden', 'The demo does not send mail.')
-  if (actor.aiSessionId || !can(actor, 'settings.manage')) throw forbidden()
+  if (!can(actor, 'settings.manage')) throw forbidden()
   const mailer = resolveMailer(ctx)
   if (!mailer) throw new AppError('not_set_up', 'Connect Google Workspace in Settings before sending a test email.')
   const address = (to ?? actorEmail(ctx, actor)).trim().toLowerCase()

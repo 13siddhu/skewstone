@@ -1,5 +1,6 @@
 // Assistant memory: site memory (admins edit, everyone reads) and user memory (your own).
-// The assistant can only propose entries; a person accepts them. See docs/12-ai-harness.md#memory.
+// The assistant's remember tool proposes entries and a person accepts them in the UI, but the services themselves hold no
+// AI-specific gate: whoever has the right may add, accept or delete (ADR 0005, 2 Dec 2026). See docs/12-ai-harness.md#memory.
 import { and, desc, eq, or, sql } from 'drizzle-orm'
 import { newId } from '../../shared/ids'
 import { can } from '../../shared/roles'
@@ -14,7 +15,7 @@ export const MEMORY_MAX_ENTRIES = 100
 type Entry = typeof memoryEntries.$inferSelect
 
 function canEditSite(actor: ActingAs) {
-  return !actor.aiSessionId && can(actor, 'memory.site')
+  return can(actor, 'memory.site')
 }
 
 export function listMemory(ctx: ServiceCtx, actor: ActingAs) {
@@ -35,7 +36,6 @@ export function memoryForPrompt(ctx: ServiceCtx, userId: string) {
 }
 
 export function addMemory(ctx: ServiceCtx, actor: ActingAs, input: { scope: 'site' | 'user'; text: string }) {
-  if (actor.aiSessionId) throw forbidden('The assistant can only propose memory.')
   if (input.scope === 'site' && !canEditSite(actor)) throw forbidden('Only admins can change site memory.')
   const text = input.text.trim()
   if (!text || text.length > MEMORY_MAX_CHARS) throw new AppError('validation_failed', `Keep it to ${MEMORY_MAX_CHARS} characters.`, [{ path: 'text', message: 'Too long or empty.' }])
@@ -61,7 +61,6 @@ function requireEntry(ctx: ServiceCtx, actor: ActingAs, id: string): Entry {
 
 /** Accept an entry the assistant proposed. Site entries need an admin. */
 export function acceptMemory(ctx: ServiceCtx, actor: ActingAs, id: string) {
-  if (actor.aiSessionId) throw forbidden('The assistant cannot accept memory.')
   const entry = requireEntry(ctx, actor, id)
   if (entry.state !== 'proposed') throw new AppError('invalid_state', 'This entry is already saved.')
   if (entry.scope === 'site' && !canEditSite(actor)) throw forbidden('An admin needs to accept site memory.')
@@ -71,7 +70,6 @@ export function acceptMemory(ctx: ServiceCtx, actor: ActingAs, id: string) {
 }
 
 export function deleteMemory(ctx: ServiceCtx, actor: ActingAs, id: string) {
-  if (actor.aiSessionId) throw forbidden('The assistant cannot delete memory.')
   const entry = requireEntry(ctx, actor, id)
   const proposer = entry.state === 'proposed' && entry.createdBy === actor.id
   if (entry.scope === 'site' && !canEditSite(actor) && !proposer) throw forbidden('Only admins can change site memory.')

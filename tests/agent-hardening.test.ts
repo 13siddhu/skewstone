@@ -1,7 +1,7 @@
 // Phase 6 hardening: alerts (webhook), the untrusted-content notice, rendered previews, the audit list and presets.
 import { describe, expect, it } from 'vitest'
 import { jobs } from '../server/db/schema'
-import { callOperation, carriesSiteContent, OPERATIONS } from '../server/services/agent/operations'
+import { callOperation, carriesSiteContent, NO_SITE_CONTENT, OPERATIONS } from '../server/services/agent/operations'
 import { adminUndoChange, listAgentAudit, presetsView, previewForAdmin } from '../server/services/agent/admin'
 import { checkWebhookUrl, createWebhookHandler, isPrivateAddress, queueTestWebhook, setWebhook, signBody, webhookView } from '../server/services/agent/webhook'
 import { runJobsOnce } from '../server/services/jobs'
@@ -31,10 +31,11 @@ describe('webhook addresses', () => {
 })
 
 describe('webhook settings and sending', () => {
-  it('only admins (not tokens or editors) change alerts, and changes are audited without the secret', async () => {
+  it('only people with the admin right (a token acting for an admin included, no AI gate) change alerts, never an editor', async () => {
     const w = await world()
     expect(await code(() => setWebhook(w.ctx, w.editor, { url: 'https://hooks.example.org/a', events: ['published'] }))).toBe('forbidden')
-    expect(await code(() => setWebhook(w.ctx, w.agent.actor, { url: 'https://hooks.example.org/a', events: ['published'] }))).toBe('forbidden')
+    expect(await code(() => setWebhook(w.ctx, w.agent.actor, { url: 'https://hooks.example.org/a', events: ['published'] }))).toBe('ok')
+    expect(await code(() => setWebhook(w.ctx, { ...w.editor, agent: { tokenId: w.tokenId, tokenName: 'x' } }, { url: 'https://hooks.example.org/a', events: ['published'] }))).toBe('forbidden')
     const v = setWebhook(w.ctx, w.admin, { url: 'https://hooks.example.org/a', events: ['published', 'blocked'] })
     expect(v).toMatchObject({ url: 'https://hooks.example.org/a', events: ['published', 'blocked'], secretSet: false })
     expect(webhookView(w.ctx).url).toBe('https://hooks.example.org/a')
@@ -93,7 +94,7 @@ describe('untrusted site content notice', () => {
     expect(Object.keys(call(w, 'search_content', { query: 'Join' }))[0]).toBe('site_content_notice')
     expect(call(w, 'list_page_types', {}).site_content_notice).toBeUndefined()
     expect(call(w, 'update_soul', { text: 'Be warm and brief.', reason: 'The owner asked for a warmer voice.' }).site_content_notice).toBeUndefined()
-    for (const o of OPERATIONS) if (!['list_components', 'list_page_types', 'update_soul'].includes(o.name)) expect(carriesSiteContent(o.name), o.name).toBe(true)
+    for (const o of OPERATIONS) expect(carriesSiteContent(o.name), o.name).toBe(!NO_SITE_CONTENT.has(o.name))
   })
 
   it('does not act on instructions planted in page text (red-team: text is returned as data, nothing else happens)', async () => {

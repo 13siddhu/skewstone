@@ -4,7 +4,7 @@ title: Tools
 
 # Agent tools
 
-Generated from `docs/agent-gateway-tools.md`. This reference lists **39** tools. The count is produced by the generator.
+Generated from `docs/agent-gateway-tools.md`. This reference lists **94** tools. The count is produced by the generator.
 
 | Tool | Kind | REST | What it does |
 | --- | --- | --- | --- |
@@ -45,7 +45,62 @@ Generated from `docs/agent-gateway-tools.md`. This reference lists **39** tools.
 | `publish_change` | decide | `POST /agent/v1/changes/{change_id}/publish` | Make a change live NOW, as the person you act for. |
 | `discard_change` | decide | `POST /agent/v1/changes/{change_id}/discard` | Throw away an open change you do not want. Live pages are untouched. |
 | `undo_change` | decide | `POST /agent/v1/changes/{change_id}/undo` | Undo a change that went live: restore the earlier content as a new change. |
-| `update_soul` | draft | `POST /agent/v1/soul` | Propose a new AI personality. A person must approve it. |
-| `propose_plugin` | draft | `POST /agent/v1/plugins` | Propose a plugin. A person must approve it. |
+| `get_settings` | read | `GET /agent/v1/manage/settings` | Read the site settings: name, domain, tracking, SEO, AI and mail setup. |
+| `update_settings` | manage | `POST /agent/v1/manage/settings/update` | Change site settings: name, public domain, title pattern, tracking, SEO, AI, mail. |
+| `write_secret` | manage | `POST /agent/v1/manage/secrets` | Store an API key or secret (write-only). It can never be read back. |
+| `update_soul` | manage | `POST /agent/v1/soul` | Change the AI personality (tone of voice) the builder assistant uses. |
+| `set_agent_alerts` | manage | `POST /agent/v1/manage/agent-alerts` | Set where agent alerts (published, blocked, paused) are sent. |
+| `send_test_email` | manage | `POST /agent/v1/manage/mail/test` | Send a test email through the site's mail setup. |
+| `test_ai_connection` | manage | `POST /agent/v1/manage/ai/test` | Check that the AI provider settings work. |
+| `start_google_mail_connect` | manage | `POST /agent/v1/manage/mail/google/start` | Start connecting Google Workspace for mail. Returns a sign-in link for a person to open. |
+| `disconnect_google_mail` | manage | `POST /agent/v1/manage/mail/google/disconnect` | Disconnect the Google Workspace mail connection. |
+| `disconnect_xai_login` | manage | `POST /agent/v1/manage/ai/xai/disconnect` | Disconnect the xAI sign-in used by the builder assistant. |
+| `list_users` | read | `GET /agent/v1/manage/users` | List the people who can sign in, with their role and status. |
+| `invite_user` | manage | `POST /agent/v1/manage/users/invite` | Invite a person and give them a role. They get an invite email. |
+| `update_user` | manage | `POST /agent/v1/manage/users/update` | Change a user's role, operator flag or active status. |
+| `list_tokens` | read | `GET /agent/v1/manage/tokens` | List the agent tokens: name, access, rules, status. Never the secrets. |
+| `update_token` | manage | `POST /agent/v1/manage/tokens/update` | Change another agent token: name, access, deny rules, limits, expiry, pause or resume. |
+| `revoke_token` | manage | `POST /agent/v1/manage/tokens/revoke` | Revoke an agent token for good. Revoking your own ends this connection. |
+| `set_agents_paused` | manage | `POST /agent/v1/manage/agents/pause` | Pause or resume every agent token at once (the kill switch). |
+| `get_brand` | read | `GET /agent/v1/manage/brand` | Read the brand draft: colours, fonts, logo, theme and site-wide CSS. |
+| `edit_brand` | manage | `POST /agent/v1/manage/brand/edit` | Change the brand draft: colours, fonts, logo, theme, site-wide CSS. |
+| `publish_brand` | manage | `POST /agent/v1/manage/brand/publish` | Publish the brand draft, putting the new look live. |
+| `list_brand_versions` | read | `GET /agent/v1/manage/brand/versions` | List earlier saved versions of the brand. |
+| `get_page_type` | read | `GET /agent/v1/manage/page-types/get` | Read a page type's rules: which sections it allows, requires and orders. |
+| `define_page_type` | manage | `POST /agent/v1/manage/page-types/create` | Create a new page type (template) as a draft. |
+| `update_page_type` | manage | `POST /agent/v1/manage/page-types/update` | Change a page type's rules (draft). |
+| `make_page_type_live` | manage | `POST /agent/v1/manage/page-types/publish` | Publish a page type draft. |
+| `list_plugins` | read | `GET /agent/v1/manage/plugins` | List installed plugins, their trust label, settings and any waiting proposals. |
+| `list_plugin_repository` | read | `GET /agent/v1/manage/plugins/repository` | List the plugins offered by the official plugin repository. |
+| `install_plugin` | manage | `POST /agent/v1/manage/plugins/install` | Install a declarative plugin from text files, as a self-installed plugin. |
+| `install_plugin_from_repository` | manage | `POST /agent/v1/manage/plugins/install-from-repository` | Install a plugin from the signed plugin repository. |
+| `set_plugin_enabled` | manage | `POST /agent/v1/manage/plugins/enabled` | Turn a plugin on or off. |
+| `remove_plugin` | manage | `POST /agent/v1/manage/plugins/remove` | Uninstall a plugin. Its stored settings are kept until removed. |
+| `save_plugin_settings` | manage | `POST /agent/v1/manage/plugins/settings` | Save a plugin's settings. |
+| `remove_plugin_data` | manage | `POST /agent/v1/manage/plugins/remove-data` | Delete the leftover data of an uninstalled plugin. |
+| `decide_plugin` | manage | `POST /agent/v1/manage/plugins/decide` | Approve or reject a waiting plugin: an old proposal, or a plugin that asks for outside origins. |
+| `list_redirects` | read | `GET /agent/v1/manage/redirects` | List the site's redirects. |
+| `create_redirect` | manage | `POST /agent/v1/manage/redirects/create` | Add a redirect from an old address to a new one. |
+| `delete_redirect` | manage | `POST /agent/v1/manage/redirects/delete` | Delete a redirect. |
+| `list_embeds` | read | `GET /agent/v1/manage/embeds` | List registered donation forms and embeds. |
+| `create_embed` | manage | `POST /agent/v1/manage/embeds/create` | Register a donation form or embed (Virtuous, YouTube, Tally, Google Forms). |
+| `delete_page` | manage | `POST /agent/v1/manage/pages/delete` | Move a page to the bin (taking it offline if it was live). |
+| `list_deleted_pages` | read | `GET /agent/v1/manage/pages/deleted` | List pages in the bin. |
+| `restore_deleted_page` | manage | `POST /agent/v1/manage/pages/restore` | Bring a page back from the bin as a draft. |
+| `unpublish_page` | manage | `POST /agent/v1/manage/pages/unpublish` | Take a live page offline, optionally forwarding its address. |
+| `list_page_versions` | read | `GET /agent/v1/manage/pages/versions` | List the saved versions of a page. |
+| `restore_page_version` | manage | `POST /agent/v1/manage/pages/restore-version` | Restore an older version of a page as the new draft. |
+| `delete_media` | manage | `POST /agent/v1/manage/media/delete` | Move a photo to the media bin. |
+| `add_site_part` | manage | `POST /agent/v1/manage/site-parts/add` | Add a new menu or top banner (a draft until edited and published). |
+| `list_releases` | read | `GET /agent/v1/manage/releases` | List recent site releases (what has been live). |
+| `rollback_site` | manage | `POST /agent/v1/manage/releases/rollback` | Roll the whole live site back to an earlier release. |
+| `read_audit_log` | read | `GET /agent/v1/manage/audit` | Read the audit log: who changed what, and whether a person, the assistant or a token did. |
+| `list_memory` | read | `GET /agent/v1/manage/memory` | List the assistant's saved memory (site and the owner's own). |
+| `add_memory` | manage | `POST /agent/v1/manage/memory/add` | Save a short note in the assistant's memory. |
+| `delete_memory` | manage | `POST /agent/v1/manage/memory/delete` | Delete a memory note. |
+| `get_system_status` | read | `GET /agent/v1/manage/system` | Operator only: server version, disk, database, last publish, last backup and job queue. |
+| `list_backups` | read | `GET /agent/v1/manage/backups` | List backup jobs and the stored backup files. |
+| `create_backup` | manage | `POST /agent/v1/manage/backups/create` | Start a backup now. |
+| `get_job` | read | `GET /agent/v1/manage/job` | Check a background job (a backup, a publish, an email). |
 
 Field-by-field descriptions stay in the repository source. This page is regenerated by `npm --prefix docs-site run build`.

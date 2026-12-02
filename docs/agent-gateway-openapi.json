@@ -4483,7 +4483,7 @@
       "post": {
         "operationId": "save_page_type",
         "summary": "Create or change a page type and publish it, as the person you act for.",
-        "description": "Create or change a page type and publish it, as the person you act for. Saves the whole page type (label, allowed and required sections) and publishes it at once, as the builder does. Only for people who can change page types (editor and above: get_site you.can_update has \"templates\"). Others are refused, and nothing is drafted for anyone else.\nUse when: The person asks for a new page type, or a change to one, and get_site says you can update templates.\nNot when: get_site lists templates under cannot_update: tell the person to ask an editor or admin. The person has not agreed to the change.\nFirst: list_page_types, and show the person exactly what will change. Get their yes.\nEffect: LIVE. The page type changes for every new page made from it.\nWho: Draft tokens whose person can change page types (editor and above).\nReturns: `page_type` (id, key, label) and `result.published`.\nErrors: forbidden: Your role cannot change page types. Tell the person who can.\nExample: {\"key\":\"landing\",\"rules\":{\"label\":\"Landing page\"},\"reason\":\"The person wants a landing page type for Facebook posts.\"}",
+        "description": "Create or change a page type and publish it, as the person you act for. Saves the whole page type (label, allowed and required sections) and publishes it at once, as the builder does. Only for people who can change page types (editor and above: get_site you.can_update has \"templates\"). Others are refused, and nothing is drafted for anyone else.\nUse when: The person asks for a new page type, or a change to one, and get_site says you can update templates.\nNot when: get_site lists templates under cannot_update: tell the person to ask an editor or admin. The person has not agreed to the change.\nFirst: list_page_types, and show the person exactly what will change. Get their yes.\nEffect: LIVE. The page type changes for every new page made from it.\nWho: Draft tokens whose person can change page types (editor and above).\nReturns: `page_type` (id, key, label) and `result.published`, `result.job_id`. New pages can use the type once that publish job has run (usually a second or two); until then create_page says there is no such page type.\nErrors: forbidden: Your role cannot change page types. Tell the person who can.\nExample: {\"key\":\"landing\",\"rules\":{\"label\":\"Landing page\"},\"reason\":\"The person wants a landing page type for Facebook posts.\"}",
         "tags": [
           "Decide"
         ],
@@ -4494,7 +4494,7 @@
         ],
         "responses": {
           "200": {
-            "description": "`page_type` (id, key, label) and `result.published`.",
+            "description": "`page_type` (id, key, label) and `result.published`, `result.job_id`. New pages can use the type once that publish job has run (usually a second or two); until then create_page says there is no such page type.",
             "content": {
               "application/json": {
                 "schema": {

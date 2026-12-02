@@ -1116,7 +1116,7 @@ Not when: get_site lists templates under cannot_update: tell the person to ask a
 First: list_page_types, and show the person exactly what will change. Get their yes.
 Effect: LIVE. The page type changes for every new page made from it.
 Who: Draft tokens whose person can change page types (editor and above).
-Returns: `page_type` (id, key, label) and `result.published`.
+Returns: `page_type` (id, key, label) and `result.published`, `result.job_id`. New pages can use the type once that publish job has run (usually a second or two); until then create_page says there is no such page type.
 Errors: forbidden: Your role cannot change page types. Tell the person who can.
 Example: {"key":"landing","rules":{"label":"Landing page"},"reason":"The person wants a landing page type for Facebook posts."}
 ```

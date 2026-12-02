@@ -1,28 +1,41 @@
 // The landing-page gate in a real server (Spencer, 2 Dec 2026 08:48 BKK). A token builds through the agent REST door
 // (/agent/v1, the same operations as MCP): a new plugin, its settings and CSS, a new page type, and a unique page that
 // goes live only at its public address. Then a person changes the plugin CSS on Settings, Plugins, and the live page
-// follows. The seeded e2e site has one admin, so the token here is the admin's; the editor- and publisher-owned
-// tokens are covered in tests/usecase-landing-page-gate.test.ts.
-import { existsSync, readFileSync } from 'node:fs'
+// follows. It starts its own seeded server (like official-plugins.spec.ts), so it has its own site root and does not
+// share the 3010 server's sign-in budget. That site has one admin, so the token here is the admin's; the editor- and
+// publisher-owned tokens are covered in tests/usecase-landing-page-gate.test.ts.
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { expect, test, type Page } from 'playwright/test'
+import { ADMIN_EMAIL, PASSWORD, startServer, type TestServer } from '../api/server'
 
-const email = process.env.SEED_ADMIN_EMAIL ?? 'admin@example.org'
-const password = process.env.SEED_ADMIN_PASSWORD ?? 'sb-demo-pass-17'
 const HERO = 'campaign-kit/CampaignHero'
+let server: TestServer
+let siteRoot: string
+
+test.beforeAll(async () => {
+  siteRoot = mkdtempSync(join(tmpdir(), 'sb-e2e-gate-site-'))
+  server = await startServer({ SITEBUILDER_SITE_ROOT: siteRoot, SITEBUILDER_AGENT_GATEWAY: '1' })
+})
+
+test.afterAll(async () => {
+  await server?.stop()
+  if (server) rmSync(server.dir, { recursive: true, force: true })
+  if (siteRoot) rmSync(siteRoot, { recursive: true, force: true })
+})
 
 async function signIn(page: Page) {
-  await page.goto('/login')
-  await page.getByLabel('Email').fill(email)
-  await page.getByLabel('Password').fill(password)
+  await page.goto(`${server.baseUrl}/login`)
+  await page.getByLabel('Email').fill(ADMIN_EMAIL)
+  await page.getByLabel('Password').fill(PASSWORD)
   await page.getByRole('button', { name: 'Sign in' }).click()
   await expect(page.getByRole('heading', { name: 'Pages' })).toBeVisible({ timeout: 20_000 })
 }
 
 async function api(page: Page, method: string, path: string, data?: unknown) {
-  const origin = new URL(page.url()).origin
-  const res = await page.request.fetch(`/api/v1${path}`, { method, headers: { Origin: origin, 'Content-Type': 'application/json' }, data })
+  const res = await page.request.fetch(`${server.baseUrl}/api/v1${path}`, { method, headers: { Origin: server.baseUrl, 'Content-Type': 'application/json' }, data })
   const text = await res.text()
   expect(res.ok(), `${method} ${path} ${res.status()}`).toBeTruthy()
   return text ? (JSON.parse(text) as Record<string, any>) : {}
@@ -30,22 +43,19 @@ async function api(page: Page, method: string, path: string, data?: unknown) {
 
 function agentApi(page: Page, secret: string) {
   return async (method: string, path: string, data?: unknown, ok = true) => {
-    const res = await page.request.fetch(`/agent/v1${path}`, { method, headers: { Authorization: `Bearer ${secret}`, 'Content-Type': 'application/json' }, data })
+    const res = await page.request.fetch(`${server.baseUrl}/agent/v1${path}`, { method, headers: { Authorization: `Bearer ${secret}`, 'Content-Type': 'application/json' }, data })
     const body = (await res.json().catch(() => ({}))) as Record<string, any>
-    if (ok) expect(res.ok(), `${method} ${path} ${res.status()} ${body?.error?.code ?? ''}`).toBeTruthy()
+    if (ok) expect(res.ok(), `${method} ${path} ${res.status()} ${body?.error?.code ?? ''}: ${body?.error?.message ?? ''}`).toBeTruthy()
     return { status: res.status(), body }
   }
 }
 
 function liveHtml(slug: string): string | null {
-  const root = process.env.SITEBUILDER_SITE_ROOT
-  if (!root) return null
-  const file = join(root, 'current', slug, 'index.html')
+  const file = join(siteRoot, 'current', slug, 'index.html')
   return existsSync(file) ? readFileSync(file, 'utf8') : null
 }
 
 test('a token builds a plugin, a page type and a unique page; a person restyles the plugin on Settings, Plugins', async ({ page }) => {
-  test.skip(!process.env.SITEBUILDER_SITE_ROOT, 'needs the server site root to read the live page')
   test.setTimeout(180_000)
   await signIn(page)
   const stamp = `${Date.now().toString(36)}${test.info().parallelIndex}`
@@ -74,11 +84,14 @@ test('a token builds a plugin, a page type and a unique page; a person restyles 
   }
   await agent('POST', '/plugins/settings', { plugin_id: 'campaign-kit', settings: { kicker: `Winter ${stamp}` }, reason: 'Gate test' })
   await agent('POST', '/plugins/css', { plugin_id: 'campaign-kit', css: '.campaign-hero .kicker { letter-spacing: 0.2em; }', reason: 'Gate test' })
-  await agent('POST', '/edits/save-page-type', {
+  const pageType = await agent('POST', '/edits/save-page-type', {
     key: 'campaign-landing',
     rules: { label: 'Campaign landing', allowedBlocks: [HERO, 'RichText', 'Quote', 'DonationEmbed'], requiredBlocks: [HERO, 'DonationEmbed'], startingBlocks: [] },
     reason: 'Gate test',
   })
+  // The page type is published by a job, like the builder's Publish: wait for it before making pages of that type.
+  const jobId = String(pageType.body.result.job_id)
+  await expect.poll(async () => String((await api(page, 'GET', `/jobs/${jobId}`)).state), { timeout: 60_000 }).toBe('done')
 
   const guid = randomUUID()
   const created = (await agent('POST', '/edits/create-page', {
@@ -106,7 +119,7 @@ test('a token builds a plugin, a page type and a unique page; a person restyles 
   expect(html).toContain(`data-vform="gate${stamp}"`)
 
   // A person changes the plugin CSS on Settings, Plugins: the same service the token used.
-  await page.goto('/settings/plugins')
+  await page.goto(`${server.baseUrl}/settings/plugins`)
   const card = page.getByTestId('plugin-card-campaign-kit')
   await expect(card).toBeVisible({ timeout: 20_000 })
   await expect(card.getByTestId('plugin-css')).toHaveValue('.campaign-hero .kicker { letter-spacing: 0.2em; }')

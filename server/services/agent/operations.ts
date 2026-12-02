@@ -761,7 +761,7 @@ export const OPERATIONS: Operation[] = [
       dontUseWhen: ['get_site lists templates under cannot_update: tell the person to ask an editor or admin.', 'The person has not agreed to the change.'],
       before: ['list_page_types, and show the person exactly what will change. Get their yes.'],
       effect: 'LIVE. The page type changes for every new page made from it.',
-      returns: '`page_type` (id, key, label) and `result.published`.',
+      returns: '`page_type` (id, key, label) and `result.published`, `result.job_id`. New pages can use the type once that publish job has run (usually a second or two); until then create_page says there is no such page type.',
       errors: { forbidden: 'Your role cannot change page types. Tell the person who can.' },
       example: { input: { key: 'landing', rules: { label: 'Landing page' }, reason: 'The person wants a landing page type for Facebook posts.' }, note: 'Send the whole page type as list_page_types returns it.' },
     },

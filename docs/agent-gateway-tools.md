@@ -1931,9 +1931,9 @@ Group: plugins. Kind: manage. REST: `POST /agent/v1/manage/plugins/install`.
 Install a declarative plugin from text files, as a self-installed plugin. Packs the files and installs them the same way Settings, Plugins does (it checks the manifest and test-renders every block). Marked "Self-installed". A plugin that asks for outside origins waits for an operator to approve it.
 Use when: The person gave you a plugin's files and asked you to install it.
 Not when: The package has files other than json, html, css, svg (a person uploads that in Settings, Plugins).
-Effect: LIVE. The plugin is installed and, unless it needs an operator, turned on. Not enforced, just good practice: this changes who can get in or what is exposed, so say what you will change and let the person confirm first.
+Effect: LIVE. The plugin is installed and, unless it needs an operator, turned on. Its sections are allowed on every page type straight away (no update_page_type needed); a page type with unpublished changes is skipped and listed. Not enforced, just good practice: this changes who can get in or what is exposed, so say what you will change and let the person confirm first.
 Who: Draft tokens (not read-only). Needs the same right the owner has in the builder; only an owner deny rule for "manage_plugins" closes it.
-Returns: `status` (enabled or pending_owner), `pluginId`, `version`.
+Returns: `status` (enabled or pending_owner), `pluginId`, `version`, `pageTypes` (`allowed` keys, `skipped` with reasons).
 Example: {"files":{"plugin.json":"{\"id\":\"acme-note\"}","note.html":"<section>Hello</section>"},"reason":"The owner asked for a note section."}
 ```
 
@@ -1958,9 +1958,9 @@ Group: plugins. Kind: manage. REST: `POST /agent/v1/manage/plugins/install-from-
 Install a plugin from the signed plugin repository. Downloads, verifies the signature and installs the named version, the same as the Install button.
 Use when: The person chose a plugin from list_plugin_repository.
 Not when: You have your own files (install_plugin).
-Effect: LIVE. The plugin is installed. Not enforced, just good practice: this changes who can get in or what is exposed, so say what you will change and let the person confirm first.
+Effect: LIVE. The plugin is installed, and its sections are allowed on every page type straight away (new sections only on an upgrade). Not enforced, just good practice: this changes who can get in or what is exposed, so say what you will change and let the person confirm first.
 Who: Draft tokens (not read-only). Needs the same right the owner has in the builder; only an owner deny rule for "manage_plugins" closes it.
-Returns: `status`, `pluginId`, `version`.
+Returns: `status`, `pluginId`, `version`, `pageTypes` (`allowed`, `skipped`).
 Example: {"plugin_id":"faq-accordion","version":"1.0.0","reason":"The owner chose the FAQ plugin."}
 ```
 

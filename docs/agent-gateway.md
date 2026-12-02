@@ -83,7 +83,7 @@ What the token adds is only operational, and it can only narrow access:
 
 `get_site` shows the agent who it acts for (`you.acting_for_user_id`, `you.role`), what it can and cannot update (`you.can_update`, `you.cannot_update`), whether it can publish pages (`you.can_publish_pages`), and its rate limits.
 
-**A page is live only at a public address.** An empty address, a `/_test/<uuid>/` address or an address that is only a GUID is not public, and publishing such a page is refused (`validation_failed`, `needs_public_url`). One function (`assertPublicUrl`) decides this for the builder and the gateway. The address must also be the one the person confirmed: `publish_change` and `undo_change` take `confirm_url` (one address or a list), and without it the answer is `confirmation_required`.
+**A page is live only at a public address.** An empty address or an address that is only a GUID is not public, and neither is anything under the reserved `/_test/` prefix (nothing is served there; there is no public test address, and drafts are shown to a person through the builder preview, `draft_preview_url`), and publishing such a page is refused (`validation_failed`, `needs_public_url`). One function (`assertPublicUrl`) decides this for the builder and the gateway. The address must also be the one the person confirmed: `publish_change` and `undo_change` take `confirm_url` (one address or a list), and without it the answer is `confirmation_required`.
 
 **Warnings, not blocks.** A money section (`ImpactTiers`, `DonationProgress`, `MatchBanner`, `MatchThermometer`) and someone else's unpublished work on the same page or part are shown in `if_you_publish.warnings` ("Check the amounts with the person before publishing."). They do not stop the publish. Failing page checks (a missing required section, missing alt text) still refuse it, as in the builder.
 
@@ -264,7 +264,7 @@ Some clients cut text shorter than this. Claude Code keeps 2,048 characters of e
 | `403 forbidden` | The token is read-only, its owner's role cannot do this, or the call came from an address not on its list. |
 | `403 forbidden` | The owner's role cannot do it, or there is no agent tool for it. See the message. |
 | `428 confirmation_required` | The person has not confirmed the page address. Ask them, then send `confirm_url`. |
-| `validation_failed` with `needs_public_url` | The page has no public address (empty, `/_test/...` or a GUID). Give it a real one with `set_page_details`. |
+| `validation_failed` with `needs_public_url` | The page has no public address (empty, a GUID, or the reserved `/_test/` prefix, which is not served). Give it a real one with `set_page_details`. |
 | `409 match_count_mismatch` | The site changed since the AI looked. It should look again. |
 | `invalid_state` naming a page | The page is being published. |
 

@@ -25,7 +25,7 @@ An agent token belongs to a person and can do exactly what that person can do, t
 
 Custom CSS follows the edit right of what it sits on: page CSS with the page, brand CSS with the brand. It does not wait for anyone.
 
-A page with no public address (empty, a `/_test/...` address, or only a GUID) is not live and cannot be published.
+A page with no public address (empty, only a GUID, or under the reserved `/_test/` prefix, which is not served) is not live and cannot be published.
 
 Two things still wait for an admin: a new AI personality and a new plugin proposed by an agent.
 

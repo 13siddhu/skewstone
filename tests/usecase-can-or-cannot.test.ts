@@ -252,13 +252,14 @@ describe('a page is not live until it has a public URL (one rule, every publish 
     expect(isLive(w, page.id)).toBe(false)
   })
 
-  it("confirming the change's test_url (the GUID address) is not confirming a public URL", async () => {
+  it('confirming a /_test/ address (the reserved prefix) is not confirming a public URL', async () => {
     const w = await site()
     w.ctx.db.update((await import('../server/db/schema')).sites).set({ primaryDomain: 'flyingsquirrels.skewstone.com' }).run()
     const call = asAgent(w, tokenFor(w, 'publisher'))
     const r = withSlug(call, 'new-page-url')
-    expect(r.change.test_url).toMatch(/\/_test\/[0-9a-f-]{36}\/$/)
-    expect(await code(() => call('publish_change', { change_id: r.change.id, confirm_url: r.change.test_url }))).toBe('confirmation_required')
+    expect(r.change).not.toHaveProperty('test_url')
+    const reserved = 'https://flyingsquirrels.skewstone.com/_test/0b9d1b9e-6c1f-4d7e-9c55-0d3a1c2b4e5f/'
+    expect(await code(() => call('publish_change', { change_id: r.change.id, confirm_url: reserved }))).toBe('confirmation_required')
     expect(isLive(w, r.change.targets[0].id)).toBe(false)
   })
 })

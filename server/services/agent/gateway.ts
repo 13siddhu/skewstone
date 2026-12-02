@@ -166,18 +166,6 @@ export function previewLink(row: Pick<ChangeRow, 'id' | 'status'>) {
   return { draft_preview_path: path, ...(origin ? { draft_preview_url: `${origin}${path}` } : {}), draft_preview_note: 'Give this link to the person. It shows the changed pages as they will look, the differences, and an Undo button. It needs their builder sign-in; you cannot open it.' }
 }
 
-/**
- * The test address for a change's draft page on the site's own domain: /_test/<random uuid>/. The field is reported
- * now; the route that serves it is not built yet (it needs a security review), so it does not open.
- */
-export function testLink(ctx: ServiceCtx, row: Pick<ChangeRow, 'status' | 'testId' | 'targets'>) {
-  if (row.status === 'discarded' || !row.testId) return {}
-  if (!changeTargets(row as ChangeRow).some((t) => t.type === 'page')) return {}
-  const domain = ctx.db.select({ d: sites.primaryDomain }).from(sites).where(eq(sites.id, ctx.siteId)).get()?.d
-  if (!domain) return {}
-  return { test_url: `https://${domain}/_test/${row.testId}/`, test_url_note: 'The test address for this draft. It does not open yet: use draft_preview_url to show the person.' }
-}
-
 /** What publish_change will do: publish as the person the token acts for, after they confirm any page addresses. */
 function publishView(ctx: ServiceCtx, agent: SignedInAgent, ev: ChangeEvaluation): { outcome: string; confirm_url?: string | string[]; by_role: string } {
   const addresses = addressesToConfirm(ctx, ev)
@@ -205,7 +193,6 @@ export function changeView(ctx: ServiceCtx, agent: SignedInAgent, row0: ChangeRo
       published_at: row.publishedAt,
       undo_of: row.undoOf,
       ...previewLink(row),
-      ...testLink(ctx, row),
       targets: (ev?.targets ?? changeTargets(row).map((t) => ({ target: t, summary: '', textChanges: [], facts: null, blocks: undefined, unchanged: false, blocking: [], warnings: [] }))).map((t) => ({
         type: t.target.type,
         id: t.target.id,
@@ -242,7 +229,6 @@ export function editView(ctx: ServiceCtx, agent: SignedInAgent, row: ChangeRow) 
       title: c.title,
       status: c.status,
       ...link,
-      ...(c.test_url ? { test_url: c.test_url } : {}),
       targets: c.targets.map((t) => ({ type: t.type, id: t.id, label: t.label, path: t.path, actions: t.actions, ...('summary' in t ? { summary: t.summary, ...(t.warnings?.length ? { warnings: t.warnings } : {}) } : {}) })),
       full_diff: 'Call get_change or preview_change to see exactly what differs from the live site.',
     },

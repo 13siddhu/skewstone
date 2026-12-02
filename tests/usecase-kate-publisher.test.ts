@@ -135,11 +135,11 @@ describe.each(['publisher', 'editor'] as const)('token owned by a %s: GUID test 
     return { w, call, r, menuBefore }
   }
 
-  it('the draft gets a GUID test link on the configured domain, not the final address (proposed contract: change.test_url)', async () => {
+  it('the draft reply names the builder preview, not a public test address (there is no /_test/ route)', async () => {
     const { r } = await draft()
-    expect(r.change.test_url).toMatch(new RegExp(`^https://${DOMAIN.replace(/\./g, '\\.')}/`))
-    expect(r.change.test_url).toMatch(UUID)
-    expect(r.change.test_url).not.toContain('/new-page-url')
+    expect(r.change).not.toHaveProperty('test_url')
+    expect(r.change.draft_preview_path).toMatch(/^\/settings\/agents\/changes\//)
+    expect(JSON.stringify(r)).not.toContain('/_test')
   })
 
   it('publish without her confirmation is refused and nothing goes live (proposed code: confirmation_required)', async () => {

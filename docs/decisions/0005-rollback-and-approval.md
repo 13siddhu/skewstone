@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-11-17
-- **Superseded in part (2 Dec 2026):** the approval half is gone. There is no submit, approve, send back or self-approval setting: whoever can edit something publishes it, and a page is live only at a public address (never empty, `/_test/<uuid>/` or a bare GUID). Releases and site rollback (admin only) stand as written below. See [agent-gateway.md](../agent-gateway.md) and [14-api.md](../14-api.md).
+- **Superseded in part (2 Dec 2026):** the approval half is gone. There is no submit, approve, send back or self-approval setting: whoever can edit something publishes it, and a page is live only at a public address (never empty, a bare GUID, or under the reserved `/_test/` prefix, which nothing serves). Releases and site rollback (admin only) stand as written below. See [agent-gateway.md](../agent-gateway.md) and [14-api.md](../14-api.md).
 
 ## Context
 

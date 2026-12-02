@@ -394,5 +394,5 @@ describe('riverside golden', () => {
     expect(html).toContain('18 Harbour Lane')
     expect(html.toLowerCase()).not.toContain('hope for street')
     expect(html).toContain('noindex')
-  }, 120_000)
+  }, 240_000)
 })

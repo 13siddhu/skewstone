@@ -1,0 +1,48 @@
+{
+  "id": "testimonials",
+  "name": "Testimonials",
+  "version": "1.0.1",
+  "sitebuilder": ">=0.1.0 <0.2.0",
+  "permissions": ["blocks"],
+  "csp": { "img": [], "frame": [], "script": [], "connect": [], "font": [] },
+  "blocks": [
+    {
+      "type": "Testimonials",
+      "v": 1,
+      "label": "Testimonials",
+      "category": "Text",
+      "props": {
+        "type": "object",
+        "fields": {
+          "heading": { "type": "string", "max": 80, "required": true },
+          "items": {
+            "type": "list",
+            "max": 8,
+            "required": true,
+            "item": {
+              "type": "object",
+              "fields": {
+                "quote": { "type": "string", "max": 280, "required": true },
+                "name": { "type": "string", "max": 40, "required": true },
+                "role": { "type": "string", "max": 80, "required": true },
+                "photo": { "type": "image" }
+              }
+            }
+          }
+        }
+      },
+      "template": "testimonials.html",
+      "css": "testimonials.css",
+      "example": {
+        "heading": "What neighbours say",
+        "items": [
+          { "quote": "The pantry team packed a bag for us the same afternoon.", "name": "A neighbour", "role": "Sample quote for the demo" },
+          { "quote": "I leave tins at the door on my way home from the shop.", "name": "A volunteer", "role": "Sample quote for the demo" }
+        ]
+      },
+      "imageSlots": { "items.photo": { "width": 320, "height": 320 } },
+      "agent": { "writable": true, "describe": "A row of short quotes with optional photos. Mark sample quotes clearly." }
+    }
+  ],
+  "head": []
+}

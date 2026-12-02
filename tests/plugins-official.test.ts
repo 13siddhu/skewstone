@@ -59,6 +59,20 @@ afterEach(() => {
 })
 
 describe('official plugin sources', () => {
+  it('packs and renders every official plugin from the source tree', async () => {
+    const { readdirSync, statSync } = await import('node:fs')
+    const names = readdirSync(official).filter((name) => statSync(join(official, name)).isDirectory()).sort()
+    expect(names.length).toBeGreaterThanOrEqual(4)
+    expect(names).toEqual(expect.arrayContaining(['gift-tiers', 'match-thermometer', 'testimonials', 'team-grid']))
+    for (const name of names) {
+      const packed = packSource(join(official, name))
+      expect(packed.manifest.id).toBe(name)
+      expect(packed.manifest.blocks.length).toBeGreaterThan(0)
+      const drawn = await testRenderPlugin({ manifest: packed.manifest, files: packed.files })
+      expect(drawn.ok, name).toBe(true)
+    }
+  })
+
   it('renders the match thermometer and the gift tiers from the source tree', async () => {
     const match = packSource(join(official, 'match-thermometer'))
     const gift = packSource(join(official, 'gift-tiers'))

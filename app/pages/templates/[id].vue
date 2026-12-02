@@ -270,7 +270,7 @@ onBeforeUnmount(() => {
     <div v-if="showSubmit" class="fixed inset-0 z-20 flex items-center justify-center bg-black/40 p-4">
       <div class="w-full max-w-md rounded-lg bg-white dark:bg-gray-800 p-5 shadow-lg">
         <h2 class="mt-0 mb-2 text-lg font-semibold">Publish</h2>
-        <p class="mb-4 text-sm text-gray-600 dark:text-gray-400">These rules will apply to pages of this type after an approver publishes them. Existing live pages are not re-rendered.</p>
+        <p class="mb-4 text-sm text-gray-600 dark:text-gray-400">These rules apply to pages of this type as soon as you publish. Existing live pages are not re-rendered.</p>
         <FwbInput v-model="submitNote" label="Note (optional)" />
         <div class="mt-4 flex justify-end gap-2">
           <FwbButton color="light" :disabled="submitting" @click="showSubmit = false">Cancel</FwbButton>

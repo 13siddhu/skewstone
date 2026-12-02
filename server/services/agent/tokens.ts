@@ -45,10 +45,12 @@ export const tokenInputSchema = z
     expiresAt: z.iso.datetime().nullable().optional(),
     ipAllow: z.array(z.string().trim().min(1).max(64)).max(20).nullable().optional(),
     limits: limitsSchema.optional(),
+    /** The person the token acts as (Kate's use case). Default: the admin making it. It can never do more than that person's role. */
+    ownerUserId: z.string().trim().min(1).max(80).optional(),
   })
   .strict()
 
-export const tokenPatchSchema = tokenInputSchema.partial().extend({ status: z.enum(['active', 'paused']).optional() }).strict()
+export const tokenPatchSchema = tokenInputSchema.omit({ ownerUserId: true }).partial().extend({ status: z.enum(['active', 'paused']).optional() }).strict()
 
 export type TokenInput = z.input<typeof tokenInputSchema>
 export type TokenPatch = z.input<typeof tokenPatchSchema>
@@ -115,6 +117,11 @@ export function createAgentToken(ctx: ServiceCtx, actor: ActingAs, raw: TokenInp
   const input = parsed.data
   const rules = parseRules(input.rules)
   checkIpList(input.ipAllow)
+  const ownerUserId = input.ownerUserId ?? actor.id
+  if (ownerUserId !== actor.id) {
+    const owner = ctx.db.select().from(users).where(and(eq(users.id, ownerUserId), eq(users.siteId, ctx.siteId))).get()
+    if (!owner || owner.status !== 'active') throw new AppError('validation_failed', 'The token owner must be an active user on this site.', [{ path: 'ownerUserId', message: 'Not an active user.' }])
+  }
   const secret = `${TOKEN_PREFIX}${randomBytes(32).toString('base64url')}`
   const id = newId('agentToken', ctx.now().getTime())
   ctx.db
@@ -122,7 +129,7 @@ export function createAgentToken(ctx: ServiceCtx, actor: ActingAs, raw: TokenInp
     .values({
       id,
       siteId: ctx.siteId,
-      ownerUserId: actor.id,
+      ownerUserId,
       name: input.name,
       secretHash: sha256(secret),
       prefix: secret.slice(0, TOKEN_PREFIX.length + 4),
@@ -136,7 +143,7 @@ export function createAgentToken(ctx: ServiceCtx, actor: ActingAs, raw: TokenInp
       createdBy: actor.id,
     })
     .run()
-  audit(ctx, actor, 'agent.token.created', { type: 'agent_token', id }, { name: input.name, access: input.access, rules: rules.length })
+  audit(ctx, actor, 'agent.token.created', { type: 'agent_token', id }, { name: input.name, access: input.access, rules: rules.length, ownerUserId })
   return { token: tokenSummary(requireAgentToken(ctx, id), ctx.now()), secret }
 }
 

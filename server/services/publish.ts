@@ -358,7 +358,7 @@ export async function rollbackSite(ctx: ServiceCtx, actor: ActingAs, targetRelea
     }
     audit(ctx, actor, 'site.rolled_back', { type: 'release', id: target.id }, { newReleaseId: id, reason })
     enqueueJob(ctx, 'purge_cache', { tags: ['shell'] })
-    notify(ctx, usersWithRoles(ctx, ['approver', 'admin']), 'emergency_rollback', `The site was rolled back by an admin: ${reason}`, { type: 'release', id })
+    notify(ctx, usersWithRoles(ctx, ['admin']), 'emergency_rollback', `The site was rolled back by an admin: ${reason}`, { type: 'release', id })
     return { releaseId: id }
   })
 }

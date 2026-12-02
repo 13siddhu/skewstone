@@ -111,6 +111,7 @@ export async function syncEnabledPlugins(db: Db, siteId: string, now: Date): Pro
     const savedDoc = saved?.doc && typeof saved.doc === 'object' && !Array.isArray(saved.doc) ? saved.doc : {}
     for (const block of loaded.blocks) {
       block.settings = { ...block.settings, ...savedDoc }
+      block.siteCss = saved?.css ?? ''
       runtimes.push(block)
     }
   }

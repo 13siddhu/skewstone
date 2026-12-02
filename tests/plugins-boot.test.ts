@@ -84,7 +84,7 @@ describe('plugin install and boot', () => {
     expect(result).toMatchObject({ status: 'enabled', pluginId: 'hello-note', version: '1.0.0', trust: 'self' })
     expect(ctx.registry.has('hello-note/Note')).toBe(true)
     expect(getBlockRegistry().has('Hero')).toBe(true)
-    expect(getBlockRegistry().get('hello-note/Note')?.plugin).toMatchObject({ id: 'hello-note', trust: 'self', writable: false, money: false })
+    expect(getBlockRegistry().get('hello-note/Note')?.plugin).toMatchObject({ id: 'hello-note', trust: 'self', money: false })
 
     const events = ctx.db.select().from(auditEvents).where(eq(auditEvents.action, 'plugin.installed')).all()
     expect(events).toHaveLength(1)

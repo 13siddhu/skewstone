@@ -35,7 +35,7 @@ export async function world(rules: unknown[] = [], extra: Record<string, unknown
     { op: 'add_block', block: { type: 'RichText', props: { content: linked } } },
     { op: 'add_block', block: { type: 'Hero', props: { heading: 'Events', image: IMG, cta: { label: 'Sign up', href: SIGNUP } } } },
   ])
-  const sub = publishPage(s.ctx, s.approver, page.id)
+  const sub = publishPage(s.ctx, s.admin2, page.id)
   await runJobsOnce(s.ctx, handlers)
   const menuId = createSitePart(s.ctx, 'menu', 'main', 'Menu')
   editSitePart(s.ctx, s.admin, menuId, 0, {

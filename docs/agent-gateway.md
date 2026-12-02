@@ -120,7 +120,7 @@ There is nothing else: no floor, no money-section rule, no custom CSS publish ga
 
 Each tool declares its action, so "take this link down" is `remove_link` even when it removes a menu item.
 
-**There is no never-list.** A token can add, edit and remove donation forms, embeds and bound props exactly as its owner can, and a deny rule is how an owner closes any of that. `get_site` returns `good_practice` suggestions (preview before a big change, take care with donation forms and embeds, a person approves `update_soul` and `propose_plugin`). They are not enforced. Theme, settings, users, tokens and site-wide code have no agent tool at all. That is a missing capability, not a locked door. A draft token may propose the AI personality, and a person approves it.
+**Nothing is off limits to a token that its owner can do.** A token can add, edit and remove donation forms, embeds and bound props exactly as its owner can, and a deny rule is how an owner closes any of that. `get_site` returns `good_practice` suggestions (preview before a big change, take care with donation forms and embeds) and `can_update` / `cannot_update`, the areas its owner's role allows. They are suggestions, not enforced. Theme, settings, users, tokens, plugins and site-wide code have their own "Manage the site" tools, which do what the builder does for the owner and nothing more.
 
 ## Connect a client
 
@@ -181,7 +181,7 @@ Listing is not a permission. A hidden tool is callable, and a listed one still c
 
 On connect the MCP server sends instructions, and offers:
 
-- **Tools**: 94 of them, each with a long description (what, when, when not, before, effect, permission, returns, errors, example) and a full input schema with a description and example on every field.
+- **Tools**: 95 of them, each with a long description (what, when, when not, before, effect, permission, returns, errors, example) and a full input schema with a description and example on every field.
 - **Resources**: guides at `sitebuilder://guide/overview`, `tools`, `rules`, `content-model`, `markdown`, `errors`, and `sitebuilder://you` (its own live permissions).
 - `get_site.personality` and `sitebuilder://soul` are the tone of voice. `update_soul` replaces it, as the owner would on Settings, AI personality. It does not change what the token may do. Other settings have their own tools (see Managing the site).
 - **Prompts and recipes**, with the same text as resources at `sitebuilder://recipe/<name>`: `take_a_link_down`, `update_policy_text`, `change_words`, `edit_a_section`, `create_a_page`, `publish_or_ask`, `undo_a_change`, `menu_and_banner`, `when_you_are_refused`.
@@ -196,7 +196,7 @@ Proposals made before 2 December 2026 can still be approved or rejected on Setti
 
 ## Plugins
 
-A token whose owner may manage settings installs a declarative plugin with `install_plugin` (`POST /agent/v1/manage/plugins/install`) or `install_plugin_from_repository`, switches it on or off with `set_plugin_enabled`, removes it with `remove_plugin`, and edits its settings with `save_plugin_settings`. Files are text only (json, html, css, svg), at most 32 files and 512 KiB. The install goes through the same check as a person's upload and is marked "Self-installed". A plugin that asks for outside origins waits for an operator, as it does for a person (`decide_plugin` decides it, for an operator owner). Plugin blocks are ordinary sections for a token. `propose_plugin` no longer exists.
+Plugin rights follow the owner's role (ADR 0005, fourth amendment). A token whose owner is an editor or up lists plugins with `list_plugins`, edits their settings with `save_plugin_settings` and the site's plugin CSS with `set_plugin_css`. A token whose owner is an admin also installs a declarative plugin with `install_plugin` (`POST /agent/v1/manage/plugins/install`) or `install_plugin_from_repository`, switches it on or off with `set_plugin_enabled`, and removes it with `remove_plugin`. Files are text only (json, html, css, svg), at most 32 files and 512 KiB. The install goes through the same check as a person's upload and is marked "Self-installed". A plugin that asks for outside origins waits for an operator, as it does for a person (`decide_plugin` decides it, for an operator owner). Plugin blocks are ordinary sections for a token. `propose_plugin` no longer exists.
 
 ## Managing the site
 
@@ -288,7 +288,7 @@ Some clients cut text shorter than this. Claude Code keeps 2,048 characters of e
 - Tokens are hashed at rest, scoped, expiring if you set it, revocable, and tied to an address list if you set one. A token cannot manage tokens, users or settings. It may propose the AI personality, and a person approves that.
 - The gateway ignores cookies, so a signed-in browser cannot be used to reach it, and a token cannot be used to reach the builder.
 - Keep rules narrow. Put legal pages on the `drafts` preset unless you have decided otherwise. Prefer short expiry.
-- There is no never-list. A token has its owner's access, so keep the owner's role no higher than the job needs, and use deny rules and short expiries to narrow a token.
+- Nothing is closed to a token that its owner can do. A token has its owner's access, so keep the owner's role no higher than the job needs, and use deny rules and short expiries to narrow a token.
 - **Responsibility sits with the person the token acts for.** The gateway does not second-guess them; it enforces access, records every publish with its actor and `via`, and makes undo one call.
 
 ## Troubleshooting

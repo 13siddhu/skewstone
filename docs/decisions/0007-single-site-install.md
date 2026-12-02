@@ -49,12 +49,12 @@ The operator flag grants **full access to everything, content included**, with a
 
 See [ADR 0005](0005-rollback-and-approval.md), "access is the only rule". Roles decide what a person can **edit**, and whatever they can edit they can publish. There is no approver and no separate publish right. The operator stays god mode.
 
-| Target role | Can edit (and so publish) | Stored name today |
+| Role | Can edit (and so publish) | Stored as |
 | --- | --- | --- |
 | Operator | Everything, on every site, plus System | the operator flag (with `none` or any site role) |
-| Admin | Site settings, menus, brand, plugins, users, and everything below | `admin` |
-| Editor | Templates (page types) and content | between `approver` and `admin` (`template.edit` is still admin) |
-| Publisher | Content and pages | `editor` (pages, media), and `approver` adds site parts, embeds, redirects |
+| Admin | Site settings, users, menus, brand, installing plugins, and everything below | `admin` |
+| Editor | Page types, plugin settings and content | `editor` |
+| Publisher | Content and pages | `publisher` |
 
-The target names and the stored names do not line up one-to-one, and changing them changes what existing users can do, so this branch documents the ladder and keeps the stored names (`editor`, `approver`, `admin`). The rename and the movement of `template.edit` and `sitePart.edit` are deferred to the Kate-branch merge.
+Built on 2 December 2026 with the Kate-branch merge: migration `0010_role_ladder.sql` made every approver an admin (users and invites). See ADR 0005, fourth amendment.
 

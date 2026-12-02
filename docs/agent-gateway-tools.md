@@ -133,13 +133,14 @@ MCP `tools/list` shows the content group by default, plus `load_tools` (full des
 | [`define_page_type`](#define_page_type) | design | manage | `POST /agent/v1/manage/page-types/create` | Create a new page type (template) as a draft. |
 | [`update_page_type`](#update_page_type) | design | manage | `POST /agent/v1/manage/page-types/update` | Change a page type's rules (draft). |
 | [`make_page_type_live`](#make_page_type_live) | design | manage | `POST /agent/v1/manage/page-types/publish` | Publish a page type draft. |
-| [`list_plugins`](#list_plugins) | plugins | read | `GET /agent/v1/manage/plugins` | List installed plugins, their trust label, settings and any waiting proposals. |
+| [`list_plugins`](#list_plugins) | plugins | read | `GET /agent/v1/manage/plugins` | List installed plugins, their trust label, settings, site CSS and any waiting proposals. |
 | [`list_plugin_repository`](#list_plugin_repository) | plugins | read | `GET /agent/v1/manage/plugins/repository` | List the plugins offered by the official plugin repository. |
 | [`install_plugin`](#install_plugin) | plugins | manage | `POST /agent/v1/manage/plugins/install` | Install a declarative plugin from text files, as a self-installed plugin. |
 | [`install_plugin_from_repository`](#install_plugin_from_repository) | plugins | manage | `POST /agent/v1/manage/plugins/install-from-repository` | Install a plugin from the signed plugin repository. |
 | [`set_plugin_enabled`](#set_plugin_enabled) | plugins | manage | `POST /agent/v1/manage/plugins/enabled` | Turn a plugin on or off. |
 | [`remove_plugin`](#remove_plugin) | plugins | manage | `POST /agent/v1/manage/plugins/remove` | Uninstall a plugin. Its stored settings are kept until removed. |
 | [`save_plugin_settings`](#save_plugin_settings) | plugins | manage | `POST /agent/v1/manage/plugins/settings` | Save a plugin's settings. |
+| [`set_plugin_css`](#set_plugin_css) | plugins | manage | `POST /agent/v1/manage/plugins/css` | Save the site's own CSS for a plugin's blocks. |
 | [`remove_plugin_data`](#remove_plugin_data) | plugins | manage | `POST /agent/v1/manage/plugins/remove-data` | Delete the leftover data of an uninstalled plugin. |
 | [`decide_plugin`](#decide_plugin) | plugins | manage | `POST /agent/v1/manage/plugins/decide` | Approve or reject a waiting plugin: an old proposal, or a plugin that asks for outside origins. |
 | [`list_redirects`](#list_redirects) | site_ops | read | `GET /agent/v1/manage/redirects` | List the site's redirects. |
@@ -1511,14 +1512,14 @@ Group: site_admin. Kind: manage. REST: `POST /agent/v1/manage/users/invite`.
 | --- | --- | --- | --- |
 | `email` | string (max 254 chars) | yes | The person's email address. |
 | `name` | string (max 100 chars) | yes | A name, in plain words. |
-| `role` | one of "editor", "approver", "admin", "none" | yes | editor, approver or admin (stored names of the content ladder), or none (operators only). |
+| `role` | one of "publisher", "editor", "admin", "none" | yes | publisher, editor or admin (the ladder: admin > editor > publisher), or none (operators only). |
 | `is_operator` | boolean | no | Operator flag (god mode). Only an operator owner may set it. |
 | `reason` | string (max 500 chars) | yes | Who asked and what they asked, in one or two plain sentences of your own. Recorded in the audit log. Never put a secret or website text here. |
 
 ### Description sent to the AI
 
 ```text
-Invite a person and give them a role. They get an invite email. Creates the account and emails the invite link. Roles: editor, approver, admin (stored names of the ladder) or none (operators only). Only an operator owner can set the operator flag.
+Invite a person and give them a role. They get an invite email. Creates the account and emails the invite link. Roles: publisher, editor, admin or none (operators only). Only an operator owner can set the operator flag.
 Use when: The person asked to add someone to the site.
 Not when: You want to change an existing user (update_user).
 Effect: LIVE. The account exists at once and an email is queued. Not enforced, just good practice: this changes who can get in or what is exposed, so say what you will change and let the person confirm first.
@@ -1538,7 +1539,7 @@ Group: site_admin. Kind: manage. REST: `POST /agent/v1/manage/users/update`.
 | Field | Type | Required | Meaning |
 | --- | --- | --- | --- |
 | `user_id` | string (max 80 chars) | yes | The user id from list_users. |
-| `role` | one of "editor", "approver", "admin", "none" | no | editor, approver or admin (the stored names of the content ladder), or none (operators only). |
+| `role` | one of "publisher", "editor", "admin", "none" | no | publisher, editor or admin (the ladder: admin > editor > publisher), or none (operators only). |
 | `is_operator` | boolean | no | The operator flag (god mode). Only an operator owner may set or clear it. |
 | `status` | one of "active", "deactivated" | no | active or deactivated (for a user); active or paused (for a token). |
 | `reason` | string (max 500 chars) | yes | Who asked and what they asked, in one or two plain sentences of your own. Recorded in the audit log. Never put a secret or website text here. |
@@ -1552,7 +1553,7 @@ Not when: You want to invite someone new (invite_user).
 Effect: LIVE. Applies at once. Not enforced, just good practice: this changes who can get in or what is exposed, so say what you will change and let the person confirm first.
 Who: Draft tokens (not read-only). Needs the same right the owner has in the builder; only an owner deny rule for "manage_users" closes it.
 Returns: `{ ok: true }`.
-Example: {"user_id":"usr_01K...","role":"approver","reason":"The owner asked to promote Sam."}
+Example: {"user_id":"usr_01K...","role":"editor","reason":"The owner asked to promote Sam."}
 ```
 
 ## list_tokens
@@ -1862,7 +1863,7 @@ Example: {"key":"campaign","reason":"The owner approved the new rules."}
 
 ## list_plugins
 
-**List installed plugins, their trust label, settings and any waiting proposals.**
+**List installed plugins, their trust label, settings, site CSS and any waiting proposals.**
 
 Group: plugins. Kind: read. REST: `GET /agent/v1/manage/plugins`.
 
@@ -1873,7 +1874,7 @@ No inputs.
 ### Description sent to the AI
 
 ```text
-List installed plugins, their trust label, settings and any waiting proposals. Returns installed plugins with status, permissions, outside origins they ask for and settings fields, plus old proposals waiting for a decision.
+List installed plugins, their trust label, settings, site CSS and any waiting proposals. Returns installed plugins with status, permissions, outside origins they ask for and settings fields, plus old proposals waiting for a decision.
 Use when: Before changing a plugin.
 Not when: You want the plugin store (list_plugin_repository).
 Effect: Nothing changes. Safe to call at any time.
@@ -2033,6 +2034,32 @@ Effect: LIVE. Public pages are rebuilt.
 Who: Draft tokens (not read-only). Needs the same right the owner has in the builder; only an owner deny rule for "manage_plugins" closes it.
 Returns: The saved settings.
 Example: {"plugin_id":"acme-note","settings":{"greeting":"Hello"},"reason":"The owner asked to change the greeting."}
+```
+
+## set_plugin_css
+
+**Save the site's own CSS for a plugin's blocks.**
+
+Group: plugins. Kind: manage. REST: `POST /agent/v1/manage/plugins/css`.
+
+### Inputs
+
+| Field | Type | Required | Meaning |
+| --- | --- | --- | --- |
+| `plugin_id` | string (max 80 chars) | yes | The plugin id (like "acme-note") from list_plugins. |
+| `css` | string (max 65536 chars) | yes | CSS the site keeps on top of the plugin package's own, scoped to its blocks. An empty string clears it. |
+| `reason` | string (max 500 chars) | yes | Who asked and what they asked, in one or two plain sentences of your own. Recorded in the audit log. Never put a secret or website text here. |
+
+### Description sent to the AI
+
+```text
+Save the site's own CSS for a plugin's blocks. Validates and saves CSS kept on top of the package's own CSS, scoped to the plugin's blocks, as Settings, Plugins does. Editors and up (the same right as plugin settings). Public pages that use it are rebuilt.
+Use when: The person asked to restyle a plugin section across the site.
+Not when: You want CSS on one section of one page (set_block_css).
+Effect: LIVE. Public pages are rebuilt.
+Who: Draft tokens (not read-only). Needs the same right the owner has in the builder; only an owner deny rule for "manage_plugins" closes it.
+Returns: The saved CSS.
+Example: {"plugin_id":"acme-note","css":".note { padding: 2rem; }","reason":"The owner asked for more space around the note."}
 ```
 
 ## remove_plugin_data

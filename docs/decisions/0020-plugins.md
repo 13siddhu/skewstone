@@ -2,6 +2,9 @@
 
 - **Status:** Accepted
 - **Date:** 2026-11-23
+- **Note (2 Dec 2026):** token rules and always-allow were removed. A plugin block that shows money is a warning when published, not a block.
+- **Note (2 Dec 2026, 08:48):** plugin permissions follow the role ladder. Editor and up change a plugin's settings and site CSS (the same tier as page types). Approver and up install, approve or reject proposals, turn plugins on or off, uninstall and remove data (was admin only). The owner (operator) still confirms a plugin that loads external addresses. A token is its owner here too: an approver's token installs a package at once; anyone else's leaves a proposal. The manifest's `agent.writable` and `agentNever` are deprecated and ignored (still parsed so signed packages stay valid).
+- **Note (2 Dec 2026, 16:53):** with the ladder built (ADR 0005, fourth amendment) approvers became admins, so installing, approving, turning on or off, uninstalling and removing plugin data is **Admin only**; settings and site CSS stay Editor and up. The agent tools are `list_plugins`, `save_plugin_settings`, `set_plugin_css` (editor and up) and `install_plugin`, `install_plugin_from_repository`, `set_plugin_enabled`, `remove_plugin`, `remove_plugin_data`, `decide_plugin` (admin).
 
 ## Context
 

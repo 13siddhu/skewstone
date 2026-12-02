@@ -127,7 +127,7 @@ describe('draft first, then live as the person the token acts for', () => {
   it('cannot edit a page that is being published, unless asked to skip it', async () => {
     const w = await world()
     applyPageOps(w.ctx, w.editor, w.pageId, requirePage(w.ctx, w.pageId).draftRevision, [{ op: 'set_seo', description: 'Changed by a person' }])
-    publishPage(w.ctx, w.approver, w.pageId)
+    publishPage(w.ctx, w.admin2, w.pageId)
     expect(await code(() => removeAll(w))).toBe('invalid_state')
     const r = removeAll(w, w.agent, { skip_blocked: true })
     expect(r.result.skipped.length).toBe(1)

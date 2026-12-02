@@ -4,7 +4,7 @@ title: Tools
 
 # Agent tools
 
-Generated from `docs/agent-gateway-tools.md`. This reference lists **94** tools. The count is produced by the generator.
+Generated from `docs/agent-gateway-tools.md`. This reference lists **95** tools. The count is produced by the generator.
 
 | Tool | Kind | REST | What it does |
 | --- | --- | --- | --- |
@@ -70,13 +70,14 @@ Generated from `docs/agent-gateway-tools.md`. This reference lists **94** tools.
 | `define_page_type` | design | manage | `POST /agent/v1/manage/page-types/create` | Create a new page type (template) as a draft. |
 | `update_page_type` | design | manage | `POST /agent/v1/manage/page-types/update` | Change a page type's rules (draft). |
 | `make_page_type_live` | design | manage | `POST /agent/v1/manage/page-types/publish` | Publish a page type draft. |
-| `list_plugins` | plugins | read | `GET /agent/v1/manage/plugins` | List installed plugins, their trust label, settings and any waiting proposals. |
+| `list_plugins` | plugins | read | `GET /agent/v1/manage/plugins` | List installed plugins, their trust label, settings, site CSS and any waiting proposals. |
 | `list_plugin_repository` | plugins | read | `GET /agent/v1/manage/plugins/repository` | List the plugins offered by the official plugin repository. |
 | `install_plugin` | plugins | manage | `POST /agent/v1/manage/plugins/install` | Install a declarative plugin from text files, as a self-installed plugin. |
 | `install_plugin_from_repository` | plugins | manage | `POST /agent/v1/manage/plugins/install-from-repository` | Install a plugin from the signed plugin repository. |
 | `set_plugin_enabled` | plugins | manage | `POST /agent/v1/manage/plugins/enabled` | Turn a plugin on or off. |
 | `remove_plugin` | plugins | manage | `POST /agent/v1/manage/plugins/remove` | Uninstall a plugin. Its stored settings are kept until removed. |
 | `save_plugin_settings` | plugins | manage | `POST /agent/v1/manage/plugins/settings` | Save a plugin's settings. |
+| `set_plugin_css` | plugins | manage | `POST /agent/v1/manage/plugins/css` | Save the site's own CSS for a plugin's blocks. |
 | `remove_plugin_data` | plugins | manage | `POST /agent/v1/manage/plugins/remove-data` | Delete the leftover data of an uninstalled plugin. |
 | `decide_plugin` | plugins | manage | `POST /agent/v1/manage/plugins/decide` | Approve or reject a waiting plugin: an old proposal, or a plugin that asks for outside origins. |
 | `list_redirects` | site_ops | read | `GET /agent/v1/manage/redirects` | List the site's redirects. |

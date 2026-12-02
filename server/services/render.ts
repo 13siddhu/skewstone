@@ -563,7 +563,7 @@ function renderPluginBlock(block: StoredBlock, site: SiteRenderContext, bag: Col
     },
     hooks,
   )
-  if (!runtime.css) return vnode
+  if (!runtime.css && !runtime.siteCss) return vnode
   if (vnode && typeof vnode.type === 'string') return cloneVNode(vnode, { 'data-sb-plugin': block.type })
   return h('div', { 'data-sb-plugin': block.type }, [vnode])
 }
@@ -1751,9 +1751,10 @@ function emitPluginCss(doc: PageDoc, site: SiteRenderContext): string {
   for (const block of doc.blocks) {
     if (seen.has(block.type)) continue
     const runtime = pluginBlockRuntime(site, block.type)
-    if (!runtime?.css) continue
+    if (!runtime?.css && !runtime?.siteCss) continue
     seen.add(block.type)
-    css += sanitizeCss(runtime.css, { scope: 'plugin', pluginType: block.type, mode: 'emit' })
+    if (runtime.css) css += sanitizeCss(runtime.css, { scope: 'plugin', pluginType: block.type, mode: 'emit' })
+    if (runtime.siteCss) css += sanitizeCss(runtime.siteCss, { scope: 'plugin', pluginType: block.type, mode: 'emit' })
   }
   if (Buffer.byteLength(css, 'utf8') > PLUGIN_CSS_PAGE_MAX_BYTES) throw new CssRejected(1, 1, "This page's plugin CSS is over the limit.")
   return css

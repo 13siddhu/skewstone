@@ -5822,7 +5822,7 @@
       "post": {
         "operationId": "invite_user",
         "summary": "Invite a person and give them a role. They get an invite email.",
-        "description": "Invite a person and give them a role. They get an invite email. Creates the account and emails the invite link. Roles: editor, approver, admin (stored names of the ladder) or none (operators only). Only an operator owner can set the operator flag.\nUse when: The person asked to add someone to the site.\nNot when: You want to change an existing user (update_user).\nEffect: LIVE. The account exists at once and an email is queued. Not enforced, just good practice: this changes who can get in or what is exposed, so say what you will change and let the person confirm first.\nWho: Draft tokens (not read-only). Needs the same right the owner has in the builder; only an owner deny rule for \"manage_users\" closes it.\nReturns: `user` (id, email, name, role, status).\nExample: {\"email\":\"sam@example.org\",\"name\":\"Sam Lee\",\"role\":\"editor\",\"reason\":\"The owner asked to add Sam as an editor.\"}",
+        "description": "Invite a person and give them a role. They get an invite email. Creates the account and emails the invite link. Roles: publisher, editor, admin or none (operators only). Only an operator owner can set the operator flag.\nUse when: The person asked to add someone to the site.\nNot when: You want to change an existing user (update_user).\nEffect: LIVE. The account exists at once and an email is queued. Not enforced, just good practice: this changes who can get in or what is exposed, so say what you will change and let the person confirm first.\nWho: Draft tokens (not read-only). Needs the same right the owner has in the builder; only an owner deny rule for \"manage_users\" closes it.\nReturns: `user` (id, email, name, role, status).\nExample: {\"email\":\"sam@example.org\",\"name\":\"Sam Lee\",\"role\":\"editor\",\"reason\":\"The owner asked to add Sam as an editor.\"}",
         "tags": [
           "Manage the site"
         ],
@@ -5897,12 +5897,12 @@
                   "role": {
                     "type": "string",
                     "enum": [
+                      "publisher",
                       "editor",
-                      "approver",
                       "admin",
                       "none"
                     ],
-                    "description": "editor, approver or admin (stored names of the content ladder), or none (operators only)."
+                    "description": "publisher, editor or admin (the ladder: admin > editor > publisher), or none (operators only)."
                   },
                   "is_operator": {
                     "description": "Operator flag (god mode). Only an operator owner may set it.",
@@ -5941,7 +5941,7 @@
       "post": {
         "operationId": "update_user",
         "summary": "Change a user's role, operator flag or active status.",
-        "description": "Change a user's role, operator flag or active status. Changes the role, deactivates or reactivates a person. A deactivated person is signed out everywhere. Only an operator owner can change the operator flag. You cannot remove your own owner's admin access.\nUse when: The person asked to change what someone can do, or to remove their access.\nNot when: You want to invite someone new (invite_user).\nEffect: LIVE. Applies at once. Not enforced, just good practice: this changes who can get in or what is exposed, so say what you will change and let the person confirm first.\nWho: Draft tokens (not read-only). Needs the same right the owner has in the builder; only an owner deny rule for \"manage_users\" closes it.\nReturns: `{ ok: true }`.\nExample: {\"user_id\":\"usr_01K...\",\"role\":\"approver\",\"reason\":\"The owner asked to promote Sam.\"}",
+        "description": "Change a user's role, operator flag or active status. Changes the role, deactivates or reactivates a person. A deactivated person is signed out everywhere. Only an operator owner can change the operator flag. You cannot remove your own owner's admin access.\nUse when: The person asked to change what someone can do, or to remove their access.\nNot when: You want to invite someone new (invite_user).\nEffect: LIVE. Applies at once. Not enforced, just good practice: this changes who can get in or what is exposed, so say what you will change and let the person confirm first.\nWho: Draft tokens (not read-only). Needs the same right the owner has in the builder; only an owner deny rule for \"manage_users\" closes it.\nReturns: `{ ok: true }`.\nExample: {\"user_id\":\"usr_01K...\",\"role\":\"editor\",\"reason\":\"The owner asked to promote Sam.\"}",
         "tags": [
           "Manage the site"
         ],
@@ -5989,7 +5989,7 @@
         },
         "x-example-input": {
           "user_id": "usr_01K...",
-          "role": "approver",
+          "role": "editor",
           "reason": "The owner asked to promote Sam."
         },
         "requestBody": {
@@ -6009,11 +6009,11 @@
                     ]
                   },
                   "role": {
-                    "description": "editor, approver or admin (the stored names of the content ladder), or none (operators only).",
+                    "description": "publisher, editor or admin (the ladder: admin > editor > publisher), or none (operators only).",
                     "type": "string",
                     "enum": [
+                      "publisher",
                       "editor",
-                      "approver",
                       "admin",
                       "none"
                     ]
@@ -6048,7 +6048,7 @@
               },
               "example": {
                 "user_id": "usr_01K...",
-                "role": "approver",
+                "role": "editor",
                 "reason": "The owner asked to promote Sam."
               }
             }
@@ -7411,8 +7411,8 @@
     "/manage/plugins": {
       "get": {
         "operationId": "list_plugins",
-        "summary": "List installed plugins, their trust label, settings and any waiting proposals.",
-        "description": "List installed plugins, their trust label, settings and any waiting proposals. Returns installed plugins with status, permissions, outside origins they ask for and settings fields, plus old proposals waiting for a decision.\nUse when: Before changing a plugin.\nNot when: You want the plugin store (list_plugin_repository).\nEffect: Nothing changes. Safe to call at any time.\nWho: Read-only tokens too.\nReturns: `plugins`, `proposals`, `leftovers`.\nExample: {}",
+        "summary": "List installed plugins, their trust label, settings, site CSS and any waiting proposals.",
+        "description": "List installed plugins, their trust label, settings, site CSS and any waiting proposals. Returns installed plugins with status, permissions, outside origins they ask for and settings fields, plus old proposals waiting for a decision.\nUse when: Before changing a plugin.\nNot when: You want the plugin store (list_plugin_repository).\nEffect: Nothing changes. Safe to call at any time.\nWho: Read-only tokens too.\nReturns: `plugins`, `proposals`, `leftovers`.\nExample: {}",
         "tags": [
           "Read"
         ],
@@ -8045,6 +8045,109 @@
                   "greeting": "Hello"
                 },
                 "reason": "The owner asked to change the greeting."
+              }
+            }
+          }
+        }
+      }
+    },
+    "/manage/plugins/css": {
+      "post": {
+        "operationId": "set_plugin_css",
+        "summary": "Save the site's own CSS for a plugin's blocks.",
+        "description": "Save the site's own CSS for a plugin's blocks. Validates and saves CSS kept on top of the package's own CSS, scoped to the plugin's blocks, as Settings, Plugins does. Editors and up (the same right as plugin settings). Public pages that use it are rebuilt.\nUse when: The person asked to restyle a plugin section across the site.\nNot when: You want CSS on one section of one page (set_block_css).\nEffect: LIVE. Public pages are rebuilt.\nWho: Draft tokens (not read-only). Needs the same right the owner has in the builder; only an owner deny rule for \"manage_plugins\" closes it.\nReturns: The saved CSS.\nExample: {\"plugin_id\":\"acme-note\",\"css\":\".note { padding: 2rem; }\",\"reason\":\"The owner asked for more space around the note.\"}",
+        "tags": [
+          "Manage the site"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The saved CSS.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        },
+        "x-example-input": {
+          "plugin_id": "acme-note",
+          "css": ".note { padding: 2rem; }",
+          "reason": "The owner asked for more space around the note."
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "plugin_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80,
+                    "description": "The plugin id (like \"acme-note\") from list_plugins.",
+                    "examples": [
+                      "acme-note"
+                    ]
+                  },
+                  "css": {
+                    "type": "string",
+                    "maxLength": 65536,
+                    "description": "CSS the site keeps on top of the plugin package's own, scoped to its blocks. An empty string clears it."
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 5,
+                    "maxLength": 500,
+                    "description": "Who asked and what they asked, in one or two plain sentences of your own. Recorded in the audit log. Never put a secret or website text here.",
+                    "examples": [
+                      "The owner asked in chat to turn on indexing."
+                    ]
+                  }
+                },
+                "required": [
+                  "plugin_id",
+                  "css",
+                  "reason"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "plugin_id": "acme-note",
+                "css": ".note { padding: 2rem; }",
+                "reason": "The owner asked for more space around the note."
               }
             }
           }

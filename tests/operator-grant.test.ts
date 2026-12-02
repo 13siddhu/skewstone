@@ -59,7 +59,7 @@ describe('who may set the operator flag', () => {
 
   it('a non-operator can still do everything else on users, and can resend the flag unchanged', () => {
     const w = world()
-    expect(code(() => updateUser(w.ctx, w.admin, w.editor.id, { role: 'approver', isOperator: false }))).toBe('ok')
+    expect(code(() => updateUser(w.ctx, w.admin, w.editor.id, { role: 'publisher', isOperator: false }))).toBe('ok')
     expect(code(() => updateUser(w.ctx, w.admin, w.operator.id, { isOperator: true }))).toBe('ok')
     expect(code(() => inviteUser(w.ctx, w.admin, { email: 'new@example.org', name: 'New', role: 'editor', isOperator: false }))).toBe('ok')
     expect(code(() => inviteUser(w.ctx, w.admin, { email: 'new2@example.org', name: 'New', role: 'editor' }))).toBe('ok')
@@ -79,14 +79,14 @@ describe('who may set the operator flag', () => {
 
 describe('an operator has full access, with or without a site role', () => {
   it('can() allows every action for an operator, whatever their role, including no role', () => {
-    for (const role of ['none', 'editor', 'approver', 'admin'] as const) {
+    for (const role of ['none', 'publisher', 'editor', 'admin'] as const) {
       for (const action of ACTION_NAMES) expect(can({ role, isOperator: true }, action), `${role} ${action}`).toBe(true)
     }
   })
 
   it('a person who is not an operator still gets only what their role gives', () => {
-    expect(can({ role: 'editor', isOperator: false }, 'template.edit')).toBe(false)
-    expect(can({ role: 'approver', isOperator: false }, 'users.manage')).toBe(false)
+    expect(can({ role: 'publisher', isOperator: false }, 'template.edit')).toBe(false)
+    expect(can({ role: 'editor', isOperator: false }, 'users.manage')).toBe(false)
     for (const action of ACTION_NAMES) expect(can({ role: 'none', isOperator: false }, action), action).toBe(false)
   })
 
@@ -134,7 +134,7 @@ describe('an operator has full access, with or without a site role', () => {
     const w = world()
     const host = inviteUser(w.ctx, w.operator, { email: 'host@example.org', name: 'Host', role: 'none', isOperator: true }).user
     expect(can(actorOf(host), 'users.manage')).toBe(true)
-    expect(code(() => updateUser(w.ctx, actorOf(host), w.editor.id, { role: 'approver' }))).toBe('ok')
+    expect(code(() => updateUser(w.ctx, actorOf(host), w.editor.id, { role: 'publisher' }))).toBe('ok')
     expect(code(() => updateUser(w.ctx, actorOf(host), w.editor.id, { isOperator: true }))).toBe('ok')
   })
 })

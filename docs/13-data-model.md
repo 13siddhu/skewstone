@@ -46,7 +46,7 @@ erDiagram
 | Table | Holds |
 | --- | --- |
 | `sites` | Name, primary domain, locale, settings (workflow, SEO defaults, allowed embed domains, tracking integrations) |
-| `users` | Email, name, role (`editor`, `approver`, `admin`, or `none` for an operator with no site role), `is_operator` (full access), status (`invited`, `active`, `deactivated`), password hash (scrypt) |
+| `users` | Email, name, role (`publisher`, `editor`, `admin`, or `none` for an operator with no site role; `approver` became `admin` in migration 0010), `is_operator` (full access), status (`invited`, `active`, `deactivated`), password hash (scrypt) |
 | `sessions` | Hashed session token, user, expiry, last seen. The raw token only ever lives in the cookie |
 | `auth_tokens` | Hashed one-time tokens for invites and password resets, with expiry and used time |
 | `pages` | Slug, full path, parent, locale, template, title, workflow state, `draft_version_id`, `published_version_id`, `draft_revision`, system page flag, bin |

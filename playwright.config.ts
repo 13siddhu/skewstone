@@ -3,6 +3,8 @@ import { defineConfig } from 'playwright/test'
 export default defineConfig({
   testDir: 'tests/e2e',
   fullyParallel: false,
+  // One shared server and database: files running side by side change each other's menus and pages.
+  workers: 1,
   retries: 0,
   timeout: 60_000,
   use: {

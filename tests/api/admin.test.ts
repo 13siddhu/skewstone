@@ -5,18 +5,20 @@ import { Client } from './client'
 const baseUrl = inject('baseUrl')
 const users = inject('users')
 const editor = new Client(baseUrl)
-const approver = new Client(baseUrl)
+const admin2 = new Client(baseUrl)
+const publisher = new Client(baseUrl)
 const admin = new Client(baseUrl)
 
 beforeAll(async () => {
   await editor.login(users.editor, users.password)
-  await approver.login(users.approver, users.password)
+  await admin2.login(users.admin2, users.password)
+  await publisher.login(users.publisher, users.password)
   await admin.login(users.admin, users.password)
 })
 
 describe('settings, secrets, redirects, memory, system', () => {
   it('settings are admin only and validated', async () => {
-    expect((await approver.get('/settings')).status).toBe(403)
+    expect((await editor.get('/settings')).status).toBe(403)
     const bad = await admin.patch('/settings', { tracking: { ga4: 'UA-123' } })
     expect(bad.status).toBe(400)
     expect(bad.body.error.fields[0].path).toBe('tracking.ga4')
@@ -67,7 +69,7 @@ describe('settings, secrets, redirects, memory, system', () => {
   })
 
   it('secrets are write-only', async () => {
-    expect((await approver.put('/settings/secrets/ai_api_key', { value: 'x' })).status).toBe(403)
+    expect((await editor.put('/settings/secrets/ai_api_key', { value: 'x' })).status).toBe(403)
     expect((await admin.put('/settings/secrets/ai_api_key', { value: 'not-a-real-key' })).status).toBe(200)
     const s = await admin.get('/settings')
     expect(s.body.secretsSet.ai_api_key).toBe(true)
@@ -95,11 +97,11 @@ describe('settings, secrets, redirects, memory, system', () => {
   })
 
   it('redirects', async () => {
-    const r = await approver.post('/redirects', { fromPath: '/old-donate', toPath: '/donate' })
+    const r = await admin2.post('/redirects', { fromPath: '/old-donate', toPath: '/donate' })
     expect(r.status).toBe(200)
-    expect((await approver.post('/redirects', { fromPath: '/donate', toPath: '/old-donate' })).status).toBe(400)
+    expect((await admin2.post('/redirects', { fromPath: '/donate', toPath: '/old-donate' })).status).toBe(400)
     expect((await editor.post('/redirects', { fromPath: '/x', toPath: '/y' })).status).toBe(403)
-    expect((await approver.del(`/redirects/${r.body.id}`)).status).toBe(200)
+    expect((await admin2.del(`/redirects/${r.body.id}`)).status).toBe(200)
   })
 
   it('memory', async () => {
@@ -108,12 +110,12 @@ describe('settings, secrets, redirects, memory, system', () => {
     const mine = await editor.post('/memory', { scope: 'user', text: 'Short headlines please.' })
     const list = (await editor.get('/memory')).body.items.map((m: { id: string }) => m.id)
     expect(list).toEqual(expect.arrayContaining([site.body.entry.id, mine.body.entry.id]))
-    expect((await approver.get('/memory')).body.items.map((m: { id: string }) => m.id)).not.toContain(mine.body.entry.id)
-    expect((await approver.del(`/memory/${mine.body.entry.id}`)).status).toBe(404)
+    expect((await admin2.get('/memory')).body.items.map((m: { id: string }) => m.id)).not.toContain(mine.body.entry.id)
+    expect((await admin2.del(`/memory/${mine.body.entry.id}`)).status).toBe(404)
   })
 
   it('system status is for operators', async () => {
-    expect((await approver.get('/system')).status).toBe(403)
+    expect((await admin2.get('/system')).status).toBe(403)
     const s = await admin.get('/system')
     expect(s.status).toBe(200)
     expect(s.body.version).toMatch(/^\d+\.\d+\.\d+/)
@@ -172,7 +174,7 @@ describe('assistant sessions over HTTP', () => {
     const m = await editor.post(`/ai/sessions/${s.body.session.id}/messages`, { text: 'hello' })
     expect(m.status).toBe(503)
     expect(m.body.error.code).toBe('ai_unavailable')
-    expect((await approver.post(`/ai/sessions/${s.body.session.id}/cancel`)).status).toBe(404)
+    expect((await admin2.post(`/ai/sessions/${s.body.session.id}/cancel`)).status).toBe(404)
     expect((await editor.post(`/ai/sessions/${s.body.session.id}/cancel`)).body.session.state).toBe('ended')
     expect((await editor.post('/ai/sessions', { taskType: 'brand_design', targetId: 'brd_x' })).status).toBe(403)
   })
@@ -197,7 +199,7 @@ describe('brand pack over HTTP', () => {
 
 
 describe('page types over HTTP', () => {
-  it('lets an admin change rules and forbids an editor', async () => {
+  it('lets an admin (or an editor) change rules and forbids a publisher', async () => {
     const list = await admin.get('/templates')
     expect(list.status).toBe(200)
     const campaign = list.body.items.find((t: { key: string }) => t.key === 'campaign')
@@ -205,7 +207,7 @@ describe('page types over HTTP', () => {
     const current = await admin.get(`/templates/${campaign.id}`)
     expect(current.status).toBe(200)
     expect(current.body.doc.requiredBlocks).toContain('DonationEmbed')
-    expect((await editor.post(`/templates/${campaign.id}/ops`, { baseRevision: current.body.revision, ops: [{ op: 'replace', doc: current.body.doc }] })).status).toBe(403)
+    expect((await publisher.post(`/templates/${campaign.id}/ops`, { baseRevision: current.body.revision, ops: [{ op: 'replace', doc: current.body.doc }] })).status).toBe(403)
     const doc = { ...current.body.doc, requiredBlocks: ['Hero'] }
     const saved = await admin.post(`/templates/${campaign.id}/ops`, { baseRevision: current.body.revision, ops: [{ op: 'replace', doc }] })
     expect(saved.status).toBe(200)
@@ -215,6 +217,6 @@ describe('page types over HTTP', () => {
     expect((await admin.get(`/templates/${campaign.id}`)).body.template.workflowState).toBe('approved')
     const created = await admin.post('/templates', { key: 'briefing', rules: { label: 'Briefing', allowedBlocks: ['RichText'] } })
     expect(created.status).toBe(200)
-    expect((await editor.post('/templates', { key: 'other', rules: { label: 'Other', allowedBlocks: ['RichText'] } })).status).toBe(403)
+    expect((await publisher.post('/templates', { key: 'other', rules: { label: 'Other', allowedBlocks: ['RichText'] } })).status).toBe(403)
   })
 })

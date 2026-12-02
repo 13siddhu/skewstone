@@ -3,6 +3,7 @@
 // for the full-width editors.
 import { can } from '#shared/roles'
 import { api } from '../../utils/api'
+import { SETTINGS_AREAS } from '../../utils/settings-areas'
 import type { IconName } from '../ui/Icon.vue'
 
 const props = defineProps<{ editor?: boolean }>()
@@ -75,7 +76,7 @@ const groups = computed(() => {
       items: [
         { to: '/brand', label: 'Brand and Design', icon: 'brand', show: can(actor, 'brand.edit') },
         { to: '/templates', label: 'Page types', icon: 'templates', show: can(actor, 'template.edit') },
-        { to: '/settings', label: 'Settings', icon: 'settings', show: can(actor, 'settings.manage') || actor.isOperator },
+        { to: '/settings', label: 'Settings', icon: 'settings', show: SETTINGS_AREAS.some((area) => can(actor, area.need)) || actor.isOperator },
       ],
     },
   ]

@@ -6,7 +6,7 @@ import { defineApi, requireCan } from '../../../utils/api'
 
 // Multipart fields are "archive" and an optional "signature". Not the media field name "file".
 export default defineApi(async (event, ctx) => {
-  const actor = requireCan(event, 'settings.manage')
+  const actor = requireCan(event, 'plugin.install')
   const length = Number(getRequestHeader(event, 'content-length') ?? 0)
   if (length > PLUGIN_ARCHIVE_MAX_BYTES + 64 * 1024) {
     throw new AppError('validation_failed', 'That archive is too big.', [{ path: 'archive', message: 'That archive is too big.' }])

@@ -26,6 +26,7 @@ import { newId } from '../../../shared/ids'
 import type { InternalOp } from '../../../shared/ops'
 import type { PageDoc } from '../../../shared/page'
 import { isSafeHref } from '../../../shared/richtext'
+import { can, type Action } from '../../../shared/roles'
 import type { FieldIssue } from '../../../shared/issues'
 import { validateSitePartDoc, type MenuDoc, type SitePartDoc, type SitePartKind, type BannerDoc, type FooterDoc, type HeaderDoc } from '../../../shared/site-parts'
 import { agentChanges, pages, sites, siteParts } from '../../db/schema'
@@ -220,6 +221,43 @@ export function editView(ctx: ServiceCtx, agent: SignedInAgent, row: ChangeRow) 
 // ---------------------------------------------------------------------------------------------------------------------
 // Read
 
+/**
+ * What this token may change: exactly its owner's permissions (shared/roles.ts, the same can() as the builder), so an
+ * agent can tell the person up front (Kate's use case). A deny rule on the token can still narrow it (see rules).
+ */
+const AREAS: { area: string; action: Action }[] = [
+  { area: 'pages', action: 'page.edit' },
+  { area: 'unpublish_pages', action: 'page.unpublish' },
+  { area: 'delete_pages', action: 'page.edit' },
+  { area: 'media', action: 'media.upload' },
+  { area: 'templates', action: 'template.edit' },
+  { area: 'plugin_settings', action: 'plugin.configure' },
+  { area: 'plugins', action: 'plugin.install' },
+  { area: 'menu', action: 'sitePart.edit' },
+  { area: 'header', action: 'sitePart.edit' },
+  { area: 'footer', action: 'sitePart.edit' },
+  { area: 'banner', action: 'sitePart.edit' },
+  { area: 'branding', action: 'brand.edit' },
+  { area: 'css', action: 'design.css' },
+  { area: 'embeds', action: 'embed.manage' },
+  { area: 'redirects', action: 'redirect.manage' },
+  { area: 'settings', action: 'settings.manage' },
+  { area: 'users', action: 'users.manage' },
+  { area: 'agent_tokens', action: 'settings.manage' },
+  { area: 'backups', action: 'backups.manage' },
+]
+
+function updateAreas(agent: SignedInAgent) {
+  const can_update: string[] = []
+  const cannot_update: string[] = []
+  for (const a of AREAS) {
+    if (agent.token.access === 'draft' && can(agent.actor, a.action)) can_update.push(a.area)
+    else cannot_update.push(a.area)
+  }
+  const why = agent.token.access !== 'draft' ? 'This token is read-only.' : `Your owner's role (${agent.actor.role}${agent.actor.isOperator ? ', operator' : ''}) does not allow it in the builder either. Ask someone whose role can.`
+  return { can_update, cannot_update, ...(cannot_update.length ? { cannot_update_because: why } : {}) }
+}
+
 export function getSite(ctx: ServiceCtx, agent: SignedInAgent) {
   const site = ctx.db.select().from(sites).where(eq(sites.id, ctx.siteId)).get()!
   const token = agent.token
@@ -234,6 +272,7 @@ export function getSite(ctx: ServiceCtx, agent: SignedInAgent) {
       acting_for_user_id: agent.actor.id,
       owner_role: agent.actor.role,
       owner_is_operator: agent.actor.isOperator,
+      ...updateAreas(agent),
       expires_at: token.expiresAt,
       rules: rules.map((r) => ({ id: r.id, label: r.label, result: r.result, actions: r.actions, targets: r.targets })),
       rate_limits: effectiveLimits(token),

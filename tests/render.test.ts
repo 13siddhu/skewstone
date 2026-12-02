@@ -764,7 +764,7 @@ describe('custom CSS in rendered HTML', () => {
 async function publishStandard(s: ReturnType<typeof setup>, title: string, heading: string) {
   const { page } = createPage(s.ctx, s.editor, { title, template: 'standard' })
   applyPageOps(s.ctx, s.editor, page.id, 0, [{ op: 'add_block', block: { type: 'Hero', props: { heading, image: IMG } } }])
-  const sub = publishPage(s.ctx, s.approver, page.id)
+  const sub = publishPage(s.ctx, s.admin2, page.id)
   const { jobId } = sub
   return { page, jobId, versionId: sub.versionId }
 }
@@ -917,7 +917,7 @@ describe('filesystem releases and Cloudflare purge', () => {
     applyPageOps(s.ctx, s.editor, page.id, getPage(s.ctx, page.id).revision, [
       { op: 'update_props', blockId: 'b_herocar1', props: { mode: 'image' } },
     ])
-    const dropped = publishPage(s.ctx, s.approver, page.id)
+    const dropped = publishPage(s.ctx, s.admin2, page.id)
     while (await runJobsOnce(s.ctx, handlers)) {}
     const release3 = currentRelease(s.ctx)!.id
     const droppedHtml = readFileSync(join(root, 'releases', release3, htmlPathFor(storyPath)), 'utf8')
@@ -961,7 +961,7 @@ describe('filesystem releases and Cloudflare purge', () => {
       { op: 'remove_block', blockId: 'b_thermo01' },
       { op: 'add_block', block: { id: 'b_rich0001', type: 'RichText', props: { content: richTextFromParagraphs(['Still here']) } } },
     ])
-    const dropped = publishPage(s.ctx, s.approver, page.id)
+    const dropped = publishPage(s.ctx, s.admin2, page.id)
     while (await runJobsOnce(s.ctx, handlers)) {}
     const release3 = currentRelease(s.ctx)!.id
     const droppedHtml = readFileSync(join(root, 'releases', release3, htmlPathFor(storyPath)), 'utf8')
@@ -990,7 +990,7 @@ describe('filesystem releases and Cloudflare purge', () => {
       { op: 'add_block', block: { type: 'CallToAction', props: { heading: 'Learn more', button: { label: 'About us', href: '/about-us' }, tone: 'accent' } } },
       { op: 'set_seo', description: 'Welcome' },
     ])
-    const homeSub = publishPage(s.ctx, s.approver, home.id)
+    const homeSub = publishPage(s.ctx, s.admin2, home.id)
     while (await runJobsOnce(s.ctx, handlers)) {}
 
     const afterHome = currentRelease(s.ctx)!
@@ -1000,7 +1000,7 @@ describe('filesystem releases and Cloudflare purge', () => {
     const homeInode = statSync(homeFile).ino
 
     applyPageOps(s.ctx, s.editor, about.page.id, getPage(s.ctx, about.page.id).revision, [{ op: 'set_meta', slug: 'who-we-are' }])
-    const moved = publishPage(s.ctx, s.approver, about.page.id)
+    const moved = publishPage(s.ctx, s.admin2, about.page.id)
     while (await runJobsOnce(s.ctx, handlers)) {}
 
     const afterMove = currentRelease(s.ctx)!
@@ -1013,14 +1013,14 @@ describe('filesystem releases and Cloudflare purge', () => {
 
     const inodeAfterMove = statSync(movedHome).ino
     applyPageOps(s.ctx, s.editor, about.page.id, getPage(s.ctx, about.page.id).revision, [{ op: 'set_seo', description: 'A longer about page' }])
-    const bodyOnly = publishPage(s.ctx, s.approver, about.page.id)
+    const bodyOnly = publishPage(s.ctx, s.admin2, about.page.id)
     while (await runJobsOnce(s.ctx, handlers)) {}
     const afterBody = currentRelease(s.ctx)!
     expect(statSync(join(root, 'releases', afterBody.id, 'home', 'index.html')).ino).toBe(inodeAfterMove)
     expect(lastPurgeTags(s.ctx)).toEqual([`page-${about.page.id}`])
 
     applyPageOps(s.ctx, s.editor, about.page.id, getPage(s.ctx, about.page.id).revision, [{ op: 'set_meta', title: 'Our story' }])
-    const renamed = publishPage(s.ctx, s.approver, about.page.id)
+    const renamed = publishPage(s.ctx, s.admin2, about.page.id)
     while (await runJobsOnce(s.ctx, handlers)) {}
     const afterTitle = currentRelease(s.ctx)!
     expect(statSync(join(root, 'releases', afterTitle.id, 'home', 'index.html')).ino).not.toBe(inodeAfterMove)
@@ -1251,7 +1251,7 @@ describe('published photos', () => {
     applyPageOps(s.ctx, s.editor, page.id, 0, [{ op: 'add_block', block: { type: 'Hero', props: { heading: 'Broken', image: { media: 'med_000000000000000000000000ZZ', alt: 'A dog' } } } }])
     let err: any
     try {
-      publishPage(s.ctx, s.approver, page.id)
+      publishPage(s.ctx, s.admin2, page.id)
     } catch (e) {
       err = e
     }

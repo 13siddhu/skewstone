@@ -143,7 +143,7 @@ async function submit() {
         ? 'Sort out the conflict above before publishing, so the live site gets your latest changes.'
         : props.editor.held.length
           ? 'Fix the fields marked in red first. What you typed there is kept, but it is not saved until it is valid.'
-          : 'Some changes are not saved yet, so they would not be in what the approver sees. Check your connection and try again.'
+          : 'Some changes are not saved yet, so they would not go live. Check your connection and try again.'
       return
     }
     await api(`/pages/${props.editor.pageId}/publish`, { method: 'POST', body: {} })
@@ -178,7 +178,8 @@ async function submit() {
           <button type="button" class="grid size-7 place-items-center rounded-md text-gray-600 hover:bg-white hover:text-gray-900 disabled:opacity-40 disabled:hover:bg-transparent dark:text-gray-400 dark:hover:bg-gray-950 dark:hover:text-white" aria-label="Undo" title="Undo" :disabled="!editor.undoStack.length" @click="editor.undo()"><UiIcon name="back" :size="15" /></button>
           <button type="button" class="grid size-7 place-items-center rounded-md text-gray-600 hover:bg-white hover:text-gray-900 disabled:opacity-40 disabled:hover:bg-transparent dark:text-gray-400 dark:hover:bg-gray-950 dark:hover:text-white" aria-label="Redo" title="Redo" :disabled="!editor.redoStack.length" @click="editor.redo()"><UiIcon name="next" :size="15" /></button>
         </div>
-        <FwbButton v-if="canPublish" size="sm" :disabled="submitting" @click="submit">
+        <slot name="actions" />
+        <FwbButton v-if="canPublish" size="sm" :disabled="submitting" data-testid="publish-page" @click="submit">
           {{ submitting ? 'Publishing…' : 'Publish' }}
         </FwbButton>
       </div>

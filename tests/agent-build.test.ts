@@ -139,7 +139,7 @@ describe('undoing a build', () => {
     const { applyPageOps } = await import('../server/services/pages')
     const page = call(w, 'get_page', { path: '/about-us' }).page
     applyPageOps(w.ctx, w.editor, page.page_id, (await import('../server/services/pages')).getPage(w.ctx, page.page_id).revision, [{ op: 'set_seo', description: 'Edited by a person' }])
-    const sub = publishPage(w.ctx, w.approver, page.page_id)
+    const sub = publishPage(w.ctx, w.admin2, page.page_id)
     await drain(w)
     expect(await code(() => call(w, 'undo_change', { change_id: changeId, reason: REASON }))).toBe('conflict')
     expect(call(w, 'get_page', { path: '/about-us' }).page.is_live).toBe(true)

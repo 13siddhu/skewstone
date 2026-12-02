@@ -71,18 +71,18 @@ One shape for every error, written so the GUI can show `message` to a person as 
 | `POST /pages/:id/versions/:versionId/restore` | Editor+ | Copy an old version into a new draft snapshot |
 | `POST /pages/:id/publish` (and `/submit`, kept as an alias) | Editor+ (whoever may edit the page) | Publish the current draft: `{ note? }`. Seals a version, records the publish with `via`, queues a job. Runs blocking checks first |
 | `POST /pages/:id/unpublish` | Editor+ (same right as editing) | Take offline: `{ redirectTo? }`. Queues a publish |
-| `DELETE /pages/:id` | Editor+ (own drafts), Approver+ | Move to the bin. Live pages must be unpublished first |
-| `GET /pages/bin` | Approver+ | Pages in the bin |
-| `POST /pages/:id/restore` | Approver+ | Bring back from the bin as a draft. If its address is taken (or its parent is gone) it comes back at the top level with `-restored` on the slug, and `moved: true` |
+| `DELETE /pages/:id` | Publisher+ | Move to the bin. Live pages must be unpublished first |
+| `GET /pages/bin` | Publisher+ | Pages in the bin |
+| `POST /pages/:id/restore` | Publisher+ | Bring back from the bin as a draft. If its address is taken (or its parent is gone) it comes back at the top level with `-restored` on the slug, and `moved: true` |
 
 ### Reviews
 
 | Method and path | Who | Does |
 | --- | --- | --- |
-| `GET /reviews` | Approver+ | Publish history (who published what) |
-| `GET /reviews/:id` | Approver+ | One publish record, pinned version, diff against what was live |
+| `GET /reviews` | Admin | Publish history (who published what) |
+| `GET /reviews/:id` | Admin | One publish record, pinned version, diff against what was live |
 | `POST /reviews/:id/approve` and `.../send-back` | — | Removed. Returns `invalid_state`. Click Publish instead ([ADR 0005](decisions/0005-rollback-and-approval.md)) |
-| `POST /reviews/:id/comments` | Approver+ | `{ body, blockId? }` (kept for notes on a publish record) |
+| `POST /reviews/:id/comments` | Admin | `{ body, blockId? }` (kept for notes on a publish record) |
 
 ### Site parts, templates, brand
 
@@ -98,17 +98,17 @@ Same pattern as pages: `GET /site-parts`, `GET /site-parts/:id`, `GET /site-part
 | `GET /media/:id/files/:name` | Editor+ | One rendition, for previews in the builder |
 | `PATCH /media/:id` | Editor+ | Alt text, decorative flag, focal point |
 | `POST /media/:id/crops` | Editor+ | Approve a crop: `{ ratio, rect }` |
-| `DELETE /media/:id` | Approver+ | Bin. Refused while in use on a live page |
+| `DELETE /media/:id` | Admin | Bin. Refused while in use on a live page |
 | `GET /embeds` | Editor+ | Registered forms and embeds by name |
-| `POST /embeds`, `PATCH /embeds/:id`, `DELETE /embeds/:id` | Approver+ | Register or change a form. Domain must be on the allow-list (admin setting) |
+| `POST /embeds`, `PATCH /embeds/:id`, `DELETE /embeds/:id` | Admin | Register or change a form. Domain must be on the allow-list (admin setting) |
 
 ### Publishing, redirects, jobs
 
 | Method and path | Who | Does |
 | --- | --- | --- |
-| `GET /releases` | Approver+ | Publish log |
+| `GET /releases` | Admin | Publish log |
 | `POST /releases/:id/rollback` | Admin | Emergency site rollback: `{ reason }` (required). Always logged and emailed |
-| `GET /redirects`, `POST /redirects`, `DELETE /redirects/:id` | Approver+ | Manage redirects |
+| `GET /redirects`, `POST /redirects`, `DELETE /redirects/:id` | Admin | Manage redirects |
 | `GET /jobs/:id` | Signed in (own jobs), Operator | Progress and result of a background job |
 
 ### AI

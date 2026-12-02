@@ -25,7 +25,7 @@ export const users = sqliteTable(
     siteId: siteId(),
     email: text('email').notNull(),
     name: text('name').notNull(),
-    role: text('role', { enum: ['none', 'editor', 'approver', 'admin'] }).notNull(),
+    role: text('role', { enum: ['none', 'publisher', 'editor', 'admin'] }).notNull(),
     isOperator: bool('is_operator').notNull().default(false),
     status: text('status', { enum: ['invited', 'active', 'deactivated'] }).notNull(),
     passwordHash: text('password_hash'),
@@ -580,6 +580,8 @@ export const pluginSettings = sqliteTable(
     siteId: text('site_id').notNull().references(() => sites.id),
     pluginId: text('plugin_id').notNull(),
     doc: json<Record<string, unknown>>('doc').notNull(),
+    /** CSS the site keeps on top of the package's own (migration 0009). Editors and up change it, like settings. */
+    css: text('css'),
     updatedAt: text('updated_at').notNull(),
     updatedBy: text('updated_by').notNull().references(() => users.id),
   },

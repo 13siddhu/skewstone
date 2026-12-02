@@ -378,7 +378,7 @@ export function binPage(ctx: ServiceCtx, actor: ActingAs, pageId: string) {
   if (page.isSystem) throw new AppError('invalid_state', "System pages can't be deleted.")
   if (page.publishedVersionId) throw new AppError('invalid_state', 'This page is live. Take it offline first.')
   const own = page.createdBy === actor.id && !page.publishedVersionId && !page.wasUnpublished
-  if (!own && !can(actor, 'page.restoreFromBin')) throw forbidden('Only approvers can delete pages made by other people.')
+  if (!own && !can(actor, 'page.restoreFromBin')) throw forbidden('You cannot delete pages made by other people.')
   const children = ctx.db.select({ id: pages.id }).from(pages).where(and(eq(pages.parentId, pageId), isNull(pages.deletedAt))).all()
   if (children.length) throw new AppError('invalid_state', 'This page has pages inside it. Move or delete those first.')
   const linkedFrom = sitePartsLinkingTo(ctx, pageId)

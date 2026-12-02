@@ -4,12 +4,12 @@
 // publish it: there is no separate publish permission, no approver step, and no difference between a person, the
 // AI assistant or an agent token. They all reach the same core services, which call `can` with the user's own actor.
 //
-// Target ladder (documented in docs/04-gui.md, not yet the stored names): operator = everything on every site;
-// admin = site settings, menus, brand, plugins and everything below; editor = page types and content; publisher =
-// content and pages. The stored names are still editor / approver / admin until the Kate-branch merge renames them.
+// The ladder (Spencer, 2 Dec 2026; ADR 0005, 0007, docs/04-gui.md): Operator (the flag, god mode) > Admin > Editor >
+// Publisher. admin = site settings, users, menus, brand, plugins (install) and everything below; editor = page types,
+// plugin settings and content; publisher = content and pages. Approver is gone: migration 0010 made every approver an admin.
 
 /** The content roles, a ladder. Each one is a person who works on the site. */
-export const ROLES = ['editor', 'approver', 'admin'] as const
+export const ROLES = ['publisher', 'editor', 'admin'] as const
 
 /**
  * The role of an operator-only account (a hosting partner or the owner): no site role at all, rank 0.
@@ -19,7 +19,7 @@ export const NO_CONTENT_ROLE = 'none' as const
 export const ROLES_WITH_NONE = [...ROLES, NO_CONTENT_ROLE] as const
 export type Role = (typeof ROLES_WITH_NONE)[number]
 
-const RANK: Record<Role, number> = { none: 0, editor: 1, approver: 2, admin: 3 }
+const RANK: Record<Role, number> = { none: 0, publisher: 1, editor: 2, admin: 3 }
 
 export interface Actor {
   id: string
@@ -33,21 +33,27 @@ export function atLeast(role: Role, min: Role): boolean {
 
 /** Minimum role per action. An operator passes every one of them (see `can`). */
 const ACTIONS = {
-  'page.read': 'editor',
-  'page.edit': 'editor',
+  'page.read': 'publisher',
+  'page.edit': 'publisher',
   /** Taking a page offline is a publish, so it is the same right as editing the page. */
-  'page.unpublish': 'editor',
-  'page.restoreFromBin': 'approver',
-  'media.upload': 'editor',
-  'media.delete': 'approver',
-  'review.read': 'approver',
-  'sitePart.edit': 'approver',
-  'embed.read': 'editor',
-  'embed.manage': 'approver',
-  'redirect.manage': 'approver',
-  'release.read': 'approver',
-  'template.read': 'editor',
-  'template.edit': 'admin',
+  'page.unpublish': 'publisher',
+  /** Whoever can edit a page deletes it and restores it from the bin (Spencer, 2 Dec 2026). */
+  'page.restoreFromBin': 'publisher',
+  'media.upload': 'publisher',
+  'media.delete': 'admin',
+  /** The publish log (who published what). */
+  'review.read': 'admin',
+  'sitePart.edit': 'admin',
+  'embed.read': 'publisher',
+  'embed.manage': 'admin',
+  'redirect.manage': 'admin',
+  'release.read': 'admin',
+  'template.read': 'publisher',
+  'template.edit': 'editor',
+  /** A plugin's settings and its site CSS: site-wide like a page type (Spencer, 2 Dec 2026). */
+  'plugin.configure': 'editor',
+  /** Install, approve or reject, turn on or off, uninstall, remove data: plugin code. Admin only (Spencer, 2 Dec 2026). */
+  'plugin.install': 'admin',
   'brand.edit': 'admin',
   /** Writing or clearing custom CSS on a section or the brand. Admin only. Publishing it needs no extra right: it is edit-time only. */
   'design.css': 'admin',

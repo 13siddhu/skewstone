@@ -1,4 +1,4 @@
-# 0021: Multisite is core: sites are first-class, one login, a role per site, plugins installed once
+# 0021: Multisite is core: sites are first-class, one login, a role per site, plugins unique to each site
 
 - **Status:** Proposed (for Spencer's review, no code written)
 - **Date:** 2026-12-02
@@ -10,9 +10,9 @@
 
 Make "a site" a first-class thing the install knows about, now, while there is only one real site, so nothing has to be retrofitted later (the WordPress Multisite mistake). In plain terms:
 
-- **One install holds many sites.** Each site has its own database file, media, published files, plugin settings, brand, settings, tokens and members. An install-level database holds only the small shared part: who the people are, which sites exist, which domains point where, which plugin code is installed, and the platform operators.
+- **One install holds many sites.** Each site has its own database file, media, published files, plugin settings, brand, settings, tokens and members. An install-level database holds only the small shared part: who the people are, which sites exist, which domains point where, and the platform operators.
 - **One login per person, a role per site.** Kate can be an editor on one site and an approver on another. `can()` is told which site.
-- **Plugin code is installed once per install.** Settings, CSS and on/off are per site.
+- **Plugins are unique to each site.** The same plugin has to be installed separately on every site that wants it. Code, settings, CSS and on/off all stay in the site's database, as they do today. There is no install-level plugin library. The process-wide block registry becomes one list per site, so site A's plugins and blocks never appear on or clash with site B's, and two versions of the same plugin can coexist.
 - **Two settings levels, no inheritance.** Almost everything is a site setting. The install level is deliberately tiny. A new site copies defaults from a template once, at creation.
 - **Domains.** An operator creates a site and it gets a built-in address. The site admin adds custom domains in Site settings > Domains. A domain belongs to exactly one site, and that is enforced by the database. The public front door is "hostname, then site".
 - **Recommendation on storage: one SQLite file per site**, with an install-level file beside them. The honest trade-off is in [Options considered](#options-considered).
@@ -64,7 +64,7 @@ The `site_id` column turned out to be necessary but far from sufficient. The nex
 - 31 of the 34 tables carry a `site_id` column, and most services filter by `ctx.siteId`.
 - By a crude search over statements in `server/` and `scripts/`, roughly **208 of 453** do not mention `siteId` (mostly lookups by primary key). That is fine with one site. In a shared database it is a cross-site data leak waiting for one careless route. Treat the number as an order of magnitude, not an audit.
 - Things that are site-scoped by design today but should not be once there is a real identity: `users`, `sessions`, `auth_tokens`.
-- Things that are per site today but that Spencer wants per install: plugin code (`plugin_files`), email sender and Gmail connection, Cloudflare token.
+- Things that are per site today but that Spencer wants per install: email sender and Gmail connection, Cloudflare token. Plugin code (`plugin_files`) stays per site (decided 2 Dec 2026). The process-wide block registry and plugin runtimes must still become per site.
 - Things that are process-global and must become per site: the block registry, the plugin runtimes, the worker's paths, `PUBLIC_HOST`, `SITEBUILDER_ORIGIN` as a base for site links, the Cloudflare zone.
 
 ### The demo already proves most of the pattern
@@ -98,17 +98,18 @@ Options and the honest trade-offs are below. The deciding points: the code alrea
 - `can(principal, siteId, action)` takes the site.
 - Sessions are install-level: one cookie, valid across sites, with the site chosen by the URL and checked against memberships on every request.
 
-### 3. Plugins: code once per install, state per site
+### 3. Plugins: unique to each site (decided 2 Dec 2026)
 
-- An install-level **plugin library** holds installed packages (id, version, content hash, trust level, manifest, files). Immutable once stored.
-- Each site has its own rows for: enabled, pinned version, settings, CSS, proposals (the existing `plugin_*` tables lose their `plugin_files` blobs and gain a reference to a library package).
-- `plugin.install` (approver) means "add a plugin to this site": pick from the library or upload a package. `plugin.configure` (editor) stays "settings and CSS for a plugin on this site". A new operator action `plugin.library` promotes a package so every site can use it, removes unused packages, and handles install-wide updates. Origin confirmation by the operator stays as it is today.
-- Registry and runtimes become per site (built from the site's enabled plugins, cached by site and a plugin-state version), not process-wide.
+Spencer decided that plugins are unique to each site. The same plugin has to be installed separately on every site that wants it. There is no install-level shared plugin library, no per-site version pins against a shared library, and no cross-site upload permissions. Each site's approver installs its own, as today.
+
+- Plugin code stays in the site's database (`plugin_files`), with settings, CSS, on/off and proposals in the existing `plugin_*` tables. `plugin.install` (approver) and `plugin.configure` (editor) keep their current meaning. There is no `plugin.library` action. Origin confirmation by the operator stays as it is today.
+- The work is to make the **process-wide block registry and plugin runtimes per site**, built only from that site's installed plugins, cached by site and a plugin-state version. Site A's plugins and blocks must never appear on or clash with site B's. Two versions of the same plugin, installed on different sites, must coexist in the same process.
+- Trade-offs, accepted: the same plugin is installed and updated separately on each site, and versions can drift apart. At a handful of sites that is fine. A later "copy plugin to another site" helper can be added if it gets annoying; it is out of scope here.
 
 ### 4. Settings: two levels, no inheritance
 
 - **Site settings** (in the site's database): name, domains and redirects, brand, menus and site parts, publishing and indexing, tracking, donation forms and embeds, SEO, AI choices and caps, agent pause and webhook, plugin settings and CSS, mail "reply as" details if kept, and the site's secrets (AI key, Google client secret, agent webhook).
-- **Install settings** (in `install.db`, with the environment still holding bootstrap values): site list, platform operators, installed plugin code and the repository setting, signing keys and trusted publishers, email delivery (the single mailer for invites, resets and system mail), backup destination, Cloudflare account token and zone (for the shared edge), resource limits (open sites, upload sizes, sites per install), the built-in address root domain.
+- **Install settings** (in `install.db`, with the environment still holding bootstrap values): site list, platform operators, signing keys and trusted publishers, the official plugin repository setting (a site fetches an official package from there, then stores it in its own database), email delivery (the single mailer for invites, resets and system mail), backup destination, Cloudflare account token and zone (for the shared edge), resource limits (open sites, upload sizes, sites per install), the built-in address root domain.
 - **No inheritance.** A site never falls back to an install value for a site setting. There is no merge order to reason about. A new site is created from a **site template** that copies defaults once. Changing the template later does not change existing sites.
 
 ### 5. Domains
@@ -136,7 +137,7 @@ The showcase site (seeded from Riverside) and the demo sandboxes stop being spec
 | SQLite's one writer is per site. A big publish or media job on one site does not block edits on another. | More open file handles and WAL files. Needs an LRU pool of open sites (the demo already does this). |
 | Matches what exists: tests already create one in-memory database per test, and the demo sandbox is a per-visitor file. | No atomic transaction across `install.db` and a site file. Provisioning a site is a short ordered procedure with a clean-up rule, not a single transaction. |
 | Code change is mostly plumbing (which handle), not rewriting 450 queries. | Foreign keys from site tables to `users` cannot point into `install.db`. Needs a small per-site `people` table (see data model). |
-| Plugin code moves to the install anyway, so duplication across sites is not a cost. | At very large site counts, handle and file count become a limit. Design target is a few hundred sites per install. Beyond that, ADR 0009's Postgres door is the answer, not this design. |
+| A site backup is one directory and one file, including that site's plugin code. Two sites can run different versions of the same plugin with no shared library. | At very large site counts, handle and file count become a limit. Design target is a few hundred sites per install. Beyond that, ADR 0009's Postgres door is the answer, not this design. |
 
 ### B. One shared database with `site_id` on every table
 
@@ -145,13 +146,13 @@ The showcase site (seeded from Riverside) and the demo sandboxes stop being spec
 | One file to migrate, back up and query. Cross-site reporting is a join. | Isolation depends on every one of about 450 statements being right, forever. SQLite has no row-level security to catch a miss. A wrapper that injects the site filter is a large rewrite and still bypassable. |
 | One handle, no pool, no LRU. | One writer for all sites. Publish, renditions, backups and an editor's autosave compete. |
 | One transaction can span site and identity data. | Restoring or deleting one site means row surgery across 34 tables. A backup of one site is not a file copy. |
-| | The plugin, user and session tables still need the same install-level split as A. |
+| | The user and session tables still need the same install-level split as A. |
 
 B is less code to start, and more risk and more operational pain once there are several sites. A needs more care around migrations and provisioning, and fails more safely.
 
 ### C. A separate install (container, data) per site
 
-This is the status quo times N. It needs no code change, and gives up one login, a shared plugin library and a single operator view. Not chosen, because it does not meet the goal. It remains the right answer for a site that must be physically isolated.
+This is the status quo times N. It needs no code change, and gives up one login and a single operator view. Not chosen, because it does not meet the goal. It remains the right answer for a site that must be physically isolated.
 
 ## Design
 
@@ -168,18 +169,17 @@ This is the status quo times N. It needs no code change, and gives up one login,
 | `sites` | `id`, `slug` (unique), `name`, `status` (provisioning, active, archived, deleted), `storage_ref` (legacy or v2), `template_id`, `created_at`, `deleted_at`, small cached fields (`last_published_at`, `primary_host`) | The directory of sites. Cached fields are updated by site events and can be rebuilt. |
 | `domains` | `id`, `site_id`, `hostname` (normalised), `kind` (builtin, custom), `role` (primary, redirect), `status` (pending, verifying, active, failed, removed), `verification` (token, method), `cert_status`, `edge_ref` (for example a Cloudflare custom-hostname id), `created_at`, `verified_at` | Unique index on `hostname` where status is active. Index on `site_id`. |
 | `slug_tombstones` | `slug`, `released_at` | A deleted site's slug is held back (suggest 30 days) so nobody inherits its links. |
-| `plugin_packages` | `id`, `plugin_id`, `version`, `content_hash`, `trust` (official, third-party, self-installed), `manifest`, `scope` (install or a `site_id`), `installed_by`, `created_at` | Immutable. Files live on disk (below) or as blobs here. |
-| `trusted_keys` | official and extra signing keys, publisher names | Today these are `official-keys.ts` plus env. |
+| `trusted_keys` | official and extra signing keys, publisher names | Today these are `official-keys.ts` plus env. Signing keys stay install-level so every site verifies official packages the same way. They are not a plugin library. |
 | `install_settings` | key, JSON value | Mailer, backup destination, Cloudflare account, limits, built-in root domain. Environment values seed it at first boot and win when set. |
-| `audit_events` | operator-level events (site created, operator granted, package promoted) | Site events stay in the site's own audit table. |
+| `audit_events` | operator-level events (site created, operator granted) | Site events stay in the site's own audit table. |
 | `schema_versions` | `site_id`, `schema_version`, `migrated_at`, `last_error` | Lets the upgrade and the worker see which sites are behind. |
 
 #### `site.db` (per site, the existing schema, minus what moved)
 
-- Keeps: `pages`, `versions`, `draft_ops`, `templates`, `site_parts`, `brand_packs`, `media`, `media_crops`, `embeds`, `redirects`, `releases`, `jobs`, `reviews`, `review_comments`, `audit_events`, `ai_sessions`, `ai_messages`, `memory_entries`, `notifications`, `secrets`, `oauth_states`, `page_briefs`, `agent_tokens`, `agent_changes`, `agent_soul_proposals`, `agent_calls`, `plugins` (now pointing at a library package), `plugin_settings`, `plugin_proposals`.
+- Keeps: `pages`, `versions`, `draft_ops`, `templates`, `site_parts`, `brand_packs`, `media`, `media_crops`, `embeds`, `redirects`, `releases`, `jobs`, `reviews`, `review_comments`, `audit_events`, `ai_sessions`, `ai_messages`, `memory_entries`, `notifications`, `secrets`, `oauth_states`, `page_briefs`, `agent_tokens`, `agent_changes`, `agent_soul_proposals`, `agent_calls`, `plugins`, `plugin_files`, `plugin_settings`, `plugin_proposals`.
 - `sites` shrinks to one row: the site's own settings JSON, name, locale. `primary_domain` becomes a read-only cache of `install.db`'s primary domain, then goes away.
 - `users` becomes **`people`**: `id` (equal to the identity id), `display_name`, `email_snapshot`, `role_snapshot`, `status`. It exists so that existing foreign keys (ten foreign keys point at `users`) and audit screens keep working inside one file. It is written by the membership code, never by routes. Authority stays in `install.db`; a snapshot that drifts changes what a name looks like, not what anyone is allowed to do.
-- `sessions` and `auth_tokens` move out. `plugin_files` moves out (to the library).
+- `sessions` and `auth_tokens` move out. `plugin_files` stays in the site file.
 - `site_id` columns stay for now (cheap, harmless, and they keep the existing queries and unique indexes working). They can be dropped much later, if ever.
 
 ### Request flow
@@ -228,7 +228,7 @@ can(principal, site: { id: string; role: SiteRole | null }, action): boolean
 - Operator actions apply across sites for a platform operator: `system.read`, `backups.manage`, `secrets.write`. A site **admin** still has `backups.manage` and `secrets.write` on their own site, as today. Every operator action on a site writes an audit event in that site, with the operator's identity.
 - **A platform operator has no content rights unless they also hold a membership on that site.** This enforces what ADR 0007 said and the code never did.
 - **Only an operator can grant or revoke the platform operator flag.** `isOperator` comes out of the site user routes. This closes the hole that any admin can grant it.
-- New action `plugin.library` (operator): promote, remove, update library packages. `plugin.install` and `plugin.configure` keep their roles.
+- `plugin.install` and `plugin.configure` keep their roles. There is no `plugin.library` action.
 - New actions: `members.manage` (site admin, replaces `users.manage` for adding people to that site), `domains.manage` (site admin), `site.create` and `site.delete` (operator).
 - On migration, every existing `is_operator` user becomes a platform operator, and keeps their site membership and role.
 - Memberships are loaded per request (a short cache, invalidated on change). Deactivating an identity kills all its sessions. Removing a membership affects only that site.
@@ -238,7 +238,6 @@ can(principal, site: { id: string; role: SiteRole | null }, action): boolean
 ```
 <data>/                              (one volume; site #1 may stay on its three legacy mounts, see Migration)
   install.db  (+ -wal, -shm)
-  plugins/<plugin-id>/<version>-<sha256-prefix>/...    read-only package files
   sites/<site-id>/
     site.db   (+ -wal, -shm)
     media/originals/  media/renditions/
@@ -268,7 +267,7 @@ Visitors are never affected by builder restarts: the public site is static files
 | 0 | Gate tests, then a seam refactor with no behaviour change: a `SiteRuntime`, explicit context, path accessors per site, per-site registry and runtimes, worker handlers built per site. Still one site, same paths. | M to L |
 | 1 | `install.db`. Copy users into `identities` and `memberships`, the site into `sites`, `primary_domain` into `domains`, sessions across (hashes, so nobody is signed out). Site #1 keeps its existing file and legacy paths (`storage_ref = legacy`). Old and new code both run. | L |
 | 2 | Roles by membership, `can(principal, site, action)`, close the operator-grant hole, platform operator flag. | M |
-| 3 | Plugin library and per-site plugin state. Move `plugin_files` blobs into the library, deduplicated by hash. | L |
+| 3 | Per-site block registry and plugin runtimes. Plugin install stays per site, as today. Site A's plugins never appear on or clash with site B's; two versions of the same plugin coexist. | M |
 | 4 | Domains and the front door: verification, generated nginx, per-site cache tags, built-in address, the `/_test/` route (after review), Cloudflare interface and a manual mode. | L |
 | 5 | The second site: provisioning, site template copy, slug rules, switcher UI, `/s/<slug>` routes, worker over many sites, handle pool, per-site backups, `storage_ref = v2` layout. | L |
 | 6 | Showcase and demo as sites: a template for Riverside, `buildDemoGolden` uses it, retire the handler replacement and the ALS demo path. | M |
@@ -289,7 +288,7 @@ Full list in the scoping doc. The ones that would catch the mistakes this ADR is
 1. Two sites in one install: the same page path, slug and plugin on both, and a page id from A is not found through B.
 2. `can()` matrix: Kate editor on A and approver on B, no membership means no, a platform operator without a membership cannot edit content, a site admin cannot grant the operator flag.
 3. Hostname resolution: normalisation, one active domain per site enforced, pending claims receive no traffic, built-in root cannot be claimed, unknown host is an empty 404.
-4. Plugin: installed once, enabled on A only, B's registry lacks the block, A's CSS is absent from B's release, library removal blocked while any site uses a package.
+4. Plugin: the same plugin installed separately on A and on B (or only on A). B's registry lacks the block if it is not installed there. A's CSS is absent from B's release. Two versions of the same plugin coexist on A and B without clashing. Installing on A never makes the block appear on B.
 5. Release and edge: A and B publish to different directories and flip `current` independently, cache tags carry the site prefix, generated nginx config exposes no site's files on another site's host.
 6. Token and session: a token for A is rejected at B, one session works on both with different roles, deactivating a membership affects only that site.
 7. Migration: a fixture of today's single-site database goes through phase 1; site tables are unchanged byte for byte; re-running it changes nothing; the old code path still reads the migrated database.
@@ -307,7 +306,7 @@ Full list in the scoping doc. The ones that would catch the mistakes this ADR is
 | Handle and file descriptor limits as sites grow. | Low at tens of sites. | LRU pool with a cap and a metric. Document the design target. |
 | The worker polls many files every second. | Low. | Poll only sites with recent writes plus a slow sweep, as the demo loop will need to as well. |
 | nginx reloads on every publish. | Low. Reloads are graceful. | The existing 2 second debounce in the watcher, and only changed server blocks need a regenerate. Measure before optimising. |
-| Plugin code from one site's author runs for others. | Low. Plugins are declarative templates and CSS (ADR 0020), and are not enabled anywhere until a site turns them on. | Site-uploaded packages are scoped to that site until an operator promotes them. |
+| Plugin code from one site's author runs for others. | Low. Plugins are declarative templates and CSS (ADR 0020), stay in the site's own database, and are not enabled anywhere until that site turns them on. | Each site's registry is built only from that site's installed plugins. There is no promote-to-library path. |
 | Docs and agent-facing text still say "one site per install". | Certain. | The scoping doc lists the files. Regenerate the agent docs in the phase that changes the API (`scripts/agent-docs.ts`). |
 | People with two emails get two identities. | Low. | Accept. Email is the identity. Merging is a later admin tool. |
 
@@ -315,20 +314,20 @@ Full list in the scoping doc. The ones that would catch the mistakes this ADR is
 
 Each has my default, so a "yes, go with your defaults" is enough to start phase 0.
 
+The earlier questions on plugin uploads, a shared library, and version pins were decided on 2 Dec 2026 (see [Decision 3](#3-plugins-unique-to-each-site-decided-2-dec-2026)): plugins are unique to each site.
+
 1. **Builder URL shape.** One builder hostname with the site in the path (`/s/<slug>`, my default), or one builder hostname per site? Path means one login cookie and one Cloudflare Access app. Hostname per site is cleaner for a charity that wants "its own" admin address but costs an Access application and DNS per site.
 2. **How do custom domains get certificates?** Cloudflare for SaaS custom hostnames on one Skewstone zone (my default; $0.10 per hostname after the first 100), the customer puts their own domain on Cloudflare and points at us, or direct DNS to the origin with our own certificates. This is a cost and account decision, and it decides whether Cloudflare zone and token are one install setting or one per site.
 3. **Built-in address root.** `skewstone.app` is a placeholder. Which domain, and are we happy to run a wildcard DNS record and certificate on it?
-4. **Plugin uploads.** Can a site approver upload a package that only that site can use (my default), or is the library operator-only?
-5. **Plugin versions.** Each site pins its own version and chooses when to update (my default), or one version per install, updated for everyone at once?
-6. **Operators.** Platform operators only, with the existing operator users converted (my default)? Or does a hosting partner also need a per-site operator who is not a platform operator?
-7. **Mail.** One install-level mailer for invites and resets (my default, forced by one login). Do sites also need their own "send as" for site notifications, or can that wait?
-8. **Deleting a site.** Operator-only, soft delete with the slug held for 30 days and the files kept for a grace period (my default)? Can a site admin archive a site themselves?
-9. **Scale target.** I assumed up to a few hundred sites per install, with a pool of about 64 open at once. Right order of magnitude?
-10. **Site templates.** A template is an exported site (pages, page types, brand, site parts, settings, with no members, secrets or domains), with Riverside as the first. Also: do we want export and import of a site between installs? Per-site files make it nearly free, but it is scope.
-11. **Operator and content.** Enforce "an operator has no content rights unless they hold a membership" (my default, the original intent of ADR 0007)? It will surprise anyone who has been using an operator account as an admin.
-12. **Existing connectors.** How long do the un-prefixed `/agent/mcp` and `/api/v1/...` aliases stay, after the second site exists? (My default: until phase 7, then removed with notice.)
-13. **The `site/` layer (ADR 0006).** Custom code stays per install, not per site. Agree?
-14. **The `/_test/<uuid>/` route.** It already has an unbuilt security review attached. Is the review part of phase 4, or separate and earlier?
+4. **Operators.** Platform operators only, with the existing operator users converted (my default)? Or does a hosting partner also need a per-site operator who is not a platform operator?
+5. **Mail.** One install-level mailer for invites and resets (my default, forced by one login). Do sites also need their own "send as" for site notifications, or can that wait?
+6. **Deleting a site.** Operator-only, soft delete with the slug held for 30 days and the files kept for a grace period (my default)? Can a site admin archive a site themselves?
+7. **Scale target.** I assumed up to a few hundred sites per install, with a pool of about 64 open at once. Right order of magnitude?
+8. **Site templates.** A template is an exported site (pages, page types, brand, site parts, settings, with no members, secrets or domains), with Riverside as the first. Also: do we want export and import of a site between installs? Per-site files make it nearly free, but it is scope.
+9. **Operator and content.** Enforce "an operator has no content rights unless they hold a membership" (my default, the original intent of ADR 0007)? It will surprise anyone who has been using an operator account as an admin.
+10. **Existing connectors.** How long do the un-prefixed `/agent/mcp` and `/api/v1/...` aliases stay, after the second site exists? (My default: until phase 7, then removed with notice.)
+11. **The `site/` layer (ADR 0006).** Custom code stays per install, not per site. Agree?
+12. **The `/_test/<uuid>/` route.** It already has an unbuilt security review attached. Is the review part of phase 4, or separate and earlier?
 
 ## Interaction with the Riverside step-1 work
 
@@ -353,7 +352,7 @@ What I suggest, so step-1 does not make multisite harder:
 ## Consequences
 
 - A site is one directory and one file: easy to back up, restore, copy, archive and delete.
-- The shared part is small and easy to reason about: people, sites, domains, plugin code.
+- The shared part is small and easy to reason about: people, sites and domains. Plugin code stays in the site file.
 - The builder, the worker and the edge all stop assuming one site, which is most of the work.
 - The migration is long (about eight phases) but each phase ships alone, and the current site is never moved.
 - ADR 0007's "one site per install" no longer holds. Its other decisions stand. The operator is no longer a flag on a site user; it is a platform role.

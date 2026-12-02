@@ -28,7 +28,7 @@ export type WebhookEvent = (typeof WEBHOOK_EVENTS)[number] | 'test'
 export const WEBHOOK_EVENT_LABELS: Record<(typeof WEBHOOK_EVENTS)[number], string> = {
   published: 'An agent published a change (or an admin undid one)',
   review_requested: 'Old setting, never sent now',
-  blocked: 'An agent tried something it may not do (a deny rule, the never-list, no permission)',
+  blocked: 'An agent tried something it may not do (a deny rule, no permission)',
   token_paused: 'A token was paused automatically after repeated blocked attempts',
 }
 

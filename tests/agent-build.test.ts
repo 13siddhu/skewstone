@@ -30,8 +30,8 @@ describe('create_pages', () => {
 
   it('is all or nothing: a bad page later in the list creates nothing', async () => {
     const w = await world(PUBLISH_ALL)
-    const pages = [...ABOUT, { title: 'Give', page_type: 'standard', sections: [{ type: 'DonationEmbed', props: {} }] }]
-    expect(await code(() => call(w, 'create_pages', { pages, reason: REASON }))).toBe('never_list')
+    const pages = [...ABOUT, { title: 'Give', page_type: 'standard', sections: [{ type: 'Hero', props: { heading: 'No photo' } }] }]
+    expect(await code(() => call(w, 'create_pages', { pages, reason: REASON }))).toBe('validation_failed')
     expect(await code(() => call(w, 'get_page', { path: '/about-us' }))).toBe('not_found')
     const missingParent = [{ title: 'Child', page_type: 'standard', parent_ref: 'nope' }]
     expect(await code(() => call(w, 'create_pages', { pages: missingParent, reason: REASON }))).toBe('validation_failed')
@@ -76,13 +76,16 @@ describe('create_pages errors', () => {
 })
 
 describe('page types as an agent sees them', () => {
-  it('leaves never-list sections out of allowed types and flags page types an agent cannot make', async () => {
+  it('lists every section type a page type allows, donation forms and embeds included, and every page type as creatable', async () => {
     const w = await world()
     const types = call(w, 'list_page_types', {}).page_types
-    for (const t of types) expect(t.allowed_section_types, t.key).not.toContain('DonationEmbed')
-    expect(types.find((t: any) => t.key === 'campaign')).toMatchObject({ agent_can_create: false })
-    expect(types.find((t: any) => t.key === 'standard')).toMatchObject({ agent_can_create: true })
-    expect(call(w, 'get_page', { path: '/events' }).page.allowed_section_types ?? []).not.toContain('Embed')
+    const campaign = types.find((t: any) => t.key === 'campaign')
+    expect(campaign.allowed_section_types).toContain('DonationEmbed')
+    expect(campaign.required_section_types).toContain('DonationEmbed')
+    for (const t of types) {
+      expect(t, t.key).not.toHaveProperty('agent_can_create')
+      expect(t, t.key).not.toHaveProperty('agent_note')
+    }
   })
 })
 

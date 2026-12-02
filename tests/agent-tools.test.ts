@@ -16,7 +16,7 @@ const draftDoc = (w: World, id = w.pageId) => readDoc(w.ctx, requirePage(w.ctx, 
 const blockOf = (w: World, type: string) => draftDoc(w).blocks.find((b) => b.type === type)!
 
 describe('reading', () => {
-  it('describes the site, what the token may do, and the never-list', async () => {
+  it('describes the site, what the token may do, and good practice (suggestions, not rules)', async () => {
     const w = await world()
     const r = call(w, 'get_site', {})
     expect(r.site.name).toBe('Test charity')
@@ -26,11 +26,13 @@ describe('reading', () => {
     expect(r.start_here).toContain('not enforced')
     expect(r.personality).toContain('Write in plain English, with British spelling.')
     expect(r.personality).not.toContain('<!--')
-    expect(r.never_list.sections_that_cannot_be_touched).toEqual(['DonationEmbed', 'Embed'])
-    expect(r.never_list.also).toContain('Raw HTML, scripts, tracking')
-    expect(r.never_list.also.join(' ')).not.toContain('Raw HTML, CSS')
-    expect(r.never_list.also.join(' ')).toContain('set_block_css')
-    expect(r.never_list.also.join(' ')).toContain('Site-wide CSS has no agent tool')
+    expect(r).not.toHaveProperty('never_list')
+    expect(r.good_practice.meaning).toContain('nothing here is enforced')
+    const tips = r.good_practice.suggestions.join(' ')
+    expect(tips).toContain('donation forms')
+    expect(tips).toContain('update_soul')
+    expect(tips).toContain('set_block_css')
+    expect(tips).toContain('Site-wide CSS has no agent tool')
     expect(r.actions.edit_css).toBe('Change custom CSS on a section (needs an admin owner, like everyone)')
     expect(r.actions.remove_link).toBeTruthy()
     expect(JSON.stringify(r)).not.toContain(w.secret)
@@ -57,9 +59,8 @@ describe('reading', () => {
     expect(menu.document.items).toHaveLength(2)
     expect(menu.links[0].kind).toBe('menu_target')
     const comps = call(w, 'list_components', {}).components
-    expect(comps.find((c: any) => c.type === 'DonationEmbed').agent_access).toBe('never')
-    expect(comps.find((c: any) => c.type === 'ImpactTiers').agent_access).toBe('ok')
-    expect(comps.find((c: any) => c.type === 'RichText')).toMatchObject({ agent_access: 'ok' })
+    expect(comps.find((c: any) => c.type === 'DonationEmbed')).toBeTruthy()
+    for (const c of comps) expect(c, c.type).not.toHaveProperty('agent_access')
     expect(comps.find((c: any) => c.type === 'RichText').props_schema).toBeTruthy()
     expect(call(w, 'list_page_types', {}).page_types.map((t: any) => t.key)).toContain('standard')
     expect(await code(() => call(w, 'get_site_part', { kind: 'banner' }))).toBe('not_found')

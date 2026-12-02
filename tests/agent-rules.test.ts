@@ -3,7 +3,6 @@ import { RULE_PRESETS } from '../shared/agent/presets'
 import {
   decideChange,
   globMatches,
-  isNeverBlockType,
   normaliseRules,
   stagingDenial,
   type AgentRule,
@@ -102,9 +101,8 @@ describe('rule shapes', () => {
     expect(normaliseRules([{ label: 'a', actions: '*', targets: { pagePaths: ['privacy'] }, result: 'deny' }]).ok).toBe(false)
   })
 
-  it('knows the never-list', () => {
-    expect(isNeverBlockType('DonationEmbed')).toBe(true)
-    expect(isNeverBlockType('Embed')).toBe(true)
-    expect(isNeverBlockType('RichText')).toBe(false)
+  it('has no never-list: nothing in the rule module closes a section or a prop to an agent', async () => {
+    const mod = (await import('../shared/agent/rules')) as Record<string, unknown>
+    for (const gone of ['NEVER_BLOCK_TYPES', 'NEVER_PROP_KEYS', 'isNeverBlockType']) expect(mod[gone], gone).toBeUndefined()
   })
 })

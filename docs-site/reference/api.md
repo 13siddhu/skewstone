@@ -8,7 +8,7 @@ Generated from `docs/agent-gateway-openapi.json`. This reference lists **39** op
 
 | Method | Path | Summary |
 | --- | --- | --- |
-| `GET` | `/site` | Start here: the site, what this token may do, and what no agent may ever do. |
+| `GET` | `/site` | Start here: the site, what this token may do (its owner's access), and some good-practice suggestions. |
 | `GET` | `/pages` | List the pages of the site, with their address, type and state. |
 | `GET` | `/page` | Read one page: every section with its id, text, rich text as markdown and links. |
 | `GET` | `/site-part` | Read the header, footer, a menu, or the banner. |

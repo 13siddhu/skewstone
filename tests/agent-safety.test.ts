@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { eq } from 'drizzle-orm'
 import { agentCalls, agentTokens, auditEvents, reviews } from '../server/db/schema'
-import { callOperation } from '../server/services/agent/operations'
+import { ERROR_CATALOG, callOperation } from '../server/services/agent/operations'
 import * as G from '../server/services/agent/gateway'
 import { adminUndoChange } from '../server/services/agent/admin'
 import { authenticateAgent, createAgentToken, listAgentTokens, revokeAgentToken, setAgentsPaused, updateAgentToken } from '../server/services/agent/tokens'
@@ -76,9 +76,8 @@ describe('tokens', () => {
     expect(listAgentTokens(w.ctx, w.admin)[0]).not.toHaveProperty('alwaysAllow')
   })
 
-  it('still loses to the never-list and deny rules', async () => {
+  it('still loses to deny rules', async () => {
     const w = await world([{ label: 'Hands off the menu', actions: '*', targets: { siteParts: ['menu'] }, result: 'deny' }])
-    expect(await code(() => call(w, 'add_component', { path: '/events', type: 'DonationEmbed', props: { embed: EMB }, reason: REASON }))).toBe('never_list')
     expect(await code(() => removeAll(w))).toBe('rule_denied')
   })
 })
@@ -153,21 +152,37 @@ describe('draft first, then live as the person the token acts for', () => {
   })
 })
 
-describe('the never-list', () => {
-  it('refuses donation forms, embeds and bound props, and says it is final', async () => {
-    const w = await world(PUBLISH_ALL)
-    expect(await code(() => call(w, 'add_component', { path: '/events', type: 'DonationEmbed', props: { embed: EMB }, reason: REASON }))).toBe('never_list')
-    expect(await code(() => call(w, 'add_component', { path: '/events', type: 'Embed', props: {}, reason: REASON }))).toBe('never_list')
-    expect(await code(() => call(w, 'create_page', { title: 'X', page_type: 'standard', sections: [{ type: 'DonationEmbed', props: { embed: EMB } }], reason: REASON }))).toBe('never_list')
-    const hero = readDoc(w.ctx, requirePage(w.ctx, w.pageId).draftVersionId!).blocks.find((b) => b.type === 'Hero')!
-    expect(await code(() => call(w, 'edit_component', { page_id: w.pageId, block_id: hero.id, props: { campaignId: 'c1' }, reason: REASON }))).toBe('never_list')
-    expect(await code(() => call(w, 'edit_component', { page_id: w.pageId, block_id: hero.id, props: {}, unset: ['source'], reason: REASON }))).toBe('never_list')
-    expect(draft(w)).toBe(JSON.stringify(readDoc(w.ctx, requirePage(w.ctx, w.pageId).draftVersionId!)))
+describe('no never-list: an agent has exactly its owner’s access, narrowed only by deny rules', () => {
+  it('treats donation forms, embeds and bound props like any other section for its owner', async () => {
+    const w = await world()
+    const form = call(w, 'add_component', { path: '/events', type: 'DonationEmbed', props: { embed: EMB }, reason: REASON })
+    expect(form.change.status).toBe('open')
+    expect(form.if_you_publish.outcome).toBe('goes_live')
+    expect(draft(w)).toContain('DonationEmbed')
+    const page = call(w, 'create_page', { title: 'Give', page_type: 'standard', sections: [{ type: 'DonationEmbed', props: { embed: EMB } }], reason: REASON })
+    expect(page.change.status).toBe('open')
+    const pages = call(w, 'create_pages', { pages: [{ title: 'Give more', page_type: 'standard', sections: [{ type: 'DonationEmbed', props: { embed: EMB } }] }], reason: REASON })
+    expect(pages.change.status).toBe('open')
   })
 
-  it('pauses the token after three blocked attempts in ten minutes, and tells the owner', async () => {
-    const w = await world(PUBLISH_ALL)
-    for (let i = 0; i < 3; i++) expect(await code(() => call(w, 'add_component', { path: '/events', type: 'Embed', props: {}, reason: REASON }))).toBe('never_list')
+  it('publishes a change that touches a donation form, as its owner, with the same checks as a person', async () => {
+    const w = await world()
+    const r = call(w, 'add_component', { path: '/events', type: 'DonationEmbed', props: { embed: EMB }, reason: REASON })
+    call(w, 'publish_change', { change_id: r.change.id })
+    await drain(w)
+    expect(call(w, 'get_change', { change_id: r.change.id }).change.status).toBe('published')
+    expect(live(w)).toContain('DonationEmbed')
+  })
+
+  it('has no never_list error code and no never-list in get_site', async () => {
+    const w = await world()
+    expect(ERROR_CATALOG.map((e) => e.code)).not.toContain('never_list')
+    expect(call(w, 'get_site', {})).not.toHaveProperty('never_list')
+  })
+
+  it('pauses the token after three blocked attempts in ten minutes (a deny rule here), and tells the owner', async () => {
+    const w = await world([{ label: 'Hands off sections', actions: ['edit_sections'], result: 'deny' }])
+    for (let i = 0; i < 3; i++) expect(await code(() => call(w, 'add_component', { path: '/events', type: 'Embed', props: {}, reason: REASON }))).toBe('rule_denied')
     expect(w.ctx.db.select().from(agentCalls).all().filter((c) => c.kind === 'violation')).toHaveLength(3)
     expect(w.ctx.db.select().from(agentTokens).where(eq(agentTokens.id, w.tokenId)).get()!.status).toBe('paused')
     expect(await code(() => authenticateAgent(w.ctx, w.secret, null))).toBe('agent_paused')
@@ -181,7 +196,6 @@ describe('the never-list', () => {
     const r = call(w, 'add_component', { path: '/events', type: 'MatchBanner', props: w.ctx.registry.get('MatchBanner')!.sample, reason: REASON })
     expect(r.change.status).toBe('open')
     expect(r.if_you_publish.outcome).toBe('goes_live')
-    expect(call(w, 'list_components', {}).components.find((c: any) => c.type === 'MatchBanner').agent_access).toBe('ok')
   })
 
   it('honours a deny rule before any draft is made', async () => {

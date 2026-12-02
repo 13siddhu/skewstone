@@ -8,7 +8,7 @@ Generated from `docs/agent-gateway-tools.md`. This reference lists **39** tools.
 
 | Tool | Kind | REST | What it does |
 | --- | --- | --- | --- |
-| `get_site` | read | `GET /agent/v1/site` | Start here: the site, what this token may do, and what no agent may ever do. |
+| `get_site` | read | `GET /agent/v1/site` | Start here: the site, what this token may do (its owner's access), and some good-practice suggestions. |
 | `list_pages` | read | `GET /agent/v1/pages` | List the pages of the site, with their address, type and state. |
 | `get_page` | read | `GET /agent/v1/page` | Read one page: every section with its id, text, rich text as markdown and links. |
 | `get_site_part` | read | `GET /agent/v1/site-part` | Read the header, footer, a menu, or the banner. |

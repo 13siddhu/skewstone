@@ -112,8 +112,7 @@ A token's rules can only **narrow** it. There are no publish rules, no review ou
 
 1. The **core** checks the owner's access (`can`) in the same service every other caller uses. A token never has more than its owner.
 2. A matching `deny` rule refuses it. This happens when the draft is made, not at publish time.
-3. The **never-list** refuses donation forms, embeds and bound props, even as drafts (below).
-4. The standard submission checks (blocking problems such as missing alt text) apply to everyone who publishes, human, assistant or token alike.
+3. The standard submission checks (blocking problems such as missing alt text) apply to everyone who publishes, human, assistant or token alike.
 
 There is nothing else: no floor, no money-section rule, no custom CSS publish gate, no always-allow. A change that touches a money section, several pages, or the page someone else is part-way through publishes exactly as it would from the Publish button (a page publishes its whole current draft). Hints in the tool descriptions suggest a preview and a yes for such changes. They are not checked.
 
@@ -121,7 +120,7 @@ There is nothing else: no floor, no money-section rule, no custom CSS publish ga
 
 Each tool declares its action, so "take this link down" is `remove_link` even when it removes a menu item.
 
-**The never-list** is the one hard restriction on agents that is not "your owner's access": donation forms and embeds, the embed, source and campaign props, theme, users, tokens, code, and settings other than the AI personality. These are refused even as drafts. A draft token may propose the AI personality. A person approves it. It is kept on purpose as a security boundary against prompt injection (it is not a publish gate), and it is the one place this model differs from "no gates beyond access". Removing it is a one-line change in `shared/agent/rules.ts` if you decide an agent should be able to touch those.
+**There is no never-list.** A token can add, edit and remove donation forms, embeds and bound props exactly as its owner can, and a deny rule is how an owner closes any of that. `get_site` returns `good_practice` suggestions (preview before a big change, take care with donation forms and embeds, a person approves `update_soul` and `propose_plugin`). They are not enforced. Theme, settings, users, tokens and site-wide code have no agent tool at all. That is a missing capability, not a locked door. A draft token may propose the AI personality, and a person approves it.
 
 ## Connect a client
 
@@ -258,11 +257,11 @@ Some clients cut text shorter than this. Claude Code keeps 2,048 characters of e
 
 ## Safety model
 
-- **The server is the control, not the model.** Content the AI reads (a page, a message) can try to instruct it. It can still only do what its token's rules and the never-list allow, and anything uncertain goes to a person.
+- **The server is the control, not the model.** Content the AI reads (a page, a message) can try to instruct it. It can still only do what its owner's access and its token's deny rules allow.
 - Tokens are hashed at rest, scoped, expiring if you set it, revocable, and tied to an address list if you set one. A token cannot manage tokens, users or settings. It may propose the AI personality, and a person approves that.
 - The gateway ignores cookies, so a signed-in browser cannot be used to reach it, and a token cannot be used to reach the builder.
 - Keep rules narrow. Put legal pages on the `drafts` preset unless you have decided otherwise. Prefer short expiry.
-- The never-list cannot be switched off by any setting. Everything else is the owner's own access, so keep the owner's role no higher than the job needs, and use deny rules and short expiries to narrow a token.
+- There is no never-list. A token has its owner's access, so keep the owner's role no higher than the job needs, and use deny rules and short expiries to narrow a token.
 - **Responsibility sits with the person the token acts for.** The gateway does not second-guess them; it enforces access, records every publish with its actor and `via`, and makes undo one call.
 
 ## Troubleshooting
@@ -274,7 +273,7 @@ Some clients cut text shorter than this. Claude Code keeps 2,048 characters of e
 | `401 unauthenticated` | Token missing, wrong, expired or revoked. |
 | `403 agent_paused` | The token was paused (by an admin, or after 3 blocked attempts) or all agents are paused. |
 | `403 forbidden` | The token is read-only, or the call came from an address not on its list. |
-| `403 rule_denied` or `never_list` | A rule or the never-list forbids it. See the message. |
+| `403 rule_denied` | A deny rule forbids it. See the message. |
 | `invalid_state` on `publish_change` | The change was already published, discarded or undone. |
 | `403 forbidden` on an edit | The token's owner may not edit that thing (for example CSS needs an admin owner). A token never has more than its owner. |
 | `409 match_count_mismatch` | The site changed since the AI looked. It should look again. |

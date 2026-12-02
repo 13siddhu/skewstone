@@ -2,7 +2,7 @@
 // functions (through operations.ts), so the two doors cannot behave differently. See ADR 0018.
 import { and, eq, isNull } from 'drizzle-orm'
 import { z } from 'zod'
-import { NEVER_BLOCK_TYPES, NEVER_PROP_KEYS, ACTION_LABELS, isNeverBlockType, type AgentAction } from '../../../shared/agent/rules'
+import { ACTION_LABELS, type AgentAction } from '../../../shared/agent/rules'
 import {
   domainOfHref,
   findLinks,
@@ -62,123 +62,17 @@ const GATEWAY_VERSION = '1'
 // ---------------------------------------------------------------------------------------------------------------------
 // Shared helpers
 
-const NEVER_PROP_SET = new Set<string>(NEVER_PROP_KEYS)
-const PLUGIN_CLOSED = 'This plugin block is not open to agents.'
-
-function neverList(message: string): AppError {
-  return new AppError('never_list', `${message} Agents can never do this. Tell the person it needs doing by hand in the builder.`)
-}
-
-function pluginClosed(): AppError {
-  return neverList(PLUGIN_CLOSED)
-}
-
-/** A slash type that is missing or not marked writable. Core blocks are never this. */
-function closedToAgents(ctx: ServiceCtx, type: string): boolean {
-  if (!type.includes('/')) return false
-  const plugin = ctx.registry.get(type)?.plugin
-  return !plugin?.writable
-}
-
-function checkBlockType(ctx: ServiceCtx, type: string) {
-  if (isNeverBlockType(type)) throw neverList(`"${type}" sections hold donation forms and embeds.`)
-  if (closedToAgents(ctx, type)) throw pluginClosed()
-}
-
-/** embed, source and campaignId are refused on sight. badgeHtml is compared before and after an edit. */
-const STRICT_PROP_KEYS = new Set<string>(NEVER_PROP_KEYS.filter((key) => key !== 'badgeHtml'))
-
-function refuseProp(key: string, pluginOnly = false): never {
-  if (pluginOnly) throw neverList(`The prop "${key}" is closed on this plugin.`)
-  if (key === 'badgeHtml') throw neverList('The prop "badgeHtml" is badge HTML.')
-  throw neverList(`The prop "${key}" binds a section to a form, an embed or a data source.`)
-}
-
-/** First never-prop key in this value, walking objects and arrays. */
-function findPropKey(value: unknown, keys: Set<string>): string | null {
-  if (Array.isArray(value)) {
-    for (const item of value) {
-      const hit = findPropKey(item, keys)
-      if (hit) return hit
-    }
-    return null
-  }
-  if (!value || typeof value !== 'object') return null
-  for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
-    if (keys.has(key)) return key
-    const hit = findPropKey(child, keys)
-    if (hit) return hit
-  }
-  return null
-}
-
-/** badgeHtml strings and other values, in walk order. A reorder is a different list. */
-function badgeHtmlValues(value: unknown, out: unknown[] = []): unknown[] {
-  if (Array.isArray(value)) {
-    for (const item of value) badgeHtmlValues(item, out)
-    return out
-  }
-  if (!value || typeof value !== 'object') return out
-  for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
-    if (key === 'badgeHtml') out.push(child)
-    badgeHtmlValues(child, out)
-  }
-  return out
-}
-
-/** New sections have nothing to preserve: any never-prop key, at any depth, is refused. */
-function extraNeverKeys(ctx: ServiceCtx, type: string): Set<string> {
-  const names = ctx.registry.get(type)?.plugin?.agentNever ?? []
-  return new Set(names)
-}
-
-function checkProps(ctx: ServiceCtx, type: string, props: Record<string, unknown>, unset: string[] = []) {
-  const extra = extraNeverKeys(ctx, type)
-  const globalHit = findPropKey(props, NEVER_PROP_SET) ?? unset.find((key) => NEVER_PROP_SET.has(key))
-  if (globalHit) refuseProp(globalHit)
-  const pluginHit = findPropKey(props, extra) ?? unset.find((key) => extra.has(key))
-  if (pluginHit) refuseProp(pluginHit, !NEVER_PROP_SET.has(pluginHit))
-}
-
 /**
- * An edit merges like applyOps: each sent prop replaces that whole top-level prop, and unset deletes top-level keys.
- * embed, source and campaignId are refused wherever the patch sets or unsets them, even when the value is unchanged.
- * badgeHtml may be sent again only when every badge value is still there, in the same order.
+ * A plugin author may say a block is not meant for agents, or name props best left to a person. That is a
+ * suggestion for the AI to weigh (shown by get_page and list_components), never a refusal: an agent has its owner's access.
  */
-function checkEditProps(ctx: ServiceCtx, type: string, current: Record<string, unknown>, patch: Record<string, unknown>, unset: string[] = []) {
-  const extra = extraNeverKeys(ctx, type)
-  const strict = new Set<string>([...STRICT_PROP_KEYS, ...extra])
-  const pluginOnly = (key: string) => extra.has(key) && !STRICT_PROP_KEYS.has(key) && key !== 'badgeHtml'
-  const inPatch = findPropKey(patch, strict)
-  if (inPatch) refuseProp(inPatch, pluginOnly(inPatch))
-  const inUnset = unset.find((key) => strict.has(key))
-  if (inUnset) refuseProp(inUnset, pluginOnly(inUnset))
-  for (const key of unset) {
-    if (!(key in current)) continue
-    const nested = findPropKey(current[key], strict)
-    if (nested) refuseProp(nested, pluginOnly(nested))
-  }
-  const next: Record<string, unknown> = { ...current, ...patch }
-  for (const key of unset) delete next[key]
-  if (JSON.stringify(badgeHtmlValues(current)) !== JSON.stringify(badgeHtmlValues(next))) refuseProp('badgeHtml')
-}
-
-type AgentAccess = 'ok' | 'never' | 'not_for_agents'
-
-function accessOf(ctx: ServiceCtx, type: string): AgentAccess {
-  if (isNeverBlockType(type)) return 'never'
-  if (type.includes('/')) {
-    const plugin = ctx.registry.get(type)?.plugin
-    if (!plugin?.writable) return 'not_for_agents'
-    return 'ok'
-  }
-  return 'ok'
-}
-
-const ACCESS_MEANING: Record<AgentAccess, string> = {
-  ok: 'You may add, edit, move and remove it.',
-  never: 'You cannot add, change, move or remove it: it holds a donation form or embed.',
-  not_for_agents: 'You cannot add, change, move or remove it. This plugin block is not open to agents.',
+function pluginHint(ctx: ServiceCtx, type: string): string | undefined {
+  const plugin = ctx.registry.get(type)?.plugin
+  if (!plugin) return undefined
+  const hints: string[] = []
+  if (!plugin.writable) hints.push('The plugin author marked this block as not meant for agents. Good practice (not enforced): check with the person before you change it.')
+  if (plugin.agentNever?.length) hints.push(`The plugin author suggests leaving these props to a person: ${plugin.agentNever.join(', ')}. Good practice, not enforced.`)
+  return hints.length ? hints.join(' ') : undefined
 }
 
 function origin(ctx: ServiceCtx): string | null {
@@ -344,14 +238,12 @@ export function getSite(ctx: ServiceCtx, agent: SignedInAgent) {
       rules: rules.map((r) => ({ id: r.id, label: r.label, result: r.result, actions: r.actions, targets: r.targets })),
       rate_limits: effectiveLimits(token),
     },
-    never_list: {
-      meaning: 'Things no agent can do, whatever the token says. The AI personality is the exception: a draft token may propose a new one with update_soul, and a person must approve it. If asked to change anything else, tell the person it has to be done by hand in the builder.',
-      sections_that_cannot_be_touched: [...NEVER_BLOCK_TYPES],
-      props_that_cannot_be_set: [...NEVER_PROP_KEYS],
-      also: [
-        'Theme, colours, fonts, logo',
-        'Site settings other than the AI personality. A draft token may propose one. A person approves it. Users, tokens, secrets, and every other setting stay closed.',
-        'Raw HTML, scripts, tracking',
+    good_practice: {
+      meaning: 'Suggestions, not rules. You act with exactly your owner\'s access, and nothing here is enforced. The person is responsible for what you publish.',
+      suggestions: [
+        'Show the person a preview and get a yes before you publish a big change, several pages, a delete or a bulk edit.',
+        'Be careful with donation forms, embeds and the props that bind a section to a form or data source (embed, source, campaignId, badgeHtml): a mistake there can break giving. Say what you will change and let the person confirm.',
+        'Theme, settings, users, tokens and code have no agent tool. The AI personality is proposed with update_soul and a person approves it; a plugin is proposed with propose_plugin and a person approves it.',
         'Section CSS is drafted with set_block_css and needs a token owner who is an admin, the same as in the builder. Site-wide CSS has no agent tool.',
       ],
     },
@@ -398,7 +290,7 @@ export function getPageFor(ctx: ServiceCtx, input: In<typeof S.getPageInput>) {
       index: i,
       type: b.type,
       label: ctx.registry.get(b.type)?.label ?? b.type,
-      agent_access: accessOf(ctx, b.type),
+      ...(pluginHint(ctx, b.type) ? { plugin_author_hint: pluginHint(ctx, b.type) } : {}),
       preview: previewProps(b.props),
       props: b.props,
       rich_text: richText,
@@ -418,7 +310,7 @@ export function getPageFor(ctx: ServiceCtx, input: In<typeof S.getPageInput>) {
       has_unpublished_changes: !!page.publishedVersionId && page.draftVersionId !== page.publishedVersionId,
       draft_revision: revision,
       seo: doc.seo,
-      allowed_section_types: template.rules?.allowedBlocks ? agentAllowed(template.rules.allowedBlocks) : null,
+      allowed_section_types: template.rules?.allowedBlocks ?? null,
     },
     sections: blocks,
     note: 'These are the DRAFT contents (what edits will change). If has_unpublished_changes is true, the live page differs from this.',
@@ -445,8 +337,7 @@ export function listComponents(ctx: ServiceCtx) {
         type: def.type,
         label: def.label,
         category: def.category,
-        agent_access: accessOf(ctx, def.type),
-        agent_access_meaning: ACCESS_MEANING[accessOf(ctx, def.type)],
+        ...(pluginHint(ctx, def.type) ? { plugin_author_hint: pluginHint(ctx, def.type) } : {}),
         purpose: g?.purpose ?? (def.plugin?.describe || null),
         ...(def.plugin ? { trust: def.plugin.trust === 'official' ? 'Official' : 'Self-installed' } : {}),
         use_when: g?.useWhen ?? null,
@@ -467,14 +358,12 @@ export function listPageTypes(ctx: ServiceCtx) {
       .map((t) => {
         const rules = getTemplateRules(ctx, t.key)
         const required = rules?.requiredBlocks ?? []
-        const blocked = required.filter((b) => isNeverBlockType(b))
         return {
           key: t.key,
           label: t.label,
-          allowed_section_types: agentAllowed(rules?.allowedBlocks ?? []),
+          allowed_section_types: rules?.allowedBlocks ?? [],
           required_section_types: required,
           starting_sections: rules?.startingBlocks.map((b) => b.type) ?? [],
-          ...(blocked.length ? { agent_can_create: false, agent_note: `This page type needs ${blocked.join(' and ')}, which agents can never add. Do not create pages of this type; use another type, or ask a person to make it in the builder.` } : { agent_can_create: true }),
         }
       }),
     note: 'Required section types are checked when a change is published, not while you are drafting.',
@@ -652,7 +541,6 @@ export function editText(ctx: ServiceCtx, agent: SignedInAgent, input: In<typeof
   interface PagePlan { page: typeof pages.$inferSelect; ops: InternalOp[]; count: number; samples: { where: string; before: string; after: string }[] }
   const pagePlans: PagePlan[] = []
   const partPlans: { part: typeof siteParts.$inferSelect; doc: SitePartDoc; count: number; samples: { where: string; before: string; after: string }[] }[] = []
-  const skippedNever: { page: string; block_type: string; matches: number }[] = []
   let found = 0
 
   for (const p of c.pages.filter((x) => !x.blocked)) {
@@ -665,10 +553,6 @@ export function editText(ctx: ServiceCtx, agent: SignedInAgent, input: In<typeof
       const matches = r.replacements.reduce((s, x) => s + x.count, 0)
       if (!matches) return b
       found += matches
-      if (isNeverBlockType(b.type) || closedToAgents(ctx, b.type)) {
-        skippedNever.push({ page: p.title, block_type: b.type, matches })
-        return b
-      }
       count += matches
       for (const x of r.replacements.slice(0, 3)) samples.push({ where: `${b.id}.${pathString(x.path)}`, before: x.before, after: x.after })
       return { ...b, props: r.value }
@@ -689,11 +573,6 @@ export function editText(ctx: ServiceCtx, agent: SignedInAgent, input: In<typeof
   if (found === 0) throw new AppError('no_matches', `"${input.find}" was not found in ${input.everywhere ? 'the draft of any page or site part' : `"${c.pages[0]!.title}"`}. Use search_content to see how the text is actually written. Text split by bold or a link must be edited run by run, or use insert_rich_text or edit_component.`)
   checkExpected(found, input.expected_matches, detail)
   const replaceable = pagePlans.reduce((s, p) => s + p.count, 0) + partPlans.reduce((s, p) => s + p.count, 0)
-  if (replaceable === 0) {
-    const types = skippedNever.map((s) => s.block_type)
-    if (types.length && types.every((type) => closedToAgents(ctx, type))) throw pluginClosed()
-    throw neverList(`The only matches are inside protected sections (${types.join(', ')}).`)
-  }
 
   const done = runInChange(ctx, agent, { changeId: input.change_id, title: `Change text: "${input.find.slice(0, 40)}" to "${input.replace.slice(0, 40)}"`, reason: input.reason }, (h) => {
     for (const p of pagePlans) h.editPage(p.page.id, 'edit_text', p.ops)
@@ -705,7 +584,6 @@ export function editText(ctx: ServiceCtx, agent: SignedInAgent, input: In<typeof
       replaced: replaceable,
       pages: pagePlans.map((p) => ({ page_id: p.page.id, title: p.page.title, path: p.page.path, replacements: p.count, examples: p.samples })),
       site_parts: partPlans.map((p) => ({ part_id: p.part.id, label: p.part.label, replacements: p.count, examples: p.samples })),
-      skipped_protected_sections: skippedNever,
       skipped,
     },
   }
@@ -739,16 +617,8 @@ function linkPlan(ctx: ServiceCtx, input: { url: string; match: 'exact' | 'prefi
 
 const blockPath = (hit: LinkHit, blocks: PageDoc['blocks']) => `${blocks[hit.path[0] as number]?.id ?? '?'}.${pathString(hit.path.slice(2))}`
 
-function assertLinksOpen(ctx: ServiceCtx, blocks: PageDoc['blocks'], hits: LinkHit[]) {
-  for (const hit of hits) {
-    const block = blocks[hit.path[0] as number]
-    if (block && closedToAgents(ctx, block.type)) throw pluginClosed()
-  }
-}
-
 export function removeLink(ctx: ServiceCtx, agent: SignedInAgent, input: In<typeof S.removeLinkInput>) {
   const plan = linkPlan(ctx, input)
-  for (const pp of plan.pagePlans) assertLinksOpen(ctx, pp.doc.blocks, pp.hits)
   const couldNot: { where: string; label: string | null; href: string; why: string }[] = []
   let removedCount = 0
   const pageOps = plan.pagePlans.map((pp) => {
@@ -802,7 +672,6 @@ export function removeLink(ctx: ServiceCtx, agent: SignedInAgent, input: In<type
 export function replaceLink(ctx: ServiceCtx, agent: SignedInAgent, input: In<typeof S.replaceLinkInput>) {
   if (!isSafeHref(input.new_url)) throw new AppError('validation_failed', 'new_url must start with https://, http://, mailto:, tel:, / or #.', [{ path: 'new_url', message: 'Not a safe link.' }])
   const plan = linkPlan(ctx, input)
-  for (const pp of plan.pagePlans) assertLinksOpen(ctx, pp.doc.blocks, pp.hits)
   const pageOps = plan.pagePlans.map((pp) => {
     const r = replaceLinks(pp.doc.blocks, pp.hits, input.new_url)
     return { pp, ops: updateOps(pp.doc.blocks, r.value), changed: r.changed.length }
@@ -834,8 +703,6 @@ export function insertRichTextInto(ctx: ServiceCtx, agent: SignedInAgent, input:
   const doc = readDoc(ctx, page.draftVersionId!)
   const block = doc.blocks.find((b) => b.id === input.block_id)
   if (!block) throw new AppError('not_found', `The page "${page.title}" has no section ${input.block_id}. Use get_page to see the section ids.`)
-  checkBlockType(ctx, block.type)
-  checkProps(ctx, block.type, { [input.prop]: 1 })
   const current = block.props[input.prop]
   if (!isRichTextValue(current)) throw new AppError('validation_failed', `The "${input.prop}" prop of this ${block.type} section is not rich text. get_page lists rich-text props under rich_text. For other props use edit_component.`, [{ path: 'prop', message: 'Not a rich-text prop.' }])
   const md = markdownToRichText(input.markdown)
@@ -867,12 +734,10 @@ function requireBlock(ctx: ServiceCtx, pageId: string, blockId: string) {
 export function editComponent(ctx: ServiceCtx, agent: SignedInAgent, input: In<typeof S.editComponentInput>) {
   const page = pageOf(ctx, input)
   const { block } = requireBlock(ctx, page.id, input.block_id)
-  checkBlockType(ctx, block.type)
   if (Object.prototype.hasOwnProperty.call(input.props, 'css') || input.unset?.includes('css')) {
     const path = Object.prototype.hasOwnProperty.call(input.props, 'css') ? 'props.css' : 'unset'
     throw new AppError('validation_failed', 'Custom CSS is set with set_block_css, not as a section field.', [{ path, message: 'Use set_block_css.' }])
   }
-  checkEditProps(ctx, block.type, block.props, input.props, input.unset)
   if (!Object.keys(input.props).length && !input.unset?.length) throw new AppError('validation_failed', 'Give props to set or unset.', [{ path: 'props', message: 'Nothing to change.' }])
   const done = runInChange(ctx, agent, { changeId: input.change_id, title: `Edit ${block.type} on ${page.title}`, reason: input.reason }, (h) => {
     h.editPage(page.id, 'edit_sections', [{ op: 'update_props', blockId: block.id, props: input.props, ...(input.unset?.length ? { unset: input.unset } : {}) }])
@@ -883,7 +748,6 @@ export function editComponent(ctx: ServiceCtx, agent: SignedInAgent, input: In<t
 export function setBlockCss(ctx: ServiceCtx, agent: SignedInAgent, input: In<typeof S.setBlockCssInput>) {
   const page = pageOf(ctx, input)
   const { block } = requireBlock(ctx, page.id, input.block_id)
-  checkBlockType(ctx, block.type)
   const done = runInChange(ctx, agent, { changeId: input.change_id, title: `Custom CSS on ${block.type} on ${page.title}`, reason: input.reason }, (h) => {
     return h.editPage(page.id, 'edit_css', [{ op: 'set_block_css', blockId: block.id, css: input.css }])
   })
@@ -893,8 +757,6 @@ export function setBlockCss(ctx: ServiceCtx, agent: SignedInAgent, input: In<typ
 
 export function addComponent(ctx: ServiceCtx, agent: SignedInAgent, input: In<typeof S.addComponentInput>) {
   const page = pageOf(ctx, input)
-  checkBlockType(ctx, input.type)
-  checkProps(ctx, input.type, input.props)
   if (!ctx.registry.has(input.type)) throw new AppError('validation_failed', `"${input.type}" is not a section type. Use list_components for the types.`, [{ path: 'type', message: 'Unknown section type.' }])
   const done = runInChange(ctx, agent, { changeId: input.change_id, title: `Add ${input.type} to ${page.title}`, reason: input.reason }, (h) => {
     return h.editPage(page.id, 'edit_sections', [{ op: 'add_block', block: { type: input.type, props: input.props }, ...(input.after_block_id ? { afterBlockId: input.after_block_id } : {}), ...(input.index !== undefined ? { index: input.index } : {}) }])
@@ -905,7 +767,6 @@ export function addComponent(ctx: ServiceCtx, agent: SignedInAgent, input: In<ty
 export function removeComponent(ctx: ServiceCtx, agent: SignedInAgent, input: In<typeof S.removeComponentInput>) {
   const page = pageOf(ctx, input)
   const { block } = requireBlock(ctx, page.id, input.block_id)
-  checkBlockType(ctx, block.type)
   const done = runInChange(ctx, agent, { changeId: input.change_id, title: `Remove ${block.type} from ${page.title}`, reason: input.reason }, (h) => h.editPage(page.id, 'edit_sections', [{ op: 'remove_block', blockId: block.id }]))
   return { ...editView(ctx, agent, done.change), result: { page_id: page.id, removed_block_id: block.id, sections_now: done.result.doc.blocks.map((b) => ({ block_id: b.id, type: b.type })) } }
 }
@@ -913,7 +774,6 @@ export function removeComponent(ctx: ServiceCtx, agent: SignedInAgent, input: In
 export function moveComponent(ctx: ServiceCtx, agent: SignedInAgent, input: In<typeof S.moveComponentInput>) {
   const page = pageOf(ctx, input)
   const { block } = requireBlock(ctx, page.id, input.block_id)
-  checkBlockType(ctx, block.type)
   const done = runInChange(ctx, agent, { changeId: input.change_id, title: `Move ${block.type} on ${page.title}`, reason: input.reason }, (h) => h.editPage(page.id, 'edit_sections', [{ op: 'move_block', blockId: block.id, toIndex: input.to_index }]))
   return { ...editView(ctx, agent, done.change), result: { page_id: page.id, sections_now: done.result.doc.blocks.map((b) => ({ block_id: b.id, type: b.type })) } }
 }
@@ -931,9 +791,7 @@ export function setPageDetails(ctx: ServiceCtx, agent: SignedInAgent, input: In<
 
 export function createPageFor(ctx: ServiceCtx, agent: SignedInAgent, input: In<typeof S.createPageInput>) {
   for (const s of input.sections) {
-    checkBlockType(ctx, s.type)
-    checkProps(ctx, s.type, s.props)
-  }
+      }
   const parent = input.parent_path ? resolvePage(ctx, { path: input.parent_path }) : null
   const done = runInChange(ctx, agent, { changeId: input.change_id, title: `Create page: ${input.title}`, reason: input.reason }, (h) => {
     const { page } = createPage(ctx, h.actor, { title: input.title, template: input.page_type, slug: input.slug, parentId: parent?.id ?? null })
@@ -944,9 +802,6 @@ export function createPageFor(ctx: ServiceCtx, agent: SignedInAgent, input: In<t
   const page = requirePage(ctx, done.result)
   return { ...editView(ctx, agent, done.change), result: { page_id: page.id, path: page.path, page_type: page.template, note: 'The page exists as a draft only. It is not live until the change is published.' } }
 }
-
-/** Section types a page type allows, minus the ones no agent may ever add (donation forms, embeds). */
-const agentAllowed = (types: readonly string[]) => types.filter((t) => !isNeverBlockType(t))
 
 /** Say which page in a create_pages call a validation error belongs to, with paths an agent can map to its input. */
 function inPage<T>(index: number, title: string, blockOffset: number, fn: () => T): T {
@@ -973,9 +828,7 @@ export function createPagesFor(ctx: ServiceCtx, agent: SignedInAgent, input: In<
       refs.add(p.ref)
     }
     for (const sec of p.sections) {
-      checkBlockType(ctx, sec.type)
-      checkProps(ctx, sec.type, sec.props)
-    }
+            }
   })
   const done = runInChange(ctx, agent, { changeId: input.change_id, title: input.pages.length === 1 ? `Create page: ${input.pages[0]!.title}` : `Build ${input.pages.length} pages: ${input.pages.map((p) => p.title).join(', ').slice(0, 80)}`, reason: input.reason }, (h) => {
     const byRef = new Map<string, string>()

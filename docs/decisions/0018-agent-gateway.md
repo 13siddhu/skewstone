@@ -23,7 +23,7 @@ Three things made this a decision rather than a feature:
 
 **Decision order, fixed and documented:** a matching deny rule refuses; then the *floor* (below) forces a person; then always-allow; then per-action publish rules; anything else goes to review.
 
-**The floor and the never-list are not configurable.**
+**Superseded 2 Dec 2026: the floor and the never-list are gone.** See the amendment below and [ADR 0005](0005-rollback-and-approval.md). What follows is the original design, kept for history.
 - Never-list, refused even as a draft: `DonationEmbed` and `Embed` sections, the props `embed`, `source` and `campaignId`; and everything outside page content (theme, users, tokens, secrets, code and scripts, and settings other than the AI personality). `update_soul` proposes a new personality and a person applies it. Other settings still have no tool.
 - Floor, always a person even with always-allow: the change touches a money section (`ImpactTiers`, `DonationProgress`, `MatchBanner`); the page or part has someone else's unpublished work; the standard submission checks fail.
 
@@ -33,7 +33,7 @@ Three things made this a decision rather than a feature:
 
 **Tokens** are random 256-bit secrets starting `sbt_`, stored only as a SHA-256 hash, shown once. A token has an owner (an admin), an access level (`read` or `draft`), rules, rate limits, an optional expiry and IP allow-list, and can be paused, revoked or put in always-allow. A token acts as its owner but cannot manage tokens, users or settings, and cannot do anything a rule or the never-list forbids. It may propose the AI personality; a person must approve that, and a deny rule with actions * refuses the proposal. There is one kill switch for all agents.
 
-**Safety nets.** Per-token rate limits (defaults 120 reads and 30 edits a minute, 10 publishes an hour and 30 a day) kept in SQLite. Three blocked attempts (deny rule, never-list, forbidden) in ten minutes pause the token and notify the owner. Every blocked attempt is audited. An agent cannot edit a page that is waiting for a person's approval (that would withdraw their review).
+**Safety nets.** Per-token rate limits (defaults 120 reads and 30 edits a minute, 10 publishes an hour and 30 a day) kept in SQLite. Three blocked attempts (deny rule, forbidden; the never-list was removed 2 Dec 2026) in ten minutes pause the token and notify the owner. Every blocked attempt is audited. An agent cannot edit a page that is waiting for a person's approval (that would withdraw their review).
 
 **Undo.** `undo_change` rebuilds the pre-change content as a new change that goes through the same rules (so a token needs an `undo_change` rule to undo by itself). It is refused if anyone has published over the change since. An admin can undo any agent change in one call (`POST /api/v1/agent/changes/:id/undo`); that publishes at once and is not held to the token's rules.
 
@@ -70,7 +70,7 @@ Spencer reviewed the gateway and made two decisions.
    - **Stored as its own flag** (`always_allow_permanent`, migration 0004), not as a far-future date, so it cannot be mistaken for a timed one and cannot silently end.
    - **Revocable:** switching it off (API `DELETE`, or `agent-token.ts always-allow-off`) or revoking the token clears it. Both are audited (`agent.token.always_allow_on` with `permanent: true`, `agent.token.always_allow_off` with `wasPermanent`).
    - **Visible as permanent:** `alwaysAllow: { permanent: true, until: null }` in the token list, `ALWAYS-ALLOW: PERMANENT (no end date)` in the command line list, and `you.always_allow` plus `you.always_allow_meaning` for the AI.
-   - **Nothing else widens.** The decision order is unchanged. Deny rules, the never-list (donation forms and embeds, embed props), the floor (money sections, someone else's unpublished work, failing checks), rate limits, the IP list, the token's own expiry and the kill switch all still win over it. A test covers each.
+   - **Nothing else widens.** The decision order is unchanged. Deny rules, rate limits, the IP list, the token's own expiry and the kill switch all still win over it. A test covers each.
    - **Cost accepted:** a permanent token can publish any wording or link change that no rule covers, with no one reading it first, until someone turns it off. The mitigations are the floor, the audit log, the owner and admin notification on every publish, one-call undo, and the advice to prefer timed and to keep deny rules on legal pages.
 
 ## Amendment, 2 December 2026: a token is its owner, and rules only narrow
@@ -79,7 +79,8 @@ Superseded by this amendment: the decision order (floor, always-allow, publish r
 
 - **A token acts as its owner**, through the same core services and the same `can` as the UI and the AI assistant. `publish_change` publishes. Audit: `publish.requested` with `via: "token"`, `agent.change.published`, and the owner and admins are notified.
 - **Rules only narrow.** A `deny` rule refuses an action on a page or part when the draft is made. `publish` and `review` rules, and their limits, parse for old data and are dropped on save. Presets are deny rules (`takedown`, `copy-editor`), or none (`drafts`, now "same as its owner").
-- **Kept:** the never-list (security against prompt injection, the one place an agent has less than its owner), rate limits (reads, edits, publishes), auto-pause after three blocked attempts in ten minutes, the pause-all kill switch, and one-call undo. A person still approves `update_soul` and `propose_plugin`.
+- **Never-list removed (2 Dec 2026, "no gates for AI").** An agent has exactly its owner's access, narrowed only by deny rules. Donation forms, embeds and bound props are ordinary sections for it. The former never-list is now `good_practice` hints in `get_site` and the MCP instructions. Theme, settings, users, tokens and site-wide code still have no agent tool.
+- **Kept:** rate limits (reads, edits, publishes), auto-pause after three blocked attempts in ten minutes, the pause-all kill switch, and one-call undo. A person still approves `update_soul` and `propose_plugin`.
 - **Process is a hint.** The server instructions and the descriptions of `publish_change`, `undo_change`, `create_pages`, `remove_link`, `remove_component`, `remove_menu_item`, `edit_text` and `replace_link` say, as "not enforced, just good practice", to show the person a preview and get a yes before a big change, several pages, a delete or a bulk edit. Nothing checks it. `tests/agent-mcp.test.ts` asserts the hints exist.
 - **Data:** migration 0008 moves `review` changes to `open` and clears always-allow. The always-allow API, dialog and CLI commands are removed.
 

@@ -45,7 +45,7 @@ function open(key: Tab) {
       </template>
     </SettingsNav>
     <SettingsDemoNotice />
-    <p class="mb-4 max-w-2xl text-gray-600 dark:text-gray-400">Let an AI assistant read this site and make changes, within limits you set. Everything it drafts waits for a person unless a rule says it may go live. Donation forms and embeds can never be touched.</p>
+    <p class="mb-4 max-w-2xl text-gray-600 dark:text-gray-400">Let an AI assistant read this site and make changes, within limits you set. It acts as you, with exactly your access, and can draft and publish whatever you can. Add deny rules to narrow it. Nothing is held for approval.</p>
     <nav class="mb-6 flex flex-wrap gap-1 border-b border-gray-200 dark:border-gray-700" aria-label="Agents sections">
       <button
         v-for="t in TABS"

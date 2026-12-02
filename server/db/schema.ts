@@ -428,7 +428,7 @@ export const pageBriefs = sqliteTable(
 )
 
 
-export const AGENT_CHANGE_STATUSES = ['open', 'review', 'publishing', 'published', 'discarded', 'undone', 'failed'] as const
+export const AGENT_CHANGE_STATUSES = ['open', 'publishing', 'published', 'discarded', 'undone', 'failed'] as const
 export type AgentChangeStatus = (typeof AGENT_CHANGE_STATUSES)[number]
 
 /** A token an outside agent (Claude, ChatGPT, a script) signs in with. The secret is stored only as a SHA-256 hash. See ADR 0018. */
@@ -488,8 +488,8 @@ export const SOUL_PROPOSAL_STATUSES = ['pending', 'approved', 'rejected', 'super
 export type SoulProposalStatus = (typeof SOUL_PROPOSAL_STATUSES)[number]
 
 /**
- * A proposed AI personality waiting for a person. Not a publishable change: rules and always-allow
- * cannot apply it. At most one pending row per token.
+ * A proposed AI personality waiting for a person. Not a publishable change: nothing a token can do
+ * applies it. At most one pending row per token.
  */
 export const agentSoulProposals = sqliteTable(
   'agent_soul_proposals',

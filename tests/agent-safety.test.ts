@@ -1,16 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { eq } from 'drizzle-orm'
 import { agentCalls, agentTokens, auditEvents, reviews } from '../server/db/schema'
-import { callOperation } from '../server/services/agent/operations'
+import { ERROR_CATALOG, callOperation } from '../server/services/agent/operations'
 import * as G from '../server/services/agent/gateway'
 import { adminUndoChange } from '../server/services/agent/admin'
-import { authenticateAgent, createAgentToken, disableAlwaysAllow, enableAlwaysAllow, listAgentTokens, revokeAgentToken, setAgentsPaused, updateAgentToken } from '../server/services/agent/tokens'
+import { authenticateAgent, createAgentToken, listAgentTokens, revokeAgentToken, setAgentsPaused, updateAgentToken } from '../server/services/agent/tokens'
 import { applyPageOps, getPage, readDoc, requirePage } from '../server/services/pages'
-import { approveReview, sendBackReview, submitPage } from '../server/services/reviews'
 import { createSitePart } from '../server/services/site-parts'
-import { PASSWORD_FOR_TESTS } from './agent-helpers'
 import { PUBLISH_ALL, SIGNUP, addToken, code, drain, world, type World } from './agent-helpers'
 import { EMB, IMG } from './helpers'
+import { publishPage } from '../server/services/publish-now'
 
 const call = (w: World, name: string, input: Record<string, unknown>, agent = w.agent) => callOperation(w.ctx, agent, name, input) as any
 const REASON = 'Testing the agent gateway'
@@ -65,148 +64,84 @@ describe('tokens', () => {
     expect(await code(() => createAgentToken(w.ctx, w.admin, { name: 'bad ip', ipAllow: ['not-an-ip'] }))).toBe('validation_failed')
   })
 
-  it('needs the site name and the admin password for always-allow, and it expires', async () => {
-    const w = await world([])
-    expect(await code(() => enableAlwaysAllow(w.ctx, w.admin, w.tokenId, { days: 1, siteName: 'Wrong', password: PASSWORD_FOR_TESTS }))).toBe('validation_failed')
-    expect(await code(() => enableAlwaysAllow(w.ctx, w.admin, w.tokenId, { days: 1, siteName: 'Test charity', password: 'not it' }))).toBe('forbidden')
-    expect(await code(() => enableAlwaysAllow(w.ctx, w.admin, w.tokenId, { days: 9, siteName: 'Test charity', password: PASSWORD_FOR_TESTS }))).toBe('validation_failed')
-    enableAlwaysAllow(w.ctx, w.admin, w.tokenId, { days: 1, siteName: 'Test charity', password: PASSWORD_FOR_TESTS })
-    const agent = authenticateAgent(w.ctx, w.secret, null)
-    const r = removeAll(w, agent)
-    expect(r.if_you_publish.outcome).toBe('goes_live')
-    expect(r.if_you_publish.always_allow).toBe(true)
-    w.clock.advance(25 * 3600_000)
-    expect(call(w, 'preview_change', { change_id: r.change.id }, authenticateAgent(w.ctx, w.secret, null)).if_you_publish.outcome).toBe('goes_to_review')
-  })
-})
-
-describe('permanent always-allow', () => {
-  const ON = { siteName: 'Test charity', password: PASSWORD_FOR_TESTS }
-  const youOf = (w: World) => G.getSite(w.ctx, authenticateAgent(w.ctx, w.secret, null)).you
-
-  it('needs the same site name and password, and exactly one of days or permanent', async () => {
-    const w = await world([])
-    expect(await code(() => enableAlwaysAllow(w.ctx, w.admin, w.tokenId, { permanent: true, siteName: 'Wrong', password: PASSWORD_FOR_TESTS }))).toBe('validation_failed')
-    expect(await code(() => enableAlwaysAllow(w.ctx, w.admin, w.tokenId, { permanent: true, siteName: 'Test charity', password: 'not it' }))).toBe('forbidden')
-    expect(await code(() => enableAlwaysAllow(w.ctx, w.admin, w.tokenId, { ...ON }))).toBe('validation_failed')
-    expect(await code(() => enableAlwaysAllow(w.ctx, w.admin, w.tokenId, { days: 3, permanent: true, ...ON }))).toBe('validation_failed')
-    expect(await code(() => enableAlwaysAllow(w.ctx, w.editor, w.tokenId, { permanent: true, ...ON }))).toBe('forbidden')
-    expect(await code(() => enableAlwaysAllow(w.ctx, w.agent.actor, w.tokenId, { permanent: true, ...ON }))).toBe('forbidden')
-    expect(youOf(w).always_allow).toBeNull()
-    expect(w.ctx.db.select().from(auditEvents).all().map((e) => e.action)).not.toContain('agent.token.always_allow_on')
+  it('has no always-allow and no publish rules: old ones are dropped on save, and old stored switches do nothing', async () => {
+    const w = await world([{ label: 'Old publish-all', actions: '*', result: 'publish' }, { label: 'Old review', actions: ['edit_css'], result: 'review' }])
+    expect(listAgentTokens(w.ctx, w.admin).find((x) => x.id === w.tokenId)!.rules).toEqual([])
+    // Old databases may still hold a permanent always-allow. It is cleared by migration 0008 and ignored if it is not.
+    w.ctx.db.update(agentTokens).set({ alwaysAllowPermanent: true }).where(eq(agentTokens.id, w.tokenId)).run()
+    const you = G.getSite(w.ctx, authenticateAgent(w.ctx, w.secret, null)).you as Record<string, unknown>
+    expect(you.always_allow).toBeUndefined()
+    expect(you.can_publish_by_yourself).toBeUndefined()
+    expect(you.access_meaning).toMatch(/whatever they can do/)
+    expect(listAgentTokens(w.ctx, w.admin)[0]).not.toHaveProperty('alwaysAllow')
   })
 
-  it('has no end date, shows as permanent in listings and to the agent, and is audited', async () => {
-    const w = await world([])
-    const t = enableAlwaysAllow(w.ctx, w.admin, w.tokenId, { permanent: true, ...ON })
-    expect(t.alwaysAllow).toEqual({ permanent: true, until: null })
-    w.clock.advance(400 * 24 * 3600_000)
-    expect(listAgentTokens(w.ctx, w.admin).find((x) => x.id === w.tokenId)!.alwaysAllow).toEqual({ permanent: true, until: null })
-    const you = youOf(w)
-    expect(you.always_allow).toEqual({ permanent: true, until: null })
-    expect(you.always_allow_meaning).toMatch(/no end date/i)
-    expect(you.can_publish_by_yourself).toBe(true)
-    const r = removeAll(w, authenticateAgent(w.ctx, w.secret, null))
-    expect(r.if_you_publish.outcome).toBe('goes_live')
-    expect(r.if_you_publish.always_allow).toBe(true)
-    const on = w.ctx.db.select().from(auditEvents).all().find((e) => e.action === 'agent.token.always_allow_on')!
-    expect(on.details).toMatchObject({ permanent: true, until: null })
-  })
-
-  it('is revocable: switching it off, replacing it with a timed one, or revoking the token ends it', async () => {
-    const w = await world([])
-    enableAlwaysAllow(w.ctx, w.admin, w.tokenId, { permanent: true, ...ON })
-    disableAlwaysAllow(w.ctx, w.admin, w.tokenId)
-    expect(youOf(w).always_allow).toBeNull()
-    expect(removeAll(w, authenticateAgent(w.ctx, w.secret, null)).if_you_publish.outcome).toBe('goes_to_review')
-    const off = w.ctx.db.select().from(auditEvents).all().find((e) => e.action === 'agent.token.always_allow_off')!
-    expect(off.details).toMatchObject({ wasPermanent: true })
-    enableAlwaysAllow(w.ctx, w.admin, w.tokenId, { permanent: true, ...ON })
-    enableAlwaysAllow(w.ctx, w.admin, w.tokenId, { days: 2, ...ON })
-    expect(youOf(w).always_allow).toMatchObject({ permanent: false })
-    w.clock.advance(3 * 24 * 3600_000)
-    expect(youOf(w).always_allow).toBeNull()
-    enableAlwaysAllow(w.ctx, w.admin, w.tokenId, { permanent: true, ...ON })
-    revokeAgentToken(w.ctx, w.admin, w.tokenId)
-    const row = w.ctx.db.select().from(agentTokens).where(eq(agentTokens.id, w.tokenId)).get()!
-    expect(row.alwaysAllowPermanent).toBe(false)
-    expect(listAgentTokens(w.ctx, w.admin).find((x) => x.id === w.tokenId)!.alwaysAllow).toBeNull()
-  })
-
-  it('still loses to the never-list, the floor and deny rules', async () => {
+  it('still loses to deny rules', async () => {
     const w = await world([{ label: 'Hands off the menu', actions: '*', targets: { siteParts: ['menu'] }, result: 'deny' }])
-    enableAlwaysAllow(w.ctx, w.admin, w.tokenId, { permanent: true, ...ON })
-    const agent = authenticateAgent(w.ctx, w.secret, null)
-    expect(await code(() => call(w, 'add_component', { path: '/events', type: 'DonationEmbed', props: { embed: EMB }, reason: REASON }, agent))).toBe('never_list')
-    const money = call(w, 'add_component', { path: '/events', type: 'MatchBanner', props: w.ctx.registry.get('MatchBanner')!.sample, reason: REASON }, agent)
-    expect(money.if_you_publish.outcome).toBe('goes_to_review')
-    expect(money.if_you_publish.reasons.join(' ')).toMatch(/money section/)
-    expect(await code(() => removeAll(w, agent))).toBe('rule_denied')
+    expect(await code(() => removeAll(w))).toBe('rule_denied')
   })
 })
 
-describe('draft first, live only by rule or by a person', () => {
-  it('keeps live untouched until published, and sends to a person when no rule allows', async () => {
+describe('draft first, then live as the person the token acts for', () => {
+  it('keeps live untouched until published, then publishes directly: there is no review step', async () => {
     const w = await world([])
     const r = removeAll(w)
-    expect(r.if_you_publish.outcome).toBe('goes_to_review')
+    expect(r.if_you_publish.outcome).toBe('goes_live')
+    expect(r.next_steps.join(' ')).toMatch(/not a rule|suggestion/)
     expect(live(w)).toContain(SIGNUP)
     expect(draft(w)).not.toContain(SIGNUP)
     const p = call(w, 'publish_change', { change_id: r.change.id })
-    expect(p.result).toMatchObject({ published: false, sent_for_review: true })
-    expect(p.change.status).toBe('review')
-    expect(live(w)).toContain(SIGNUP)
-
-    // A person approves.
-    const review = w.ctx.db.select().from(reviews).all().find((x) => x.state === 'pending' && x.targetId === w.pageId)!
-    expect(review.note).toMatch(/Sent by agent "Claude at 3am"/)
-    approveReview(w.ctx, w.approver, review.id, { versionId: review.versionId })
-    const menuReview = w.ctx.db.select().from(reviews).all().find((x) => x.state === 'pending' && x.targetType === 'site_part')!
-    approveReview(w.ctx, w.approver, menuReview.id, { versionId: menuReview.versionId })
+    expect(p.result).toEqual({ published: true })
+    expect(p.change.status).toBe('publishing')
+    expect(p.result.sent_for_review).toBeUndefined()
     await drain(w)
     expect(call(w, 'get_change', { change_id: r.change.id }).change.status).toBe('published')
     expect(live(w)).not.toContain(SIGNUP)
   })
 
-  it('returns a change to open with the reviewer feedback when it is sent back', async () => {
+  it('has no request_publish, approve or review tool', async () => {
     const w = await world([])
     const r = removeAll(w)
-    call(w, 'request_publish', { change_id: r.change.id, note: 'Please check' })
-    const review = w.ctx.db.select().from(reviews).all().find((x) => x.state === 'pending' && x.targetId === w.pageId)!
-    sendBackReview(w.ctx, w.approver, review.id, 'Keep the menu item')
-    const again = call(w, 'get_change', { change_id: r.change.id })
-    expect(again.change.status).toBe('open')
-    expect(again.feedback_from_reviewer).toBe('Keep the menu item')
+    expect(await code(() => call(w, 'request_publish', { change_id: r.change.id, note: 'Please check' }))).toBe('not_found')
+    expect(await code(() => call(w, 'approve_change', { change_id: r.change.id }))).toBe('not_found')
   })
 
-  it('records approval by rule in the audit log and on the review', async () => {
+  it('records the publish in the audit log and on the publish record, as the owner, via a token', async () => {
     const w = await world()
     const r = removeAll(w)
     call(w, 'publish_change', { change_id: r.change.id })
-    const rv = w.ctx.db.select().from(reviews).all().filter((x) => x.decisionComment?.startsWith('Approved by rule'))
+    const rv = w.ctx.db.select().from(reviews).all().filter((x) => x.decisionComment?.startsWith('Published by agent token'))
     expect(rv.length).toBe(2)
     expect(rv[0]!.decidedBy).toBe(`agent:${w.tokenId}`)
-    const actions = w.ctx.db.select().from(auditEvents).all().map((e) => e.action)
-    expect(actions).toContain('review.approved_by_rule')
+    expect(rv[0]!.submittedBy).toBe(w.admin.id)
+    const events = w.ctx.db.select().from(auditEvents).all()
+    const actions = events.map((e) => e.action)
+    expect(actions).toContain('agent.change.published')
     expect(actions).toContain('agent.change.edited')
+    const publishes = events.filter((e) => e.action === 'publish.requested')
+    // The world's own setup published twice as people; the token's two publishes are marked via 'token'.
+    expect(publishes.map((e) => (e.details as { via?: string }).via)).toEqual(['human', 'human', 'token', 'token'])
+    for (const e of publishes.filter((x) => (x.details as { via?: string }).via === 'token')) expect(e.actorId).toBe(w.admin.id)
   })
 
-  it('cannot edit a page that is waiting for a person, unless asked to skip it', async () => {
+  it('cannot edit a page that is being published, unless asked to skip it', async () => {
     const w = await world()
     applyPageOps(w.ctx, w.editor, w.pageId, requirePage(w.ctx, w.pageId).draftRevision, [{ op: 'set_seo', description: 'Changed by a person' }])
-    submitPage(w.ctx, w.editor, w.pageId)
+    publishPage(w.ctx, w.approver, w.pageId)
     expect(await code(() => removeAll(w))).toBe('invalid_state')
     const r = removeAll(w, w.agent, { skip_blocked: true })
     expect(r.result.skipped.length).toBe(1)
     expect(r.change.targets.map((t: any) => t.type)).toEqual(['site_part'])
   })
 
-  it('will not let a rule publish over someone else’s unpublished work', async () => {
+  it('publishes the whole draft, someone else’s unpublished work included, exactly as the Publish button does', async () => {
     const w = await world(PUBLISH_ALL)
     applyPageOps(w.ctx, w.editor, w.pageId, requirePage(w.ctx, w.pageId).draftRevision, [{ op: 'set_seo', description: 'Half-finished edit by a person' }])
     const r = removeAll(w)
-    expect(r.if_you_publish.outcome).toBe('goes_to_review')
-    expect(r.if_you_publish.reasons.join(' ')).toMatch(/unpublished changes/)
+    expect(r.if_you_publish.outcome).toBe('goes_live')
+    call(w, 'publish_change', { change_id: r.change.id })
+    await drain(w)
+    expect(live(w)).toContain('Half-finished edit by a person')
   })
 
   it('does not publish a change whose pages fail the submission checks', async () => {
@@ -217,21 +152,37 @@ describe('draft first, live only by rule or by a person', () => {
   })
 })
 
-describe('the never-list and the floor', () => {
-  it('refuses donation forms, embeds and bound props, and says it is final', async () => {
-    const w = await world(PUBLISH_ALL)
-    expect(await code(() => call(w, 'add_component', { path: '/events', type: 'DonationEmbed', props: { embed: EMB }, reason: REASON }))).toBe('never_list')
-    expect(await code(() => call(w, 'add_component', { path: '/events', type: 'Embed', props: {}, reason: REASON }))).toBe('never_list')
-    expect(await code(() => call(w, 'create_page', { title: 'X', page_type: 'standard', sections: [{ type: 'DonationEmbed', props: { embed: EMB } }], reason: REASON }))).toBe('never_list')
-    const hero = readDoc(w.ctx, requirePage(w.ctx, w.pageId).draftVersionId!).blocks.find((b) => b.type === 'Hero')!
-    expect(await code(() => call(w, 'edit_component', { page_id: w.pageId, block_id: hero.id, props: { campaignId: 'c1' }, reason: REASON }))).toBe('never_list')
-    expect(await code(() => call(w, 'edit_component', { page_id: w.pageId, block_id: hero.id, props: {}, unset: ['source'], reason: REASON }))).toBe('never_list')
-    expect(draft(w)).toBe(JSON.stringify(readDoc(w.ctx, requirePage(w.ctx, w.pageId).draftVersionId!)))
+describe('no never-list: an agent has exactly its owner’s access, narrowed only by deny rules', () => {
+  it('treats donation forms, embeds and bound props like any other section for its owner', async () => {
+    const w = await world()
+    const form = call(w, 'add_component', { path: '/events', type: 'DonationEmbed', props: { embed: EMB }, reason: REASON })
+    expect(form.change.status).toBe('open')
+    expect(form.if_you_publish.outcome).toBe('goes_live')
+    expect(draft(w)).toContain('DonationEmbed')
+    const page = call(w, 'create_page', { title: 'Give', page_type: 'standard', sections: [{ type: 'DonationEmbed', props: { embed: EMB } }], reason: REASON })
+    expect(page.change.status).toBe('open')
+    const pages = call(w, 'create_pages', { pages: [{ title: 'Give more', page_type: 'standard', sections: [{ type: 'DonationEmbed', props: { embed: EMB } }] }], reason: REASON })
+    expect(pages.change.status).toBe('open')
   })
 
-  it('pauses the token after three blocked attempts in ten minutes, and tells the owner', async () => {
-    const w = await world(PUBLISH_ALL)
-    for (let i = 0; i < 3; i++) expect(await code(() => call(w, 'add_component', { path: '/events', type: 'Embed', props: {}, reason: REASON }))).toBe('never_list')
+  it('publishes a change that touches a donation form, as its owner, with the same checks as a person', async () => {
+    const w = await world()
+    const r = call(w, 'add_component', { path: '/events', type: 'DonationEmbed', props: { embed: EMB }, reason: REASON })
+    call(w, 'publish_change', { change_id: r.change.id })
+    await drain(w)
+    expect(call(w, 'get_change', { change_id: r.change.id }).change.status).toBe('published')
+    expect(live(w)).toContain('DonationEmbed')
+  })
+
+  it('has no never_list error code and no never-list in get_site', async () => {
+    const w = await world()
+    expect(ERROR_CATALOG.map((e) => e.code)).not.toContain('never_list')
+    expect(call(w, 'get_site', {})).not.toHaveProperty('never_list')
+  })
+
+  it('pauses the token after three blocked attempts in ten minutes (a deny rule here), and tells the owner', async () => {
+    const w = await world([{ label: 'Hands off sections', actions: ['edit_sections'], result: 'deny' }])
+    for (let i = 0; i < 3; i++) expect(await code(() => call(w, 'add_component', { path: '/events', type: 'Embed', props: {}, reason: REASON }))).toBe('rule_denied')
     expect(w.ctx.db.select().from(agentCalls).all().filter((c) => c.kind === 'violation')).toHaveLength(3)
     expect(w.ctx.db.select().from(agentTokens).where(eq(agentTokens.id, w.tokenId)).get()!.status).toBe('paused')
     expect(await code(() => authenticateAgent(w.ctx, w.secret, null))).toBe('agent_paused')
@@ -240,14 +191,11 @@ describe('the never-list and the floor', () => {
     expect(actions.filter((a) => a === 'agent.call.blocked')).toHaveLength(3)
   })
 
-  it('lets a money section be drafted but never auto-published, even with always-allow', async () => {
-    const w = await world(PUBLISH_ALL)
-    enableAlwaysAllow(w.ctx, w.admin, w.tokenId, { days: 1, siteName: 'Test charity', password: PASSWORD_FOR_TESTS })
-    const agent = authenticateAgent(w.ctx, w.secret, null)
-    const r = call(w, 'add_component', { path: '/events', type: 'MatchBanner', props: w.ctx.registry.get('MatchBanner')!.sample, reason: REASON }, agent)
+  it('treats a money section like any other section: drafted, then published as the owner', async () => {
+    const w = await world()
+    const r = call(w, 'add_component', { path: '/events', type: 'MatchBanner', props: w.ctx.registry.get('MatchBanner')!.sample, reason: REASON })
     expect(r.change.status).toBe('open')
-    expect(r.if_you_publish.outcome).toBe('goes_to_review')
-    expect(r.if_you_publish.reasons.join(' ')).toMatch(/money section/)
+    expect(r.if_you_publish.outcome).toBe('goes_live')
   })
 
   it('honours a deny rule before any draft is made', async () => {
@@ -311,8 +259,8 @@ describe('undo and discard', () => {
     expect(await code(() => call(w, 'discard_change', { change_id: r.change.id }))).toBe('conflict')
   })
 
-  it('undoes a published change when a rule allows undo, and restores the menu too', async () => {
-    const w = await world([...PUBLISH_ALL])
+  it('undoes a published change straight away, and restores the menu too', async () => {
+    const w = await world()
     const r = removeAll(w)
     call(w, 'publish_change', { change_id: r.change.id })
     await drain(w)
@@ -326,18 +274,17 @@ describe('undo and discard', () => {
     expect(await code(() => call(w, 'undo_change', { change_id: r.change.id, reason: 'Again please' }))).toBe('invalid_state')
   })
 
-  it('sends an undo to a person when the token has no undo rule, and an admin can undo in one step', async () => {
-    const w = await world([{ label: 'Links', actions: ['remove_link'], result: 'publish' }])
+  it('refuses an undo only when a deny rule covers undo_change', async () => {
+    const w = await world([{ label: 'No undo', actions: ['undo_change'], result: 'deny' }])
     const r = removeAll(w)
     call(w, 'publish_change', { change_id: r.change.id })
     await drain(w)
-    const u = call(w, 'undo_change', { change_id: r.change.id, reason: 'The event is back on' })
-    expect(u.result.undo_sent_for_review).toBe(true)
+    expect(await code(() => call(w, 'undo_change', { change_id: r.change.id, reason: 'The event is back on' }))).toBe('rule_denied')
     expect(live(w)).not.toContain(SIGNUP)
   })
 
   it('lets an admin undo straight away, whatever the token’s rules', async () => {
-    const w = await world([{ label: 'Links', actions: ['remove_link'], result: 'publish' }])
+    const w = await world([{ label: 'No undo', actions: ['undo_change'], result: 'deny' }])
     const r = removeAll(w)
     call(w, 'publish_change', { change_id: r.change.id })
     await drain(w)

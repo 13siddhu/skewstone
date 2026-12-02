@@ -8,7 +8,7 @@ The AI panel is **contextual, not global**. There is no floating chat on every s
 
 - **Editors, approvers and admins:** on **New page with the assistant** (an interview started from the Pages list), **New page**, and **Edit page**.
 - **Admins:** also on **Templates** (page types) and **Brand and Design**.
-- **Nobody:** Site parts, the Pages list itself (the list only has an entry point to the interview), Media, Forms and embeds, Approvals, Settings. Site parts (header, footer, menus) are edited by hand. See [ADR 0012](decisions/0012-ai-panel-screens-v1.md).
+- **Nobody:** Site parts, the Pages list itself (the list only has an entry point to the interview), Media, Forms and embeds, Publish history, Settings. Site parts (header, footer, menus) are edited by hand. See [ADR 0012](decisions/0012-ai-panel-screens-v1.md).
 
 Each screen starts a task, and each task type gets its own tool set bound to the one thing being edited, filtered by role. A page edit session only has the page builder tools for that page, so it physically cannot change menus, templates, the header or footer, the brand or other pages. Admins get every task type, but an admin's page edit is locked to that page too. The tool table below is the page builder set used on New page and Edit page. See [12-ai-harness.md](12-ai-harness.md#task-scoped-tools).
 
@@ -24,7 +24,7 @@ From **Pages**, **New page with the assistant** runs a short structured intervie
 
 The planner and the editor assistant share one catalogue: every starter block has a purpose, when to use it, what it pairs with, when to avoid it, field guidance, a good example and a bad anti-pattern (see `shared/ai/block-guide.ts`). The planner also sees a worked example page for a campaign, a story, an evergreen/about page and an event. After the model returns a plan, the server fills in any missing recommended sections so a campaign is not left as only a hero, a story and a form. Unchecked sections are not added back at Build.
 
-The older "start a new_page chat session" path still exists on the editor and still cannot publish.
+The older "start a new_page chat session" path still exists on the editor and publishes like the task-scoped assistant (below).
 
 For edits to an existing page, it skips the questions and works on a new draft version.
 
@@ -49,15 +49,15 @@ The agent can only act through these. Each call is validated against the block s
 | `crop_media` | Propose a crop for an image slot (user approves) |
 | `preview_screenshot` | Render the draft and look at it (self-check) |
 | `run_checks` | Speed, accessibility and SEO checks on the draft |
-| `submit_for_review` | Mark the draft ready, with a summary of changes |
+| `publish` | Publish this session's target, as the person you act for, with their own rights and the same checks as the Publish button |
 
-The reference list, with the agent loop and limits, is in [12-ai-harness.md](12-ai-harness.md#tools). There is deliberately no tool to publish, run code, change the brand, write HTML or CSS, or load an arbitrary script.
+The reference list, with the agent loop and limits, is in [12-ai-harness.md](12-ai-harness.md#tools). There is deliberately no tool to run code, change the brand, write HTML or CSS, or load an arbitrary script.
 
 ## Guardrails
 
 - **Blocks only.** The model never produces markup. Output is JSON props, checked against schemas.
 - **Brand locked.** Colours, fonts and spacing come from tokens. The agent picks options, not values.
-- **Human approval.** Publishing needs a person with the approver role.
+- **Acts as its user.** The assistant publishes as the person who started the session, through the same core and the same permission check as a click. It never has more access than that person, and there are no approvers ([ADR 0005](decisions/0005-rollback-and-approval.md), second amendment 2 Dec 2026). Process is hinted in its prompt and tool descriptions (show a preview and get a yes before a big change), never enforced. Responsibility sits with the user.
 - **Versions.** Every agent change lands in a draft version and can be undone one step at a time.
 - **Embeds by name.** The agent picks a registered donation form, it never pastes embed code.
 - **Copy checks.** Length limits from the schemas, plus a check for placeholder text before review.
@@ -74,7 +74,7 @@ Draft. A user points at another site and asks for the same behaviour, for exampl
 2. **Describe it back.** It summarises what it found in plain words ("sticky header that shrinks on scroll, mega menu with three columns, slide-in menu on mobile") and checks that this is what the user meant.
 3. **Clean-room reimplementation.** It writes a **new variant of one of our own blocks** (for example a `Header` variant) from that description, using our block schema and styled only with our theme tokens. It does not copy their code, images, logos, icons, fonts or content.
 4. **Developer review.** A new block variant is code, so it does not go straight into the site. It is opened as a change to the site's own `site/` layer ([ADR 0006](decisions/0006-site-layer.md)), never to core, for developer review, accessibility and speed checks and tests, then added to the allowed block library.
-5. **Normal flow.** Once in the library, it is used like any other block: preview at desktop, tablet and mobile, then human approval before publish.
+5. **Normal flow.** Once in the library, it is used like any other block: preview at desktop, tablet and mobile, then publish it like any other block, as the person who installs it.
 
 This is the one place the agent produces code, and it never reaches the live site without a developer accepting it. The page-building agent still only assembles approved blocks.
 

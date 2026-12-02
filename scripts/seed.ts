@@ -31,7 +31,7 @@ const registry = createDefaultRegistry()
 const now = () => new Date()
 const log = (msg: string) => console.log(`seed: ${msg}`)
 
-const siteId = getOnlySite(db)?.id ?? createSite({ db, registry, now }, { name: process.env.SEED_SITE_NAME ?? 'Example charity', settings: { workflow: { selfApproval: false } } })
+const siteId = getOnlySite(db)?.id ?? createSite({ db, registry, now }, { name: process.env.SEED_SITE_NAME ?? 'Example charity' })
 const ctx: ServiceCtx = { db, siteId, registry, now }
 
 const email = (process.env.SEED_ADMIN_EMAIL ?? 'admin@example.org').toLowerCase()

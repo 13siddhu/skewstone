@@ -14,7 +14,7 @@ The product name is Skewstone. The repository, the package format and the signat
 
 `plugin.json` is the manifest. The id is a short name: a letter, then lowercase letters, numbers or hyphens. `version` is `1.2.3`. `sitebuilder` is a core range such as `>=0.1.0 <0.2.0`. `permissions` lists `blocks`, and `head` or `settings` only when the package uses those. `csp` lists https origins for images, frames, connections and fonts. Each list can be empty. A non-empty `script` list is refused.
 
-A block has a capitalised `type`, a version `v` starting at 1, a label, a category, a props schema, a template path, an example that matches the props, and an optional CSS path. `money: true` marks a block that shows an amount, so the agent floor treats it like a core money section. `agent.writable` and a short `describe` (200 characters at most) say whether an agent may draft the block.
+A block has a capitalised `type`, a version `v` starting at 1, a label, a category, a props schema, a template path, an example that matches the props, and an optional CSS path. `money: true` marks a block that shows an amount, so the block is labelled as one that shows an amount (nothing treats it differently for agents). `agent.writable`, `agentNever` and a short `describe` (200 characters at most) are the author's advice to an agent. They are shown to it as a hint ("not enforced, just good practice") and never refuse anything: an agent token has exactly its owner's access to plugin blocks.
 
 The stored type is `plugin-id/BlockType`. The official gift package is `gift-tiers` with block type `Tiers`, stored as `gift-tiers/Tiers`. That is a new plugin. It is not the core Gift picker.
 

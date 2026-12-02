@@ -101,11 +101,13 @@ describe('AI sessions and tools', () => {
     expect(getPage(s.ctx, b.id).doc.blocks).toHaveLength(0)
 
     expect(await runTool(s.ctx, s.editor, session.id, 'edit_menu', {})).toMatchObject({ ok: false })
-    expect(await runTool(s.ctx, s.editor, session.id, 'publish', {})).toMatchObject({ ok: false })
 
     const invalid = await runTool(s.ctx, s.editor, session.id, 'add_block', { block: { type: 'Hero', props: { heading: 'x'.repeat(200), image: IMG } } })
     expect(invalid.ok).toBe(false)
     if (!invalid.ok) expect(invalid.fields?.[0]?.path).toBe('blocks.1.props.heading')
+
+    // The assistant publishes through the same core call as the Publish button, as the editor it acts for.
+    expect(await runTool(s.ctx, s.editor, session.id, 'publish', {})).toMatchObject({ ok: true, result: { publishing: true } })
   })
 
   it('admins are bound to one target too, and others cannot use your session', async () => {

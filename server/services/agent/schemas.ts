@@ -26,7 +26,7 @@ export const changeId = z
   .optional()
   .meta({
     description:
-      'An open change id from an earlier edit, to add this edit to it (reviewed and published together). Leave out to start a new change; changes in review, published or discarded cannot be added to.',
+      'An open change id from an earlier edit, to add this edit to it (previewed and published together). Leave out to start a new change; changes that are published, discarded or undone cannot be added to.',
     examples: ['chg_01KABCDEFGHJKMNPQRSTVWXYZ0'],
   })
 
@@ -101,7 +101,7 @@ export const findLinksInput = z
   .strict()
 export const listChangesInput = z
   .object({
-    status: z.enum(['open', 'review', 'publishing', 'published', 'discarded', 'undone', 'failed']).optional().meta({ description: 'Only changes in this state.' }),
+    status: z.enum(['open', 'publishing', 'published', 'discarded', 'undone', 'failed']).optional().meta({ description: 'Only changes in this state.' }),
     limit: z.coerce.number().int().min(1).max(100).default(20).meta({ description: 'Most changes to return, newest first (1 to 100).' }),
   })
   .strict()
@@ -360,8 +360,7 @@ export const setBannerInput = z
 // Decide
 
 const needsChange = z.object({ change_id: id('The change to act on: the `change.id` returned by an edit tool.', 'chg_01KABCDEFGHJKMNPQRSTVWXYZ0') })
-export const requestPublishInput = needsChange.extend({ note: z.string().trim().max(500).optional().meta({ description: 'A short note for the person who will approve it, saying what to look at.' }) }).strict()
-export const publishChangeInput = needsChange.strict()
+export const publishChangeInput = needsChange.extend({ note: z.string().trim().max(500).optional().meta({ description: 'A short note for the record, saying what this publish is for.' }) }).strict()
 export const discardChangeInput = needsChange.strict()
 export const undoChangeInput = needsChange.extend({ reason }).strict()
 

@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { api, ApiError, waitForJob } from '../../utils/api'
 import { timeAgo } from '../../utils/format'
-import { can } from '#shared/roles'
 import { REVIEW_STATE_LABELS } from '#shared/workflow'
 import type { PageDoc } from '#shared/page'
 import type { MenuDoc, SitePartDoc } from '#shared/site-parts'
@@ -17,7 +16,7 @@ import PublishProgress from '../../components/approvals/PublishProgress.vue'
 definePageMeta({ layout: 'builder' })
 
 const route = useRoute()
-const { user, site } = useSession()
+const { site } = useSession()
 const id = computed(() => String(route.params.id))
 
 const detail = ref<ReviewDetail | null>(null)
@@ -28,25 +27,9 @@ const device = ref<Device>(import.meta.client && window.innerWidth < 768 ? 'mobi
 const mode = ref<'preview' | 'changes'>('preview')
 const comment = ref('')
 const sending = ref(false)
-const showSendBack = ref(false)
-const sendBackComment = ref('')
-const showOverride = ref(false)
-const overrideReason = ref('')
-const deciding = ref(false)
 const job = ref<{ state: string; lastError: string | null } | null>(null)
 const menuDocs = ref<Record<string, MenuDoc>>({})
 const pages = ref<PageOption[]>([])
-
-const canDecide = computed(() => !!user.value && can(user.value, 'review.decide'))
-const isPending = computed(() => detail.value?.review.state === 'pending')
-const isOwn = computed(() => !!user.value && detail.value?.review.submittedBy === user.value.id)
-const blocked = computed(() => !!detail.value?.checks.blocking.length)
-const approveDisabled = computed(() => {
-  if (!canDecide.value || !isPending.value || deciding.value) return true
-  if (detail.value?.draftChangedSinceSubmit) return true
-  if (blocked.value) return true
-  return false
-})
 
 const changeLines = computed(() => {
   const d = detail.value
@@ -151,78 +134,7 @@ async function addComment() {
   }
 }
 
-async function sendBack() {
-  if (!detail.value || !sendBackComment.value.trim()) return
-  deciding.value = true
-  actionError.value = ''
-  try {
-    await api(`/reviews/${detail.value.review.id}/send-back`, { method: 'POST', body: { comment: sendBackComment.value.trim() } })
-    showSendBack.value = false
-    await load()
-  } catch (err) {
-    actionError.value = err instanceof ApiError ? err.message : 'Could not send this back.'
-  } finally {
-    deciding.value = false
-  }
-}
-
-async function approve(withOverride = false) {
-  if (!detail.value) return
-  if (blocked.value && !withOverride) {
-    showOverride.value = true
-    return
-  }
-  if (blocked.value && overrideReason.value.trim().length < 5) return
-  deciding.value = true
-  actionError.value = ''
-  try {
-    const result = await api<{ jobId: string }>(`/reviews/${detail.value.review.id}/approve`, {
-      method: 'POST',
-      body: {
-        versionId: detail.value.review.versionId,
-        ...(blocked.value ? { overrideReason: overrideReason.value.trim() } : {}),
-      },
-    })
-    showOverride.value = false
-    job.value = { state: 'queued', lastError: null }
-    void followJob(result.jobId)
-    await loadQuiet()
-  } catch (err) {
-    actionError.value = err instanceof ApiError ? err.message : 'Could not approve this.'
-  } finally {
-    deciding.value = false
-  }
-}
-
 const preview = ref<InstanceType<typeof ReviewPreview> | null>(null)
-// When this review is one part of an agent change, offer to approve the whole change at once.
-const agentChange = ref<{ id: string; title: string; pending: number; total: number } | null>(null)
-const approvingAll = ref(false)
-async function loadAgentChange() {
-  agentChange.value = null
-  try {
-    agentChange.value = (await api<{ change: typeof agentChange.value }>(`/reviews/${id.value}/agent-change`)).change
-  } catch {
-    agentChange.value = null
-  }
-}
-async function approveWholeChange() {
-  const c = agentChange.value
-  if (!c || !window.confirm(`Approve and publish all ${c.pending} waiting items in "${c.title}"?`)) return
-  approvingAll.value = true
-  actionError.value = ''
-  try {
-    await api(`/agent/changes/${c.id}/approve`, { method: 'POST', body: {} })
-    await loadQuiet()
-    await loadAgentChange()
-  } catch (err) {
-    actionError.value = err instanceof ApiError ? err.message : 'Could not approve this change.'
-  } finally {
-    approvingAll.value = false
-  }
-}
-watch(id, loadAgentChange, { immediate: true })
-
 function scrollTo(blockId?: string) {
   if (blockId) preview.value?.scrollToBlock(blockId)
 }
@@ -232,38 +144,19 @@ watch(id, load, { immediate: true })
 
 <template>
   <div>
-    <p v-if="loading" class="p-8 text-gray-500 dark:text-gray-400">Opening the review…</p>
+    <p v-if="loading" class="p-8 text-gray-500 dark:text-gray-400">Opening the publish record…</p>
     <div v-else-if="loadError" class="p-6">
       <FwbAlert type="danger">{{ loadError }}</FwbAlert>
-      <NuxtLink to="/approvals" class="mt-4 inline-block text-sm">Back to approvals</NuxtLink>
+      <NuxtLink to="/approvals" class="mt-4 inline-block text-sm">Back to publish history</NuxtLink>
     </div>
     <div v-else-if="detail" class="flex min-h-0 min-w-0 flex-col md:h-[calc(100dvh-var(--sb-top))]">
       <header class="flex min-w-0 flex-wrap items-center gap-3 border-b border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 px-3 py-2 sm:px-4">
-        <NuxtLink to="/approvals" class="text-sm text-gray-600 dark:text-gray-400 no-underline hover:underline">&lt; Approvals</NuxtLink>
-        <h1 class="m-0 min-w-0 break-words text-base font-semibold text-gray-900 dark:text-gray-100">Review: {{ detail.target.title }}</h1>
+        <NuxtLink to="/approvals" class="text-sm text-gray-600 dark:text-gray-400 no-underline hover:underline">&lt; Publish history</NuxtLink>
+        <h1 class="m-0 min-w-0 break-words text-base font-semibold text-gray-900 dark:text-gray-100">Published: {{ detail.target.title }}</h1>
         <span class="text-sm text-gray-500 dark:text-gray-400">by {{ detail.submittedByName }}, {{ timeAgo(detail.review.createdAt) }}</span>
         <span class="sb-status sb-status-in_review">{{ REVIEW_STATE_LABELS[detail.review.state] }}</span>
-        <div class="flex w-full min-w-0 flex-wrap items-center gap-2 sm:ml-auto sm:w-auto">
-          <FwbButton v-if="canDecide && isPending" size="sm" color="light" :disabled="deciding || detail.draftChangedSinceSubmit" @click="showSendBack = true">
-            Send back
-          </FwbButton>
-          <FwbButton v-if="canDecide && isPending" size="sm" :disabled="approveDisabled" @click="approve(blocked && showOverride)">
-            {{ deciding ? 'Approving…' : 'Approve and publish' }}
-          </FwbButton>
-        </div>
       </header>
-      <div v-if="canDecide && agentChange && agentChange.pending > 1" class="flex flex-wrap items-center gap-3 border-b border-blue-200 bg-blue-50 px-4 py-2 text-sm text-blue-950 dark:border-blue-900 dark:bg-blue-950 dark:text-blue-50">
-        <span class="min-w-0 break-words">Part of the agent change “{{ agentChange.title }}”: {{ agentChange.pending }} of {{ agentChange.total }} items are waiting.</span>
-        <FwbButton size="sm" :disabled="approvingAll" @click="approveWholeChange">{{ approvingAll ? 'Approving…' : `Approve all ${agentChange.pending}` }}</FwbButton>
-        <NuxtLink v-if="user?.role === 'admin'" :to="`/settings/agents/changes/${agentChange.id}`" class="text-blue-800 underline dark:text-blue-200">See the whole change</NuxtLink>
-      </div>
       <FwbAlert v-if="actionError" type="danger" class="rounded-none">{{ actionError }}</FwbAlert>
-      <FwbAlert v-else-if="detail.draftChangedSinceSubmit" type="warning" class="rounded-none">
-        This changed after it was submitted. It needs submitting again before it can be approved.
-      </FwbAlert>
-      <p v-else-if="isOwn && isPending" class="m-0 border-b border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 px-4 py-2 text-sm text-gray-700 dark:text-gray-300">
-        You submitted this. If self-approval isn't on in Settings, another approver will need to approve it.
-      </p>
 
       <div v-if="job || detail.review.state === 'approved' || detail.review.state === 'published' || detail.review.state === 'failed'" class="p-4">
         <PublishProgress
@@ -339,14 +232,6 @@ watch(id, load, { immediate: true })
               <li v-for="(issue, i) in detail.checks.warnings" :key="`w-${i}`" class="text-amber-800">{{ issue.message }}</li>
               <li v-if="!detail.checks.blocking.length && !detail.checks.warnings.length" class="text-gray-600 dark:text-gray-400">All checks passed.</li>
             </ul>
-            <button
-              v-if="blocked && canDecide && isPending && !detail.draftChangedSinceSubmit"
-              type="button"
-              class="mt-2 text-sm text-blue-700 dark:text-blue-400 hover:underline"
-              @click="showOverride = true"
-            >
-              Override
-            </button>
           </section>
           <section>
             <h2 class="mb-1 text-sm font-semibold text-gray-900 dark:text-gray-100">Comments</h2>
@@ -365,35 +250,5 @@ watch(id, load, { immediate: true })
       </div>
     </div>
 
-    <FwbModal v-if="showSendBack" @close="showSendBack = false">
-      <template #header>Send back</template>
-      <template #body>
-        <p class="mb-3 text-sm text-gray-600 dark:text-gray-400">Add a comment so they know what to change.</p>
-        <textarea v-model="sendBackComment" rows="4" class="block w-full rounded-lg border border-gray-300 dark:border-gray-600 p-2.5 text-sm" required />
-      </template>
-      <template #footer>
-        <div class="flex justify-end gap-2">
-          <FwbButton color="light" @click="showSendBack = false">Cancel</FwbButton>
-          <FwbButton :disabled="deciding || !sendBackComment.trim()" @click="sendBack">{{ deciding ? 'Sending…' : 'Send back' }}</FwbButton>
-        </div>
-      </template>
-    </FwbModal>
-
-    <FwbModal v-if="showOverride" @close="showOverride = false">
-      <template #header>Approve with problems left in</template>
-      <template #body>
-        <p class="mb-3 text-sm text-gray-600 dark:text-gray-400">There are problems to fix. If you still want to publish, say why. This is logged.</p>
-        <ul class="mb-3 list-disc pl-5 text-sm text-red-800 dark:text-red-200">
-          <li v-for="(issue, i) in detail?.checks.blocking" :key="i">{{ issue.message }}</li>
-        </ul>
-        <textarea v-model="overrideReason" rows="3" class="block w-full rounded-lg border border-gray-300 dark:border-gray-600 p-2.5 text-sm" placeholder="Reason (at least 5 characters)" />
-      </template>
-      <template #footer>
-        <div class="flex justify-end gap-2">
-          <FwbButton color="light" @click="showOverride = false">Cancel</FwbButton>
-          <FwbButton :disabled="deciding || overrideReason.trim().length < 5" @click="approve(true)">{{ deciding ? 'Approving…' : 'Approve and publish' }}</FwbButton>
-        </div>
-      </template>
-    </FwbModal>
   </div>
 </template>

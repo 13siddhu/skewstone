@@ -21,13 +21,14 @@ import { AppError, forbidden } from '../errors'
 import { enqueueJob, type JobHandler } from '../jobs'
 import { assertPublicDestination, checkPublicUrl, defaultResolver, type Resolver } from '../net-guard'
 
+// 'review_requested' is an old setting kept so saved settings still parse. It is never sent and not offered.
 export const WEBHOOK_EVENTS = ['published', 'review_requested', 'blocked', 'token_paused'] as const
 export type WebhookEvent = (typeof WEBHOOK_EVENTS)[number] | 'test'
 
 export const WEBHOOK_EVENT_LABELS: Record<(typeof WEBHOOK_EVENTS)[number], string> = {
-  published: 'An agent published a change (by a rule, always-allow, or an admin undo)',
-  review_requested: 'An agent sent a change to a person for approval',
-  blocked: 'An agent tried something it may not do (a deny rule, the never-list, no permission)',
+  published: 'An agent published a change (or an admin undid one)',
+  review_requested: 'Old setting, never sent now',
+  blocked: 'An agent tried something it may not do (a deny rule, no permission)',
   token_paused: 'A token was paused automatically after repeated blocked attempts',
 }
 
@@ -58,7 +59,7 @@ export function checkWebhookUrl(raw: string, opts: { allowHttp?: boolean } = {})
 export function webhookView(ctx: ServiceCtx) {
   const row = ctx.db.select({ settings: sites.settings }).from(sites).where(eq(sites.id, ctx.siteId)).get()
   const w = readSettings(row?.settings).agent.webhook
-  return { url: w.url, events: w.events, secretSet: hasSecret(ctx, 'agent_webhook'), allEvents: WEBHOOK_EVENTS.map((key) => ({ key, label: WEBHOOK_EVENT_LABELS[key] })) }
+  return { url: w.url, events: w.events, secretSet: hasSecret(ctx, 'agent_webhook'), allEvents: WEBHOOK_EVENTS.filter((key) => key !== 'review_requested').map((key) => ({ key, label: WEBHOOK_EVENT_LABELS[key] })) }
 }
 
 const configSchema = z.object({ url: z.string().max(500).nullable(), events: z.array(z.enum(WEBHOOK_EVENTS)).max(4), secret: z.string().min(8).max(200).nullable().optional() }).strict()

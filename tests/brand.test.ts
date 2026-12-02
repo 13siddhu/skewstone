@@ -1,10 +1,11 @@
 import { eq } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import { auditEvents } from '../server/db/schema'
-import { editBrand, getBrand, submitBrand } from '../server/services/brand'
+import { editBrand, getBrand } from '../server/services/brand'
 import { defaultBrandDoc } from '../shared/brand'
 import { AppError } from '../server/services/errors'
 import { setup } from './helpers'
+import { publishBrand } from '../server/services/publish-now'
 
 function code(fn: () => unknown): string {
   try {
@@ -28,33 +29,19 @@ describe('brand pack', () => {
     const saved = editBrand(s.ctx, s.admin, 0, next)
     expect(saved.revision).toBe(1)
     expect(saved.doc.menuStyle).toBe('mega')
-    const sub = submitBrand(s.ctx, s.admin, { note: 'New look' })
+    const sub = publishBrand(s.ctx, s.admin, { note: 'New look' })
     expect(sub.reviewId).toBeTruthy()
-    expect(getBrand(s.ctx).pack.workflowState).toBe('in_review')
+    expect(getBrand(s.ctx).pack.workflowState).toBe('approved')
   })
 
-  it('does not withdraw a pending review when the same draft is saved again', () => {
+  it('refuses a further edit while a publish is in flight, even if the document is unchanged', () => {
     const s = setup()
     const next = { ...defaultBrandDoc(), menuStyle: 'mega' as const }
     const saved = editBrand(s.ctx, s.admin, 0, next)
-    submitBrand(s.ctx, s.admin)
-    expect(getBrand(s.ctx).pack.workflowState).toBe('in_review')
-    const again = editBrand(s.ctx, s.admin, saved.revision, next)
-    expect(again.reviewWithdrawn).toBe(false)
-    expect(again.revision).toBe(saved.revision)
-    expect(getBrand(s.ctx).pack.workflowState).toBe('in_review')
-    expect(getBrand(s.ctx).review).toBeTruthy()
-  })
-
-  it('withdraws a pending review only when the draft actually changes', () => {
-    const s = setup()
-    const next = { ...defaultBrandDoc(), menuStyle: 'mega' as const }
-    const saved = editBrand(s.ctx, s.admin, 0, next)
-    submitBrand(s.ctx, s.admin)
-    const changed = editBrand(s.ctx, s.admin, saved.revision, { ...next, menuStyle: 'simple' })
-    expect(changed.reviewWithdrawn).toBe(true)
-    expect(getBrand(s.ctx).pack.workflowState).not.toBe('in_review')
-    expect(getBrand(s.ctx).review).toBeNull()
+    publishBrand(s.ctx, s.admin)
+    expect(getBrand(s.ctx).pack.workflowState).toBe('approved')
+    expect(code(() => editBrand(s.ctx, s.admin, saved.revision, next))).toBe('invalid_state')
+    expect(getBrand(s.ctx).pack.workflowState).toBe('approved')
   })
 
   it('stores site CSS, records that it changed without the text, and rejects a hostile sheet', () => {

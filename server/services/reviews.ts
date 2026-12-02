@@ -1,25 +1,23 @@
-// Submitting, approving and sending back. Approval is pinned to one version.
-// See ADR 0005 and docs/13-data-model.md#reviews-pin-a-version.
+// Publishing records. A row in `reviews` is the record of one publish, pinned to the sealed version
+// the publish job puts live. It is created already approved (never pending). See ADR 0005 (amended 2 Dec 2026).
 import { and, desc, eq, inArray } from 'drizzle-orm'
 import { runChecks } from '../../shared/checks'
 import { missingMediaIssues } from './media'
 import { diffPages, type PageDiff } from '../../shared/diff'
 import { newId } from '../../shared/ids'
 import { validatePageDoc, type PageDoc } from '../../shared/page'
-import { atLeast, can } from '../../shared/roles'
+import { can } from '../../shared/roles'
 import { readSettings } from '../../shared/settings'
-import { canSubmit, restingState, type WorkflowState } from '../../shared/workflow'
+import { canPublish, restingState, type WorkflowState } from '../../shared/workflow'
 import { brandPacks, pages, reviewComments, reviews, siteParts, sites, templates, users } from '../db/schema'
 import { audit } from './audit'
-import { inTx, iso, type ActingAs, type ServiceCtx } from './context'
+import { inTx, iso, viaOf, type ActingAs, type ServiceCtx } from './context'
 import { AppError, forbidden, notFound } from './errors'
 import { enqueueJob } from './jobs'
-import { notify, usersWithRoles } from './notify'
 import { readDoc, requirePage, sealDraft } from './pages'
 import { getOrCreateBrand, readBrandDoc } from './brand'
 import { readSitePartDoc, requireSitePart, sitePartChecks } from './site-parts'
 import { brandContrastChecks } from '../../shared/brand'
-import { assertCanApproveCustomCss } from './css-gate'
 import { getTemplateRules, readTemplateDoc, requireTemplate } from './templates'
 import { templateChecks } from '../../shared/templates'
 
@@ -113,108 +111,85 @@ export function checksFor(ctx: ServiceCtx, template: string, doc: PageDoc) {
   return checks
 }
 
-export function submitPage(ctx: ServiceCtx, actor: ActingAs, pageId: string, input: { note?: string; overrideReason?: string } = {}) {
-  if (!can(actor, 'page.submit')) throw forbidden()
-  return inTx(ctx, () => {
-    const page = requirePage(ctx, pageId)
-    if (!canSubmit(page.workflowState)) {
-      throw new AppError('invalid_state', page.workflowState === 'in_review' ? 'This page is already waiting for approval.' : 'This page is being published.')
-    }
-    if (page.draftVersionId === page.publishedVersionId) throw new AppError('invalid_state', 'There are no changes to submit.')
-    const doc = readDoc(ctx, page.draftVersionId!)
-    const checks = checksFor(ctx, page.template, doc)
-    if (checks.blocking.length) {
-      if (!input.overrideReason) throw new AppError('validation_failed', 'Fix these before submitting.', checks.blocking, { warnings: checks.warnings })
-      if (!atLeast(actor.role, 'approver')) throw forbidden('Only approvers can submit with problems left in.')
-    }
-    const live = page.publishedVersionId ? readDoc(ctx, page.publishedVersionId) : null
-    const changes = summariseDiff(diffPages(live, doc), (t) => ctx.registry.get(t)?.label.toLowerCase() ?? t)
-    const summary = live ? changes : `New page. ${changes}`
-    const versionId = sealDraft(ctx, pageId, actor, 'submitted', summary)
-    const id = newId('review', ctx.now().getTime())
-    ctx.db
-      .insert(reviews)
-      .values({ id, siteId: ctx.siteId, targetType: 'page', targetId: pageId, versionId, state: 'pending', note: input.note ?? null, changeSummary: summary, submittedBy: actor.id, overrideReason: input.overrideReason ?? null, createdAt: iso(ctx) })
-      .run()
-    ctx.db.update(pages).set({ workflowState: 'in_review', updatedAt: iso(ctx) }).where(eq(pages.id, pageId)).run()
-    audit(ctx, actor, 'review.submitted', { type: 'page', id: pageId }, { reviewId: id, versionId, overrideReason: input.overrideReason ?? null })
-    notify(ctx, usersWithRoles(ctx, ['approver', 'admin']).filter((u) => u !== actor.id), 'review_requested', `"${page.title}" is waiting for approval.`, { type: 'review', id })
-    return { reviewId: id, versionId, summary, warnings: checks.warnings }
-  })
-}
-
-export function approveReview(ctx: ServiceCtx, actor: ActingAs, reviewId: string, input: { versionId: string; overrideReason?: string }) {
-  if (actor.aiSessionId) throw forbidden('The assistant cannot approve.')
-  if (!can(actor, 'review.decide')) throw forbidden()
-  return inTx(ctx, () => {
-    const review = requireReview(ctx, reviewId)
-    if (review.state !== 'pending') throw new AppError('invalid_state', review.state === 'withdrawn' ? 'This changed after it was submitted. It needs submitting again.' : 'This review has already been decided.')
-    if (input.versionId !== review.versionId) throw new AppError('invalid_state', "This isn't the version that was submitted. Reload the review.")
-    const target = loadReviewTarget(ctx, review.targetType, review.targetId)
-
-    const selfApproved = review.submittedBy === actor.id
-    if (selfApproved && !siteSettings(ctx).workflow.selfApproval) {
-      throw forbidden("You can't approve your own changes. Ask another approver, or an admin can turn on self-approval in Settings > Workflow.")
-    }
-
-    const checks = targetChecks(ctx, target, review.versionId)
-    if (checks.blocking.length && !input.overrideReason) {
-      throw new AppError('validation_failed', 'There are problems to fix, or approve with a reason.', checks.blocking)
-    }
-    assertCanApproveCustomCss(ctx, actor, review)
-
-    const jobId = enqueueJob(ctx, 'publish', { reviewId }, { createdBy: actor.id })
-    ctx.db
-      .update(reviews)
-      .set({ state: 'approved', decidedBy: actor.id, decidedAt: iso(ctx), selfApproved, overrideReason: input.overrideReason ?? review.overrideReason, jobId })
-      .where(eq(reviews.id, reviewId))
-      .run()
-    setTargetState(ctx, target, 'approved')
-    audit(ctx, actor, 'review.approved', { type: target.type, id: target.id }, { reviewId, versionId: review.versionId, selfApproved, overrideReason: input.overrideReason ?? null })
-    return { jobId, selfApproved }
-  })
+export function sealPageForPublish(ctx: ServiceCtx, actor: ActingAs, pageId: string, input: { overrideReason?: string } = {}) {
+  const page = requirePage(ctx, pageId)
+  if (!canPublish(page.workflowState)) throw new AppError('invalid_state', 'This page is being published. Try again in a moment.')
+  if (page.draftVersionId === page.publishedVersionId) throw new AppError('invalid_state', 'There are no changes to publish.')
+  const doc = readDoc(ctx, page.draftVersionId!)
+  const checks = checksFor(ctx, page.template, doc)
+  if (checks.blocking.length) {
+    if (!input.overrideReason) throw new AppError('validation_failed', 'Fix these before publishing.', checks.blocking, { warnings: checks.warnings })
+  }
+  const live = page.publishedVersionId ? readDoc(ctx, page.publishedVersionId) : null
+  const changes = summariseDiff(diffPages(live, doc), (t) => ctx.registry.get(t)?.label.toLowerCase() ?? t)
+  const summary = live ? changes : `New page. ${changes}`
+  const versionId = sealDraft(ctx, pageId, actor, 'submitted', summary)
+  return { versionId, summary, warnings: checks.warnings }
 }
 
 /**
- * Approve without a second person, for two cases that have their own rules (ADR 0018, amends ADR 0005):
- *  - "rule": an agent token's allow rule covered the whole change. Recorded as approved by that rule, never as self-approval.
- *  - "admin_undo": an admin undoing a change an agent made. Admins can already roll the whole site back alone (ADR 0005).
- * The caller has made the decision. This still insists the review is pending, pinned to the version, and free of blocking checks.
+ * Queue the publish of a sealed version. The reviews row is the publish record: it is created already approved
+ * (never pending). The target goes to "publishing" and the job puts it live. No second person.
  */
-export function approveReviewDirect(ctx: ServiceCtx, actor: ActingAs, reviewId: string, input: { versionId: string; basis: string; via: 'rule' | 'admin_undo' }) {
-  if (input.via === 'rule' && !actor.agent) throw forbidden('Only an agent token can approve by rule.')
-  if (input.via === 'admin_undo' && (actor.agent || !can(actor, 'site.rollback'))) throw forbidden('Only an admin can undo an agent change this way.')
+export function queuePublish(
+  ctx: ServiceCtx,
+  actor: ActingAs,
+  input: { type: ReviewTarget['type']; id: string; versionId: string; summary: string; note?: string; overrideReason?: string; basis?: string },
+) {
   return inTx(ctx, () => {
-    const review = requireReview(ctx, reviewId)
-    if (review.state !== 'pending') throw new AppError('invalid_state', 'This review has already been decided.')
-    if (input.versionId !== review.versionId) throw new AppError('invalid_state', "This isn't the version that was submitted.")
-    const target = loadReviewTarget(ctx, review.targetType, review.targetId)
-    const checks = targetChecks(ctx, target, review.versionId)
-    if (checks.blocking.length) throw new AppError('validation_failed', 'There are problems to fix first.', checks.blocking)
-    assertCanApproveCustomCss(ctx, actor, review)
-    const jobId = enqueueJob(ctx, 'publish', { reviewId }, { createdBy: actor.id })
+    const target = loadReviewTarget(ctx, input.type, input.id)
+    const checks = targetChecks(ctx, target, input.versionId)
+    if (checks.blocking.length && !input.overrideReason) throw new AppError('validation_failed', 'There are problems to fix first.', checks.blocking)
+    const id = newId('review', ctx.now().getTime())
+    const jobId = enqueueJob(ctx, 'publish', { reviewId: id }, { createdBy: actor.id })
+    // The person it ran as (an agent token is recorded as the token). The audit event says whether it was a human, the assistant or a token.
+    const by = actor.agent ? `agent:${actor.agent.tokenId}` : actor.id
     ctx.db
-      .update(reviews)
-      .set({ state: 'approved', decidedBy: actor.agent ? `agent:${actor.agent.tokenId}` : actor.id, decidedAt: iso(ctx), selfApproved: false, decisionComment: input.basis, jobId })
-      .where(eq(reviews.id, reviewId))
+      .insert(reviews)
+      .values({
+        id,
+        siteId: ctx.siteId,
+        targetType: input.type,
+        targetId: input.id,
+        versionId: input.versionId,
+        state: 'approved',
+        note: input.note ?? null,
+        changeSummary: input.summary,
+        submittedBy: actor.id,
+        decidedBy: by,
+        decidedAt: iso(ctx),
+        selfApproved: false,
+        decisionComment: input.basis ?? null,
+        overrideReason: input.overrideReason ?? null,
+        jobId,
+        createdAt: iso(ctx),
+      })
       .run()
     setTargetState(ctx, target, 'approved')
-    audit(ctx, actor, input.via === 'rule' ? 'review.approved_by_rule' : 'review.approved_admin_undo', { type: target.type, id: target.id }, { reviewId, versionId: review.versionId, basis: input.basis })
-    return { jobId }
+    audit(ctx, actor, 'publish.requested', { type: target.type, id: target.id }, { publishId: id, reviewId: id, versionId: input.versionId, via: viaOf(actor), basis: input.basis ?? null, overrideReason: input.overrideReason ?? null })
+    return { publishId: id, reviewId: id, versionId: input.versionId, jobId, summary: input.summary, warnings: checks.warnings }
   })
 }
 
-export function sendBackReview(ctx: ServiceCtx, actor: ActingAs, reviewId: string, comment: string) {
-  if (!can(actor, 'review.decide')) throw forbidden()
-  if (!comment.trim()) throw new AppError('validation_failed', 'Add a comment so they know what to change.', [{ path: 'comment', message: 'Needed.' }])
+/** Turn leftover pending reviews back into drafts. The SQL migration does this for existing databases; this is the same work for tests and as a safety net. */
+export function settlePendingReviews(ctx: ServiceCtx): number {
   return inTx(ctx, () => {
-    const review = requireReview(ctx, reviewId)
-    if (review.state !== 'pending') throw new AppError('invalid_state', 'This review has already been decided.')
-    const target = loadReviewTarget(ctx, review.targetType, review.targetId)
-    ctx.db.update(reviews).set({ state: 'sent_back', decidedBy: actor.id, decidedAt: iso(ctx), decisionComment: comment }).where(eq(reviews.id, reviewId)).run()
-    setTargetState(ctx, target, restingState({ publishedVersionId: target.publishedVersionId, wasUnpublished: target.wasUnpublished }))
-    audit(ctx, actor, 'review.sent_back', { type: target.type, id: target.id }, { reviewId, comment })
-    notify(ctx, [review.submittedBy], 'sent_back', `"${target.title}" was sent back: ${comment}`, { type: target.type, id: target.id })
+    const pending = ctx.db.select().from(reviews).where(and(eq(reviews.siteId, ctx.siteId), eq(reviews.state, 'pending'))).all()
+    for (const row of pending) {
+      ctx.db.update(reviews).set({ state: 'withdrawn' }).where(eq(reviews.id, row.id)).run()
+      try {
+        const target = loadReviewTarget(ctx, row.targetType, row.targetId)
+        if (target.workflowState === 'in_review') setTargetState(ctx, target, restingState(target))
+      } catch {
+        /* Target may already have been deleted. */
+      }
+    }
+    for (const table of [pages, siteParts, brandPacks, templates]) {
+      for (const row of ctx.db.select().from(table).where(and(eq(table.siteId, ctx.siteId), eq(table.workflowState, 'in_review'))).all()) {
+        setTargetState(ctx, { type: table === pages ? 'page' : table === siteParts ? 'site_part' : table === brandPacks ? 'brand' : 'template', id: row.id }, restingState(row))
+      }
+    }
+    return pending.length
   })
 }
 
@@ -235,7 +210,7 @@ function namesById(ctx: ServiceCtx, ids: string[]): Map<string, string> {
 }
 
 function decidedByName(names: Map<string, string>, id: string): string {
-  return id.startsWith('agent:') ? 'An agent, by rule' : (names.get(id) ?? 'Someone')
+  return id.startsWith('agent:') ? 'An agent, as its owner' : (names.get(id) ?? 'Someone')
 }
 
 function targetTitle(ctx: ServiceCtx, type: ReviewRow['targetType'], id: string): string {

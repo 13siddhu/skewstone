@@ -193,7 +193,7 @@ test('settings, media library and inspector crop', async ({ page }) => {
       expect((JSON.parse(sentText) as { result?: { sent_for_review?: boolean } }).result?.sent_for_review).toBe(true)
 
       await page.goto('/approvals')
-      await expect(page.getByRole('heading', { name: 'Approvals' })).toBeVisible({ timeout: 20_000 })
+      await expect(page.getByRole('heading', { name: 'Publish history' })).toBeVisible({ timeout: 20_000 })
       await page.getByRole('link', { name: title }).click()
       await expect(page.getByRole('heading', { name: `Review: ${title}` })).toBeVisible({ timeout: 20_000 })
       await expect(page.getByText('text-underline-offset: 0.15em')).toBeVisible()
@@ -253,7 +253,7 @@ test('approvals list and review', async ({ page }) => {
   })
   expect(ops.ok(), await ops.text()).toBeTruthy()
   const submitted = await page.evaluate(async (pageId) => {
-    const res = await fetch(`/api/v1/pages/${pageId}/submit`, {
+    const res = await fetch(`/api/v1/pages/${pageId}/publish`, {
       method: 'POST',
       credentials: 'include',
       headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
@@ -264,14 +264,12 @@ test('approvals list and review', async ({ page }) => {
   expect(submitted.ok, JSON.stringify(submitted.body)).toBeTruthy()
 
   await page.goto('/approvals')
-  await expect(page.getByRole('heading', { name: 'Approvals' })).toBeVisible({ timeout: 20_000 })
+  await expect(page.getByRole('heading', { name: 'Publish history' })).toBeVisible({ timeout: 20_000 })
   await expect(page.getByRole('link', { name: 'Winter appeal review' })).toBeVisible()
   await page.screenshot({ path: shot('approvals.png'), fullPage: true })
 
   await page.getByRole('link', { name: 'Winter appeal review' }).click()
   await expect(page.getByRole('heading', { name: /Review: Winter appeal review/ })).toBeVisible({ timeout: 20_000 })
-  await expect(page.getByRole('button', { name: 'Approve and publish' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Send back' })).toBeVisible()
   await expect(page.getByText("Ready for the winter campaign.")).toBeVisible()
   await page.screenshot({ path: shot('review.png'), fullPage: true })
 })

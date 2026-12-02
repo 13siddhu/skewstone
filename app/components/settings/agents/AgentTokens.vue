@@ -1,10 +1,8 @@
 <script setup lang="ts">
 import { api, ApiError } from '../../../utils/api'
 import { describeRule, when, type ActionInfo, type AgentTokenItem, type RulePreset } from '../../../utils/agents'
-import AlwaysAllowDialog from './AlwaysAllowDialog.vue'
 import TokenForm from './TokenForm.vue'
 
-const props = defineProps<{ siteName: string }>()
 const emit = defineEmits<{ message: [text: string]; error: [text: string] }>()
 
 const loading = ref(true)
@@ -15,14 +13,12 @@ const presets = ref<RulePreset[]>([])
 const actions = ref<ActionInfo[]>([])
 const mode = ref<'list' | 'new'>('list')
 const editingId = ref('')
-const aaFor = ref<AgentTokenItem | null>(null)
 const newSecret = ref('')
 const pausing = ref(false)
 
 const labels = computed(() => Object.fromEntries(actions.value.map((a) => [a.key, a.label])))
 const origin = computed(() => (import.meta.client ? window.location.origin : ''))
 const ordered = computed(() => [...tokens.value].sort((a, b) => Number(a.status === 'revoked') - Number(b.status === 'revoked')))
-const permanentCount = computed(() => tokens.value.filter((t) => t.status !== 'revoked' && t.alwaysAllow?.permanent).length)
 
 async function load() {
   loading.value = true
@@ -64,17 +60,11 @@ function revoke(t: AgentTokenItem) {
   if (!confirm(`Revoke "${t.name}"? It stops working for good. This cannot be undone.`)) return
   return run(() => api(`/agent/tokens/${t.id}`, { method: 'DELETE' }), `Revoked "${t.name}".`, 'Could not revoke it.')
 }
-const alwaysOff = (t: AgentTokenItem) => run(() => api(`/agent/tokens/${t.id}/always-allow`, { method: 'DELETE' }), `Always-allow is off for "${t.name}".`, 'Could not switch it off.')
 
 function formSaved(message: string, secret?: string) {
   mode.value = 'list'
   editingId.value = ''
   if (secret) newSecret.value = secret
-  emit('message', message)
-  void load()
-}
-function dialogDone(message: string) {
-  aaFor.value = null
   emit('message', message)
   void load()
 }
@@ -110,8 +100,6 @@ defineExpose({ reload: load })
         <FwbButton :color="allPaused ? 'default' : 'red'" :disabled="pausing" @click="setAllPaused(!allPaused)">{{ allPaused ? 'Resume all agents' : 'Pause all agents' }}</FwbButton>
       </section>
 
-      <FwbAlert v-if="permanentCount" type="warning" class="mb-4">{{ permanentCount }} token{{ permanentCount === 1 ? ' has' : 's have' }} always-allow with <strong>no end date</strong>. {{ permanentCount === 1 ? 'It' : 'They' }} can publish changes no rule covers until you switch it off.</FwbAlert>
-
       <section v-if="newSecret" class="mb-6 rounded-lg border border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950 p-4" aria-label="New token secret">
         <h2 class="m-0 text-base font-semibold text-gray-900 dark:text-gray-100">Copy the secret now</h2>
         <p class="mt-1 mb-2 text-sm text-gray-700 dark:text-gray-300">It is shown once and cannot be shown again. Only a fingerprint is stored.</p>
@@ -136,28 +124,22 @@ defineExpose({ reload: load })
             </div>
             <div class="flex flex-wrap gap-2">
               <span class="rounded px-2 py-0.5 text-xs font-medium" :class="statusClass(t)">{{ statusLabel(t) }}</span>
-              <span v-if="t.alwaysAllow?.permanent && t.status !== 'revoked'" class="rounded bg-red-100 px-2 py-0.5 text-xs font-medium text-red-900 dark:bg-red-900 dark:text-red-100" data-testid="permanent-badge">Always-allow: PERMANENT</span>
-              <span v-else-if="t.alwaysAllow && t.status !== 'revoked'" class="rounded bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900 dark:bg-amber-900 dark:text-amber-100">Always-allow until {{ when(t.alwaysAllow.until) }}</span>
             </div>
           </div>
           <p v-if="t.pausedReason && t.status === 'paused'" class="mt-2 mb-0 text-sm text-amber-800 dark:text-amber-200">{{ t.pausedReason }}</p>
           <ul v-if="t.access === 'draft'" class="mt-3 mb-0 list-disc space-y-1 pl-5 text-sm text-gray-700 dark:text-gray-300">
             <li v-for="r in t.rules" :key="r.id"><strong>{{ r.label }}.</strong> {{ describeRule(r, labels) }}</li>
-            <li v-if="!t.rules.length">No rules: every change waits for a person to approve it.</li>
+            <li v-if="!t.rules.length">No extra limits: it can do whatever its owner can, and publish it.</li>
           </ul>
           <div v-if="t.status !== 'revoked'" class="mt-3 flex flex-wrap gap-2">
-            <FwbButton size="sm" color="light" @click="editingId = editingId === t.id ? '' : t.id; mode = 'list'">{{ editingId === t.id ? 'Close editor' : 'Edit rules and settings' }}</FwbButton>
+            <FwbButton size="sm" color="light" @click="editingId = editingId === t.id ? '' : t.id; mode = 'list'">{{ editingId === t.id ? 'Close editor' : 'Edit limits and settings' }}</FwbButton>
             <FwbButton v-if="t.status === 'active'" size="sm" color="light" @click="setStatus(t, 'paused')">Pause</FwbButton>
             <FwbButton v-else size="sm" color="light" @click="setStatus(t, 'active')">Resume</FwbButton>
-            <FwbButton v-if="t.access === 'draft' && !t.alwaysAllow" size="sm" color="light" @click="aaFor = t">Always-allow…</FwbButton>
-            <FwbButton v-if="t.alwaysAllow" size="sm" color="light" @click="aaFor = t">Change always-allow…</FwbButton>
-            <FwbButton v-if="t.alwaysAllow" size="sm" color="yellow" @click="alwaysOff(t)">Switch always-allow off</FwbButton>
             <FwbButton size="sm" color="red" outline @click="revoke(t)">Revoke</FwbButton>
           </div>
           <TokenForm v-if="editingId === t.id" class="mt-4" :token="t" :presets="presets" :actions="actions" @saved="formSaved" @cancel="editingId = ''" />
         </li>
       </ul>
     </template>
-    <AlwaysAllowDialog v-if="aaFor" :token="aaFor" :site-name="props.siteName" @close="aaFor = null" @done="dialogDone" />
   </div>
 </template>

@@ -22,20 +22,23 @@ const PAGE_TOOLS = [
   'set_seo',
   'preview_screenshot',
   'run_checks',
-  'submit_for_review',
+  'publish',
   'remember',
 ] as const
 
 export const TASKS: Record<TaskType, { targetType: TargetType; minRole: Role; tools: readonly string[] }> = {
   new_page: { targetType: 'page', minRole: 'editor', tools: [...PAGE_TOOLS, 'list_templates', 'create_draft', 'set_meta'] },
   page_edit: { targetType: 'page', minRole: 'editor', tools: [...PAGE_TOOLS, 'set_meta'] },
-  template: { targetType: 'template', minRole: 'admin', tools: ['get_template', 'list_blocks', 'set_template_rules', 'preview_screenshot', 'submit_for_review', 'remember'] },
-  brand_design: { targetType: 'brand', minRole: 'admin', tools: ['get_brand', 'set_brand_tokens', 'list_themes', 'preview_screenshot', 'run_contrast_checks', 'submit_for_review', 'remember'] },
+  template: { targetType: 'template', minRole: 'admin', tools: ['get_template', 'list_blocks', 'set_template_rules', 'preview_screenshot', 'publish', 'remember'] },
+  brand_design: { targetType: 'brand', minRole: 'admin', tools: ['get_brand', 'set_brand_tokens', 'list_themes', 'preview_screenshot', 'run_contrast_checks', 'publish', 'remember'] },
   alt_text: { targetType: 'media', minRole: 'editor', tools: [] },
 }
 
-/** Tools that do not exist in any task, by design. Listed so tests can prove they are never granted. */
-export const NEVER_TOOLS = ['publish', 'approve', 'run_code', 'fetch_url', 'send_email', 'write_html', 'write_css', 'edit_menu', 'edit_header', 'edit_footer']
+/**
+ * Tools that do not exist in any task, by design. Listed so tests can prove they are never granted. Publishing is not
+ * here: the assistant publishes through the same core call as everyone else, as the user (ADR 0005, 2 Dec 2026).
+ */
+export const NEVER_TOOLS = ['run_code', 'fetch_url', 'send_email', 'write_html', 'write_css', 'edit_menu', 'edit_header', 'edit_footer']
 
 export function canStartTask(role: Role, task: TaskType): boolean {
   return atLeast(role, TASKS[task].minRole)

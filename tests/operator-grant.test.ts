@@ -9,10 +9,10 @@ import { inviteUser, updateUser } from '../server/services/users'
 import { ACTION_NAMES, actorOf, can, effectiveRole } from '../shared/roles'
 import { createPublishHandler, unpublishPage } from '../server/services/publish'
 import { applyPageOps, binPage, createPage, getPage } from '../server/services/pages'
-import { approveReview, submitPage } from '../server/services/reviews'
 import { runJobsOnce } from '../server/services/jobs'
 import { EMB, IMG } from './helpers'
 import { setup } from './helpers'
+import { publishPage } from '../server/services/publish-now'
 
 function code(fn: () => unknown): string {
   try {
@@ -85,7 +85,7 @@ describe('an operator has full access, with or without a site role', () => {
   })
 
   it('a person who is not an operator still gets only what their role gives', () => {
-    expect(can({ role: 'editor', isOperator: false }, 'review.decide')).toBe(false)
+    expect(can({ role: 'editor', isOperator: false }, 'template.edit')).toBe(false)
     expect(can({ role: 'approver', isOperator: false }, 'users.manage')).toBe(false)
     for (const action of ACTION_NAMES) expect(can({ role: 'none', isOperator: false }, action), action).toBe(false)
   })
@@ -97,18 +97,16 @@ describe('an operator has full access, with or without a site role', () => {
     expect(actorOf({ id: 'usr_1', role: 'none', isOperator: true })).toEqual({ id: 'usr_1', role: 'admin', isOperator: true })
   })
 
-  it('an operator with no site role can edit, submit, approve and publish, and take a page offline', async () => {
+  it('an operator with no site role can edit, publish, and take a page offline', async () => {
     const w = world()
     const host = inviteUser(w.ctx, w.operator, { email: 'host@example.org', name: 'Host', role: 'none', isOperator: true }).user
     const op = actorOf(host)
     const handlers = { publish: createPublishHandler(), send_email: { run: () => ({ skipped: true }) }, purge_cache: { run: () => ({ skipped: true }) } }
 
-    // Edits a page an editor started, and approves the editor's own submission.
     const { page } = createPage(w.ctx, w.editor, { title: 'Winter appeal', template: 'campaign' })
     const r = applyPageOps(w.ctx, op, page.id, 0, [{ op: 'add_block', block: { type: 'Hero', props: { heading: 'Keep them warm', image: IMG } } }])
     applyPageOps(w.ctx, op, page.id, r.revision, [{ op: 'add_block', block: { type: 'DonationEmbed', props: { embed: EMB } } }])
-    const sub = submitPage(w.ctx, w.editor, page.id)
-    const { jobId } = approveReview(w.ctx, op, sub.reviewId, { versionId: sub.versionId })
+    const { jobId } = publishPage(w.ctx, op, page.id)
     expect(jobId).toBeTruthy()
     while (await runJobsOnce(w.ctx, handlers)) {}
     expect(getPage(w.ctx, page.id).page.workflowState).toBe('published')
@@ -119,16 +117,17 @@ describe('an operator has full access, with or without a site role', () => {
     expect(getPage(w.ctx, page.id).page.workflowState).toBe('unpublished')
   })
 
-  it('the two-person rule is a site setting and still applies to an operator\'s own submission', () => {
+  it('an operator can publish their own work, and so can an editor: edit access is publish access', () => {
     const w = world()
     const op = actorOf(createUser(w.ctx, { email: 'noc2@example.org', name: 'NOC', role: 'none', isOperator: true, password: 'a-long-test-password' }).user)
     const { page } = createPage(w.ctx, op, { title: 'By the operator', template: 'campaign' })
     const r = applyPageOps(w.ctx, op, page.id, 0, [{ op: 'add_block', block: { type: 'Hero', props: { heading: 'Hi', image: IMG } } }])
     applyPageOps(w.ctx, op, page.id, r.revision, [{ op: 'add_block', block: { type: 'DonationEmbed', props: { embed: EMB } } }])
-    const sub = submitPage(w.ctx, op, page.id)
-    expect(code(() => approveReview(w.ctx, op, sub.reviewId, { versionId: sub.versionId }))).toBe('forbidden')
-    w.setSelfApproval(true)
-    expect(code(() => approveReview(w.ctx, op, sub.reviewId, { versionId: sub.versionId }))).toBe('ok')
+    expect(code(() => publishPage(w.ctx, op, page.id))).toBe('ok')
+    const { page: theirs } = createPage(w.ctx, w.editor, { title: 'By the editor', template: 'campaign' })
+    const e = applyPageOps(w.ctx, w.editor, theirs.id, 0, [{ op: 'add_block', block: { type: 'Hero', props: { heading: 'Hi', image: IMG } } }])
+    applyPageOps(w.ctx, w.editor, theirs.id, e.revision, [{ op: 'add_block', block: { type: 'DonationEmbed', props: { embed: EMB } } }])
+    expect(code(() => publishPage(w.ctx, w.editor, theirs.id))).toBe('ok')
   })
 
   it('an operator with no site role passes the user-management check too, and manages users', () => {
@@ -176,15 +175,14 @@ describe('what an operator does is in the audit log, marked as the operator', ()
     expect(editorEdit.details).not.toHaveProperty('operator')
 
     applyPageOps(w.ctx, op, page.id, getPage(w.ctx, page.id).revision, [{ op: 'set_meta', title: 'Edited by NOC' }])
-    const sub = submitPage(w.ctx, w.editor, page.id)
-    approveReview(w.ctx, op, sub.reviewId, { versionId: sub.versionId })
+    publishPage(w.ctx, op, page.id)
     while (await runJobsOnce(w.ctx, handlers)) {}
     expect(getPage(w.ctx, page.id).page.workflowState).toBe('published')
     unpublishPage(w.ctx, op, page.id)
     while (await runJobsOnce(w.ctx, handlers)) {}
     binPage(w.ctx, op, page.id)
     const mine = events(w).filter((e) => e.actorId === host.id)
-    for (const action of ['page.edited', 'review.approved', 'page.unpublish_requested', 'page.binned']) {
+    for (const action of ['page.edited', 'publish.requested', 'page.unpublish_requested', 'page.binned']) {
       const row = mine.find((e) => e.action === action)
       expect(row, action).toBeTruthy()
       expect(row!.actorType).toBe('user')
@@ -192,15 +190,14 @@ describe('what an operator does is in the audit log, marked as the operator', ()
     }
   })
 
-  it('an operator\'s approval is logged with the operator mark', () => {
+  it('an operator\'s publish is logged with the operator mark', () => {
     const w = world()
     const op = actorOf(createUser(w.ctx, { email: 'noc@example.org', name: 'NOC', role: 'none', isOperator: true, password: 'a-long-test-password' }).user)
     const { page } = createPage(w.ctx, w.editor, { title: 'Winter appeal', template: 'campaign' })
     const r = applyPageOps(w.ctx, w.editor, page.id, 0, [{ op: 'add_block', block: { type: 'Hero', props: { heading: 'Keep them warm', image: IMG } } }])
     applyPageOps(w.ctx, w.editor, page.id, r.revision, [{ op: 'add_block', block: { type: 'DonationEmbed', props: { embed: EMB } } }])
-    const sub = submitPage(w.ctx, w.editor, page.id)
-    approveReview(w.ctx, op, sub.reviewId, { versionId: sub.versionId })
-    const row = events(w).find((e) => e.action === 'review.approved')!
+    publishPage(w.ctx, op, page.id)
+    const row = events(w).find((e) => e.action === 'publish.requested')!
     expect(row.actorId).toBe(op.id)
     expect(row.details).toMatchObject({ operator: true })
   })

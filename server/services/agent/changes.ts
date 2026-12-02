@@ -1,24 +1,22 @@
 // Agent changes: the unit an agent works in. A change is a titled set of draft edits across pages and site parts,
 // with a stated reason, a rule decision, and the way back. See ADR 0018 and docs/agent-gateway.md#changes.
 //
-// Life of a change:   open  ->  review  ->  published   (a person approved it)
-//                     open  ->  publishing -> published (a rule on the token allowed it)
-//                     published -> undone               (an undo change was published)
-//                     open  ->  discarded               (thrown away before it was sent anywhere)
-import { and, desc, eq, gte, inArray } from 'drizzle-orm'
+// A token acts as its owner: whatever the owner may edit, the token may draft and publish. There is no review step.
+// Life of a change:   open  ->  publishing -> published  (sent: the same core publish call the Publish button makes)
+//                     published -> undone                (an undo change was published)
+//                     open  ->  discarded                (thrown away before it was sent)
+//                     publishing -> failed               (the publish job gave up)
+import { and, desc, eq, inArray } from 'drizzle-orm'
 import { sameDraft } from '../../../shared/clone'
-import { pageCssChanged } from '../../../shared/css/changed'
 import { diffPages, type PageDiff } from '../../../shared/diff'
 import { newId } from '../../../shared/ids'
 import type { InternalOp } from '../../../shared/ops'
 import type { SitePartDoc, SitePartKind } from '../../../shared/site-parts'
 import {
   decideChange,
-  isMoneyBlockType,
   stagingDenial,
   type AgentAction,
   type ChangeDecision,
-  type FloorFlag,
   type PartFacts,
   type PartTarget,
 } from '../../../shared/agent/rules'
@@ -29,12 +27,13 @@ import { inTx, iso, type ActingAs, type ServiceCtx } from '../context'
 import { AppError, notFound } from '../errors'
 import { notify, usersWithRoles } from '../notify'
 import { applyPageOps, binPage, readDoc, requirePage, restoreVersion, undoOp } from '../pages'
-import { unpublishOwnAgentPage, unpublishPage } from '../publish'
-import { approveReviewDirect, checksFor, summariseDiff, submitPage } from '../reviews'
-import { editSitePart, readSitePartDoc, requireSitePart, sitePartChecks, submitSitePart } from '../site-parts'
+import { unpublishPage } from '../publish'
+import { checksFor, summariseDiff } from '../reviews'
+import { publishPage, publishSitePart } from '../publish-now'
+import { editSitePart, readSitePartDoc, requireSitePart, sitePartChecks } from '../site-parts'
 import { assertCanPublish, recordViolation, takeCall } from './limits'
 import { queueWebhook } from './webhook'
-import { alwaysAllowActive, tokenRules, type AgentTokenRow, type SignedInAgent } from './tokens'
+import { tokenRules, type AgentTokenRow, type SignedInAgent } from './tokens'
 import type { FieldIssue } from '../../../shared/issues'
 
 export type ChangeRow = typeof agentChanges.$inferSelect
@@ -50,13 +49,13 @@ export interface ChangeTarget {
   actions: AgentAction[]
   /** Draft revision after the agent's last edit. If it moves, someone else has changed the draft since. */
   revision: number
-  /** Was there unpublished work on this page or part, from someone else, when the agent first touched it? */
+  /** Was there unpublished work on this page or part, from someone else, when the agent first touched it? (Information only: publishing sends the whole draft.) */
   foreignDraft: boolean
   /** Page operation ids the agent made, so a discard can take them back one by one. */
   opIds: string[]
   /** Site parts are replaced whole, so the document before the first edit is kept for discard. */
   beforeDoc?: unknown
-  /** Filled in when the change is sent for review or published. */
+  /** Filled in when the change is published. */
   reviewId?: string
   beforePublishedVersionId?: string | null
   afterVersionId?: string
@@ -154,9 +153,8 @@ export class ChangeHandle {
   /** Register a page as part of this change (first touch records whether someone else already has unpublished work on it). */
   touchPage(pageId: string, action: AgentAction) {
     const page = requirePage(this.ctx, pageId)
-    if (page.workflowState === 'in_review') throw new AppError('invalid_state', `The page "${page.title}" is waiting for someone to approve it. Editing it would withdraw that review, so the agent may not change it until it is decided.`, undefined, { pageId })
     if (page.workflowState === 'approved') throw new AppError('invalid_state', `The page "${page.title}" is being published right now. Try again in a moment.`, undefined, { pageId })
-    this.deny(action, { type: 'page', id: page.id, path: page.path, template: page.template, label: page.title, holdsMoney: false })
+    this.deny(action, { type: 'page', id: page.id, path: page.path, template: page.template, label: page.title })
     let target = this.find('page', pageId)
     if (!target) {
       target = { type: 'page', id: pageId, label: page.title, path: page.path, actions: [], revision: page.draftRevision, foreignDraft: pageHasPendingDraft(this.ctx, page), opIds: [] }
@@ -168,7 +166,6 @@ export class ChangeHandle {
 
   touchSitePart(partId: string, action: AgentAction) {
     const part = requireSitePart(this.ctx, partId)
-    if (part.workflowState === 'in_review') throw new AppError('invalid_state', `The ${part.label.toLowerCase()} is waiting for someone to approve it. Editing it would withdraw that review, so the agent may not change it until it is decided.`, undefined, { partId })
     if (part.workflowState === 'approved') throw new AppError('invalid_state', `The ${part.label.toLowerCase()} is being published right now. Try again in a moment.`, undefined, { partId })
     this.deny(action, { type: 'site_part', id: part.id, partKind: part.kind, label: part.label })
     let target = this.find('site_part', partId)
@@ -201,7 +198,7 @@ export class ChangeHandle {
 
   /** Register a page this change just created. */
   addCreatedPage(page: { id: string; title: string; path: string; draftRevision: number; template?: string }, action: AgentAction) {
-    this.deny(action, { type: 'page', id: page.id, path: page.path, template: page.template ?? '', label: page.title, holdsMoney: false })
+    this.deny(action, { type: 'page', id: page.id, path: page.path, template: page.template ?? '', label: page.title })
     this.targets.push({ type: 'page', id: page.id, label: page.title, path: page.path, created: true, actions: [action], revision: page.draftRevision, foreignDraft: false, opIds: [] })
   }
 
@@ -272,47 +269,33 @@ function textDiff(before: unknown, after: unknown, limit = 25): TextChange[] {
   return out
 }
 
-function sectionIsMoney(ctx: ServiceCtx, type: string): boolean {
-  return isMoneyBlockType(type) || ctx.registry.get(type)?.plugin?.money === true
-}
-
 function siteOrigin(ctx: ServiceCtx): string | null {
   const domain = ctx.db.select({ d: sites.primaryDomain }).from(sites).where(eq(sites.id, ctx.siteId)).get()?.d
   return domain ? `https://${domain}` : null
 }
 
 /** What would happen to each part, and what the rules say. Read-only. */
-export function evaluateTargets(ctx: ServiceCtx, token: AgentTokenRow, targets: ChangeTarget[], opts: { actions?: AgentAction[]; changeAgeHours?: number; forceReview?: FloorFlag[] } = {}): ChangeEvaluation {
+export function evaluateTargets(ctx: ServiceCtx, token: AgentTokenRow, targets: ChangeTarget[], opts: { actions?: AgentAction[] } = {}): ChangeEvaluation {
   const origin = siteOrigin(ctx)
   const out: TargetEvaluation[] = []
   // An undo puts back links that were live before, so they are not "new" links for the rule limits.
   const restoring = <T extends { linksAdded: number; newLinkDomains: string[] }>(l: T): T => (opts.actions?.length === 1 && opts.actions[0] === 'undo_change' ? { ...l, linksAdded: 0, newLinkDomains: [] } : l)
   for (const t of targets) {
-    const floor: FloorFlag[] = [...(opts.forceReview ?? [])]
     if (t.type === 'page') {
       const page = requirePage(ctx, t.id)
       const draft = readDoc(ctx, page.draftVersionId!)
       const live = page.publishedVersionId ? readDoc(ctx, page.publishedVersionId) : null
       const diff = diffPages(live, draft)
       const checks = checksFor(ctx, page.template, draft)
-      const holdsMoney = draft.blocks.some((b) => sectionIsMoney(ctx, b.type)) || !!live?.blocks.some((b) => sectionIsMoney(ctx, b.type))
-      if (diff.blocks.some((c) => sectionIsMoney(ctx, c.type))) floor.push('money_section_touched')
-      if (t.foreignDraft || page.draftRevision !== t.revision) floor.push('foreign_draft')
-      if (checks.blocking.length) floor.push('checks_failing')
-      // Documents, not the action name: a removed section whose live CSS is non-empty counts too.
-      // pageCssChanged is the same check the human approval gate uses.
-      if (pageCssChanged(live, draft)) floor.push('custom_css')
       const links = restoring(linkDelta(live ?? { blocks: [] }, draft, 'block', origin))
       const metaChanged = diff.meta.length > 0 && live !== null
       const unchanged = live !== null && !diff.blocks.length && !metaChanged && page.path === (page.publishedPath ?? page.path)
       out.push({
         target: { ...t, label: page.title, path: page.path },
         facts: {
-          target: { type: 'page', id: page.id, path: page.path, template: page.template, label: page.title, holdsMoney },
+          target: { type: 'page', id: page.id, path: page.path, template: page.template, label: page.title },
           actions: opts.actions ?? t.actions,
           stats: { sectionsTouched: diff.blocks.length + (metaChanged ? 1 : 0), wordsChanged: wordsChanged(live ?? { blocks: [] }, draft), ...links },
-          floor: [...new Set(floor)],
-          changeAgeHours: opts.changeAgeHours,
         },
         summary: live ? summariseDiff(diff, (type) => ctx.registry.get(type)?.label.toLowerCase() ?? type) : `New page. ${summariseDiff(diff, (type) => ctx.registry.get(type)?.label.toLowerCase() ?? type)}`,
         unchanged,
@@ -327,8 +310,6 @@ export function evaluateTargets(ctx: ServiceCtx, token: AgentTokenRow, targets: 
       const draft = readSitePartDoc(ctx, part)
       const live = part.publishedVersionId ? readSitePartDoc(ctx, part, part.publishedVersionId) : null
       const checks = sitePartChecks(ctx, part.kind, draft)
-      if (t.foreignDraft || part.draftRevision !== t.revision) floor.push('foreign_draft')
-      if (checks.blocking.length) floor.push('checks_failing')
       const links = restoring(linkDelta(live ?? {}, draft, 'sitepart', origin))
       const unchanged = live !== null && sameDraft(live, draft)
       out.push({
@@ -337,8 +318,6 @@ export function evaluateTargets(ctx: ServiceCtx, token: AgentTokenRow, targets: 
           target: { type: 'site_part', id: part.id, partKind: part.kind, label: part.label },
           actions: opts.actions ?? t.actions,
           stats: { sectionsTouched: 1, wordsChanged: wordsChanged(live ?? {}, draft), ...links },
-          floor: [...new Set(floor)],
-          changeAgeHours: opts.changeAgeHours,
         },
         summary: live ? `Changed the ${part.label.toLowerCase()}` : `New ${part.label.toLowerCase()}`,
         unchanged,
@@ -348,19 +327,12 @@ export function evaluateTargets(ctx: ServiceCtx, token: AgentTokenRow, targets: 
       })
     }
   }
-  const decision = decideChange(out.map((o) => o.facts), decisionInput(ctx, token))
+  const decision = decideChange(out.map((o) => o.facts), decisionInput(token))
   return { decision, targets: out, blocking: out.flatMap((o) => o.blocking) }
 }
 
-function decisionInput(ctx: ServiceCtx, token: AgentTokenRow) {
-  const hourAgo = new Date(ctx.now().getTime() - 3600_000).toISOString()
-  const recent = ctx.db.select().from(agentChanges).where(and(eq(agentChanges.tokenId, token.id), gte(agentChanges.appliedAt, hourAgo))).all()
-  const byRule: Record<string, number> = {}
-  for (const c of recent) {
-    const d = c.decision as { outcome?: string; ruleIds?: string[] } | null
-    if (d?.outcome === 'publish') for (const id of d.ruleIds ?? []) byRule[id] = (byRule[id] ?? 0) + 1
-  }
-  return { rules: tokenRules(token), alwaysAllow: alwaysAllowActive(token, ctx.now()), publishesLastHourByRule: byRule }
+function decisionInput(token: AgentTokenRow) {
+  return { rules: tokenRules(token) }
 }
 
 export function evaluateChange(ctx: ServiceCtx, agent: SignedInAgent, row: ChangeRow): ChangeEvaluation {
@@ -368,16 +340,13 @@ export function evaluateChange(ctx: ServiceCtx, agent: SignedInAgent, row: Chang
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// Sending: review or publish
-
-export type ApplyMode = 'request_review' | 'publish_if_allowed'
+// Sending: publish
 
 interface SendOptions {
-  mode: ApplyMode
-  /** An admin undoing an agent change publishes without a rule. */
+  /** A person undoing an agent change from the admin screens: acts as that person, not held to the token's deny rules. */
   adminActor?: ActingAs
   evaluation?: ChangeEvaluation
-  /** What the agent told the reviewer when asking for approval. */
+  /** What the agent said when publishing. */
   note?: string
 }
 
@@ -393,97 +362,78 @@ function emailBody(row: ChangeRow, ev: ChangeEvaluation, verb: string): string {
   return lines.join('\n')
 }
 
-/** Submit every target, and approve by rule when allowed. One transaction, so there is no half-sent change. */
+/**
+ * Publish every target through the core publish calls, as the token's owner. One transaction, so there is no
+ * half-sent change. Only a deny rule on the token, a failing check, or the owner's own rights can stop it.
+ */
 export function sendChange(ctx: ServiceCtx, agent: SignedInAgent, row: ChangeRow, opts: SendOptions) {
   return inTx(ctx, () => {
     const ev = opts.evaluation ?? evaluateChange(ctx, agent, row)
-    const outcome = ev.decision.outcome
-    if (outcome === 'deny' && !opts.adminActor) {
+    if (ev.decision.outcome === 'deny' && !opts.adminActor) {
       throw new AppError('rule_denied', ev.decision.reasons[0] ?? 'A rule on this token does not allow this change.', undefined, { reasons: ev.decision.reasons })
     }
     if (!ev.targets.length) throw new AppError('invalid_state', 'This change has no edits yet. Make an edit first.')
     if (ev.targets.every((t) => t.unchanged)) throw new AppError('invalid_state', 'Nothing in this change differs from what is live, so there is nothing to publish. Use discard_change to close it.')
-    if (ev.blocking.length) throw new AppError('validation_failed', 'The change has problems that must be fixed before it can be reviewed or published. Edit the change to fix them, then try again.', ev.blocking)
-
-    const publish = opts.mode === 'publish_if_allowed' && (outcome === 'publish' || !!opts.adminActor)
-    if (publish && !opts.adminActor) assertCanPublish(ctx, agent.token)
+    if (ev.blocking.length) throw new AppError('validation_failed', 'The change has problems that must be fixed before it can be published. Edit the change to fix them, then try again.', ev.blocking)
+    if (!opts.adminActor) assertCanPublish(ctx, agent.token)
 
     const actor = opts.adminActor ?? agent.actor
-    const note = `Sent by agent "${agent.token.name}" for the owner. Reason given by the agent: ${row.reason}${opts.note ? ` Note: ${opts.note}` : ''}`
+    const note = `Published by agent "${agent.token.name}" for its owner. Reason given by the agent: ${row.reason}${opts.note ? ` Note: ${opts.note}` : ''}`
+    const how = { note, basis: basis(opts, agent) }
     const targets = changeTargets(row).map((t) => ({ ...t }))
     const jobIds: string[] = []
     for (const t of targets) {
       const evalT = ev.targets.find((e) => e.target.id === t.id && e.target.type === t.type)!
       if (evalT.unchanged) continue
-      const submitActor = actor
-      if (t.type === 'page') {
-        const page = requirePage(ctx, t.id)
-        t.beforePublishedVersionId = page.publishedVersionId
-        const sub = submitPage(ctx, submitActor, t.id, { note })
-        t.reviewId = sub.reviewId
-        if (publish) jobIds.push(approveReviewDirect(ctx, actor, sub.reviewId, { versionId: sub.versionId, ...basis(ev, opts, agent) }).jobId)
-      } else {
-        const part = requireSitePart(ctx, t.id)
-        t.beforePublishedVersionId = part.publishedVersionId
-        const sub = submitSitePart(ctx, submitActor, t.id, { note })
-        t.reviewId = sub.reviewId
-        if (publish) jobIds.push(approveReviewDirect(ctx, actor, sub.reviewId, { versionId: sub.versionId, ...basis(ev, opts, agent) }).jobId)
-      }
+      const before = t.type === 'page' ? requirePage(ctx, t.id).publishedVersionId : requireSitePart(ctx, t.id).publishedVersionId
+      t.beforePublishedVersionId = before
+      const sub = t.type === 'page' ? publishPage(ctx, actor, t.id, how) : publishSitePart(ctx, actor, t.id, how)
+      t.reviewId = sub.reviewId
+      t.afterVersionId = sub.versionId
+      jobIds.push(sub.jobId)
     }
 
-    if (publish && !opts.adminActor) takeCall(ctx, agent.token, 'publish')
+    if (!opts.adminActor) takeCall(ctx, agent.token, 'publish')
     const now = iso(ctx)
-    const status: AgentChangeStatus = publish ? 'publishing' : 'review'
     ctx.db
       .update(agentChanges)
-      .set({ status, targets, decision: { outcome: publish ? 'publish' : outcome, ruleIds: ev.decision.ruleIds, viaAlwaysAllow: ev.decision.viaAlwaysAllow, reasons: ev.decision.reasons, via: opts.adminActor ? 'admin_undo' : opts.mode, jobIds }, appliedAt: now, updatedAt: now })
+      .set({ status: 'publishing', targets, decision: { outcome: 'publish', ruleIds: ev.decision.ruleIds, reasons: ev.decision.reasons, via: opts.adminActor ? 'admin_undo' : 'agent', jobIds }, appliedAt: now, updatedAt: now })
       .where(eq(agentChanges.id, row.id))
       .run()
-    audit(ctx, actor, publish ? 'agent.change.published' : 'agent.change.review_requested', { type: 'agent_change', id: row.id }, {
+    audit(ctx, actor, 'agent.change.published', { type: 'agent_change', id: row.id }, {
       title: row.title,
       reason: row.reason,
-      rules: ev.decision.ruleIds,
-      viaAlwaysAllow: ev.decision.viaAlwaysAllow,
       reasons: ev.decision.reasons,
       targets: ev.targets.map((t) => ({ type: t.target.type, id: t.target.id, summary: t.summary, stats: t.facts.stats, textChanges: t.textChanges.slice(0, 10) })),
     })
-    const admins = usersWithRoles(ctx, ['admin'])
-    if (publish) {
-      notify(ctx, [row.ownerUserId, ...admins], 'agent_change', `Agent "${agent.token.name}" published: ${row.title}. Change id ${row.id}.`, { type: 'agent_change', id: row.id }, emailBody(row, ev, `Agent "${agent.token.name}" published a change${opts.adminActor ? ' (undo by an admin)' : ''}. To take it back, ask the agent to run undo_change on ${row.id}, or open Settings > Agents > Changes in the builder and press Undo (${(process.env.SITEBUILDER_ORIGIN ?? '').replace(/\/+$/, '')}/settings/agents/changes/${row.id})`))
-    } else {
-      notify(ctx, [row.ownerUserId], 'agent_change', `Agent "${agent.token.name}" asked for review: ${row.title}.`, { type: 'agent_change', id: row.id }, emailBody(row, ev, `Agent "${agent.token.name}" has sent a change for review`))
-    }
-    const hook = { id: row.id, title: row.title, status, preview_path: `/settings/agents/changes/${row.id}` }
-    queueWebhook(ctx, publish ? 'published' : 'review_requested', () => ({
-      text: publish
-        ? `Agent "${agent.token.name}" published: ${row.title}${opts.adminActor ? ' (undo by an admin)' : ev.decision.viaAlwaysAllow ? ' (by always-allow)' : ''}. Change ${row.id}.`
-        : `Agent "${agent.token.name}" asked for approval: ${row.title}. Change ${row.id}.`,
+    notify(ctx, [row.ownerUserId, ...usersWithRoles(ctx, ['admin'])], 'agent_change', `Agent "${agent.token.name}" published: ${row.title}. Change id ${row.id}.`, { type: 'agent_change', id: row.id }, emailBody(row, ev, `Agent "${agent.token.name}" published a change${opts.adminActor ? ' (undo by an admin)' : ''}. To take it back, ask the agent to run undo_change on ${row.id}, or open Settings > Agents > Changes in the builder and press Undo (${(process.env.SITEBUILDER_ORIGIN ?? '').replace(/\/+$/, '')}/settings/agents/changes/${row.id})`))
+    queueWebhook(ctx, 'published', () => ({
+      text: `Agent "${agent.token.name}" published: ${row.title}${opts.adminActor ? ' (undo by an admin)' : ''}. Change ${row.id}.`,
       token: { id: agent.token.id, name: agent.token.name },
-      change: hook,
-      details: { rules: ev.decision.ruleIds, via_always_allow: ev.decision.viaAlwaysAllow, pages: ev.targets.length },
+      change: { id: row.id, title: row.title, status: 'publishing', preview_path: `/settings/agents/changes/${row.id}` },
+      details: { rules: ev.decision.ruleIds, pages: ev.targets.length },
     }))
-    return { change: requireChange(ctx, row.id), evaluation: ev, published: publish }
+    return { change: requireChange(ctx, row.id), evaluation: ev, published: true }
   })
 }
 
-function basis(ev: ChangeEvaluation, opts: SendOptions, agent: SignedInAgent): { basis: string; via: 'rule' | 'admin_undo' } {
-  if (opts.adminActor) return { basis: `Undo by an admin of an agent change (token "${agent.token.name}").`, via: 'admin_undo' }
-  return { basis: ev.decision.viaAlwaysAllow ? `Approved by always-allow on token "${agent.token.name}".` : `Approved by rule ${ev.decision.ruleIds.join(', ')} on token "${agent.token.name}".`, via: 'rule' }
+function basis(opts: SendOptions, agent: SignedInAgent): string {
+  return opts.adminActor ? `Undo by an admin of an agent change (token "${agent.token.name}").` : `Published by agent token "${agent.token.name}" acting as its owner.`
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// Keeping the change row in step with its reviews
+// Keeping the change row in step with its publish records
 
-/** Bring a change's status up to date from its reviews (publish jobs run in the background). */
+/** Bring a change's status up to date from its reviews (publish jobs run in the background; the review rows are the publish log). */
 export function refreshChange(ctx: ServiceCtx, row: ChangeRow): ChangeRow {
   if (row.status === 'published') {
     // An undo that has gone live marks this change "undone". Look at any undo still on its way.
-    const pending = ctx.db.select().from(agentChanges).where(and(eq(agentChanges.undoOf, row.id), inArray(agentChanges.status, ['publishing', 'review']))).all()
+    const pending = ctx.db.select().from(agentChanges).where(and(eq(agentChanges.undoOf, row.id), inArray(agentChanges.status, ['publishing']))).all()
     if (!pending.length) return row
     for (const u of pending) refreshChange(ctx, u)
     return requireChange(ctx, row.id)
   }
-  if (row.status !== 'publishing' && row.status !== 'review') return row
+  if (row.status !== 'publishing') return row
   const targets = changeTargets(row).map((t) => ({ ...t }))
   const withReview = targets.filter((t) => t.reviewId)
   if (!withReview.length) return row
@@ -494,13 +444,9 @@ export function refreshChange(ctx: ServiceCtx, row: ChangeRow): ChangeRow {
   if (states.every((r) => r!.state === 'published')) {
     withReview.forEach((t, i) => (t.afterVersionId = states[i]!.versionId))
     status = 'published'
-  } else if (row.status === 'publishing' && states.some((r) => r!.state === 'pending' && r!.decisionComment?.startsWith('Publish failed'))) {
+  } else if (states.some((r) => r!.state === 'failed')) {
     status = 'failed'
     decision = { ...(decision ?? {}), failure: states.find((r) => r!.decisionComment?.startsWith('Publish failed'))?.decisionComment ?? 'Publishing failed.' }
-  } else if (row.status === 'review' && states.some((r) => r!.state === 'sent_back' || r!.state === 'withdrawn')) {
-    status = 'open'
-    const sentBack = states.find((r) => r!.state === 'sent_back')
-    decision = { ...(decision ?? {}), feedback: sentBack?.decisionComment ?? 'The review was withdrawn because the draft changed. Make your edits again and send it again.' }
   } else return row
   const patch: Partial<typeof agentChanges.$inferInsert> = { status, targets, decision, publishedAt: status === 'published' ? iso(ctx) : row.publishedAt }
   ctx.db.update(agentChanges).set({ ...patch, updatedAt: iso(ctx) }).where(eq(agentChanges.id, row.id)).run()
@@ -562,14 +508,15 @@ export function discardChange(ctx: ServiceCtx, agent: SignedInAgent, changeId: s
 
 /**
  * Undo a published change. Puts each page and part back to the version that was live before it, as a new change that
- * goes through the same rules: a token publishes the undo only if a rule allows "undo_change", otherwise it goes to review.
- * An admin can undo directly. Refused if anyone has published over the change since (use a site rollback then).
+ * is published the same way as any other (the owner's own rights, the token's deny rules). Pages the change created
+ * are taken offline with the core unpublish call. Refused if anyone has published over the change since (use a site
+ * rollback then).
  */
 export function undoChange(ctx: ServiceCtx, agent: SignedInAgent, changeId: string, input: { reason: string; adminActor?: ActingAs }) {
   return inTx(ctx, () => {
     const original = refreshChange(ctx, input.adminActor ? requireChange(ctx, changeId) : requireOwnChange(ctx, agent, changeId))
     if (original.status !== 'published') {
-      throw new AppError('invalid_state', original.status === 'undone' ? `Change ${original.id} was already undone.` : `Change ${original.id} is "${original.status}". Only a published change can be undone. If it is still open, use discard_change; if it is waiting for review, ask a person to send it back.`, undefined, { status: original.status })
+      throw new AppError('invalid_state', original.status === 'undone' ? `Change ${original.id} was already undone.` : `Change ${original.id} is "${original.status}". Only a published change can be undone. If it is still open, use discard_change.`, undefined, { status: original.status })
     }
     const conflicts: string[] = []
     const targets = changeTargets(original)
@@ -581,43 +528,25 @@ export function undoChange(ctx: ServiceCtx, agent: SignedInAgent, changeId: stri
 
     // Pages this change created have no earlier live version, so undoing means taking them offline. The other parts
     // are put back first, then the new pages are taken offline (publish jobs run in order, so menus stop linking to
-    // them before they go). An agent may do this for its own change (Spencer, 21 Nov 2026), and only when a rule lets
-    // undo_change go live: taking a page offline cannot wait in Approvals, so otherwise the whole undo is refused.
+    // them before they go).
     const created = targets.filter((t) => t.type === 'page' && !t.beforePublishedVersionId)
-    const ageHours = original.publishedAt ? (ctx.now().getTime() - Date.parse(original.publishedAt)) / 3600_000 : 0
-    const needsPerson = (why: string) =>
-      new AppError('invalid_state', `Undoing change ${original.id} means taking ${created.length === 1 ? `the page "${created[0]!.label}"` : `${created.length} pages (${created.map((t) => `"${t.label}"`).join(', ')})`} offline, and ${why} Taking pages offline cannot wait for approval, so nothing was changed. Tell the person an admin can undo the whole change in one step from Settings > Agents > Changes.`)
-    let offlineBasis = ''
+    const actor = input.adminActor ?? agent.actor
+    const undoBasis = input.adminActor ? `Undo by an admin of an agent change ${original.id} (token "${agent.token.name}").` : `Undo of the token's own change ${original.id}.`
     if (created.length && !input.adminActor) {
-      const decision = decideChange(
-        created.map((t) => {
-          const page = requirePage(ctx, t.id)
-          const live = readDoc(ctx, page.publishedVersionId!)
-          const holdsMoney = live.blocks.some((b) => sectionIsMoney(ctx, b.type))
-          return {
-            target: { type: 'page' as const, id: page.id, path: page.path, template: page.template, label: page.title, holdsMoney },
-            actions: ['undo_change' as const],
-            stats: { sectionsTouched: 0, wordsChanged: 0, linksAdded: 0, linksRemoved: 0, newLinkDomains: [] },
-            floor: holdsMoney ? (['money_section_touched'] as FloorFlag[]) : [],
-            changeAgeHours: ageHours,
-          }
-        }),
-        decisionInput(ctx, agent.token),
-      )
-      if (decision.outcome === 'deny') throw new AppError('rule_denied', `Your rules do not allow undoing change ${original.id}: ${decision.reasons.join(' ')}`, undefined, { reasons: decision.reasons })
-      if (decision.outcome !== 'publish') throw needsPerson(`your rules need a person to approve that (${decision.reasons.join(' ')}).`)
-      offlineBasis = `Undo of the token's own change ${original.id}, allowed by rule ${decision.ruleIds.join(', ') || '(always-allow)'}`
+      for (const t of created) {
+        const page = requirePage(ctx, t.id)
+        const rule = stagingDenial(tokenRules(agent.token), 'undo_change', { type: 'page', id: page.id, path: page.path, template: page.template, label: page.title })
+        if (rule) throw new AppError('rule_denied', `Rule "${rule.label}" on this token does not allow "undo_change" on "${page.title}", so nothing was changed.`, undefined, { ruleId: rule.id })
+      }
     }
     const rest = targets.filter((t) => !created.includes(t))
-    const actor = input.adminActor ?? agent.actor
     const takeOffline = () => {
       for (const t of created) {
         const page = requirePage(ctx, t.id)
         if (!page.publishedVersionId) continue
-        if (input.adminActor) unpublishPage(ctx, input.adminActor, t.id)
-        else unpublishOwnAgentPage(ctx, agent.actor, t.id, offlineBasis)
+        unpublishPage(ctx, actor, t.id, undefined, undoBasis)
       }
-      if (created.length) audit(ctx, actor, 'agent.change.pages_taken_offline', { type: 'agent_change', id: original.id }, { pages: created.map((t) => ({ id: t.id, title: t.label, path: t.path })), ...(offlineBasis ? { basis: offlineBasis } : {}) })
+      if (created.length) audit(ctx, actor, 'agent.change.pages_taken_offline', { type: 'agent_change', id: original.id }, { pages: created.map((t) => ({ id: t.id, title: t.label, path: t.path })), basis: undoBasis })
     }
     if (!rest.length) {
       // Nothing to put back, only pages to take down: no undo change is needed.
@@ -639,9 +568,8 @@ export function undoChange(ctx: ServiceCtx, agent: SignedInAgent, changeId: stri
         tt.revision = restored.revision
         tt.foreignDraft = tt.foreignDraft || page.draftRevision !== t.revision
       } else {
-        // A part that was never live before the change: an admin puts back the document as it was before the agent's
-        // edit (that publishes it). An agent cannot.
-        if (!t.beforePublishedVersionId && !(input.adminActor && t.beforeDoc)) throw new AppError('invalid_state', `The ${t.label.toLowerCase()} had no earlier live version to go back to. Ask an admin to undo it from Settings > Agents, or to roll the site back.`)
+        // A part that was never live before the change goes back to the document as it was before the agent's edit.
+        if (!t.beforePublishedVersionId && !t.beforeDoc) throw new AppError('invalid_state', `The ${t.label.toLowerCase()} had no earlier live version to go back to. Ask an admin to undo it from Settings > Agents, or to roll the site back.`)
         const part = requireSitePart(ctx, t.id)
         const { target } = handle.touchSitePart(t.id, 'undo_change')
         target.foreignDraft = target.foreignDraft || part.draftRevision !== t.revision
@@ -651,10 +579,8 @@ export function undoChange(ctx: ServiceCtx, agent: SignedInAgent, changeId: stri
     }
     handle.save()
     const row = handle.row
-    const evaluation = evaluateTargets(ctx, agent.token, changeTargets(row), { actions: ['undo_change'], changeAgeHours: ageHours })
-    // All or nothing: the new pages only go offline if the rest of the undo goes live with them.
-    if (created.length && !input.adminActor && evaluation.decision.outcome !== 'publish') throw needsPerson(`putting back the rest of it needs a person to approve (${evaluation.decision.reasons.join(' ')}).`)
-    const sent = sendChange(ctx, agent, row, { mode: 'publish_if_allowed', evaluation, adminActor: input.adminActor })
+    const evaluation = evaluateTargets(ctx, agent.token, changeTargets(row), { actions: ['undo_change'] })
+    const sent = sendChange(ctx, agent, row, { evaluation, adminActor: input.adminActor })
     if (created.length) takeOffline()
     return { undo: sent.change, original: requireChange(ctx, original.id), evaluation, published: sent.published, pagesTakenOffline: created.map((t) => t.label) }
   })
@@ -669,7 +595,7 @@ export function violationGuard<T>(ctx: ServiceCtx, token: AgentTokenRow, fn: () 
   try {
     return fn()
   } catch (error) {
-    if (error instanceof AppError && ['rule_denied', 'never_list', 'forbidden'].includes(error.code)) recordViolation(ctx, token)
+    if (error instanceof AppError && ['rule_denied', 'forbidden'].includes(error.code)) recordViolation(ctx, token)
     throw error
   }
 }

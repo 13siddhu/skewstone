@@ -54,7 +54,7 @@ flowchart LR
 
 ### Editor UI (Nuxt app)
 
-The builder interface: setup wizard, page list, block editor, live preview with device widths, a contextual AI panel (only on certain screens) and approval screens. Vue 3 with Tailwind and Flowbite. See [04-gui.md](04-gui.md).
+The builder interface: setup wizard, page list, block editor, live preview with device widths, a contextual AI panel (only on certain screens) and a publish history. Vue 3 with Tailwind and Flowbite. See [04-gui.md](04-gui.md).
 
 ### Block library and brand pack
 
@@ -70,7 +70,7 @@ Talks to the AI model and can only act through a fixed set of tools (`list_block
 
 ### Nitro API
 
-Nuxt's built-in server engine. Owns pages, versions, media, approvals and publishing. Validates every write with Zod against the block schemas and brand pack. Small and boring on purpose. The contract is in [14-api.md](14-api.md).
+Nuxt's built-in server engine. Owns pages, versions, media and publishing. It is the one place access is checked: the builder, the assistant and agent tokens all call the same services. Validates every write with Zod against the block schemas and brand pack. Small and boring on purpose. The contract is in [14-api.md](14-api.md).
 
 ### Content store
 
@@ -94,7 +94,7 @@ nginx serves the static files. The public and builder servers listen on port 80.
 
 ### Speed advisor
 
-Runs Lighthouse (headless Chromium, as a job) against the preview before approval and shows plain-English hints (heaviest image, render-blocking script, layout shift, missing alt text, page weight against a budget). The budgets are the same ones CI enforces ([17-testing-and-budgets.md](17-testing-and-budgets.md)). A scheduled Unlighthouse scan covers the whole live site.
+Runs Lighthouse (headless Chromium, as a job) against the preview before publishing and shows plain-English hints (heaviest image, render-blocking script, layout shift, missing alt text, page weight against a budget). The budgets are the same ones CI enforces ([17-testing-and-budgets.md](17-testing-and-budgets.md)). A scheduled Unlighthouse scan covers the whole live site.
 
 ## Main flows
 
@@ -103,14 +103,13 @@ Runs Lighthouse (headless Chromium, as a job) against the preview before approva
 1. Staff member opens New page, where the assistant appears, and asks for a page.
 2. Agent asks a handful of questions, then builds a draft through tool calls.
 3. Staff member previews it at desktop, tablet and mobile widths and iterates by chat or by editing blocks directly.
-4. Staff member submits it for review.
-5. Approver sees the preview, the diff and the speed advisor results, and approves or sends it back.
-6. On approve: a publish job renders the affected pages, switches the release, and purges Cloudflare by tag. Page is live in seconds.
+4. Staff member clicks Publish. The preview, the diff and the speed advisor results are on the Publish panel.
+5. A publish job renders the affected pages, switches the release, and purges Cloudflare by tag. Page is live in seconds.
 
 ### Roll back
 
-- **One page:** pick any earlier version, preview it, restore it as the draft, approve it. Same publish path as any other change.
-- **Whole site (emergency):** an admin switches back to an earlier release. The database pointers are reset to that release's manifest in the same step. Logged, no second approver needed ([ADR 0005](decisions/0005-rollback-and-approval.md)).
+- **One page:** pick any earlier version, preview it, restore it as the draft, publish it. Same publish path as any other change.
+- **Whole site (emergency):** an admin switches back to an earlier release. The database pointers are reset to that release's manifest in the same step. Logged ([ADR 0005](decisions/0005-rollback-and-approval.md)).
 
 ## Suggested code layout
 

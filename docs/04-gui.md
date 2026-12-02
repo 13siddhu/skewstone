@@ -9,7 +9,7 @@ Built with Vue 3, Tailwind and Flowbite / flowbite-vue. The current look, shell 
 - **Calm and neutral.** The builder has its own quiet look (white and light grey, one accent colour for main actions). Only the canvas and previews use the site's theme.
 - **Comfortable density.** 14 to 16 pixel text, generous spacing, large click targets. This is for busy charity staff, not web designers.
 - **Plain words** from the [glossary](#glossary). No developer terms on screen.
-- **One main action per screen**, always top right ("New page", "Submit for approval", "Approve and publish").
+- **One main action per screen**, always top right ("New page", "Publish").
 - **Status always visible** as a coloured label next to every page title, in lists and in the editor header.
 - Items a user cannot use are **hidden, not greyed out**.
 
@@ -22,14 +22,11 @@ What staff see, and what it means in the docs and code.
 | Section | Block |
 | Page type | Template |
 | Draft | `draft` |
-| Waiting for approval | `in_review` |
 | Publishing | `approved` |
 | Live | `published` |
 | Live, with changes | `published` with a newer draft |
 | Offline | `unpublished` |
-| Submit for approval | Create a review |
-| Send back | Review sent back with a comment |
-| Approve and publish | Approve the pinned version and queue a publish |
+| Publish | Publish the current draft |
 | Site parts | Header, footer, menus, banner |
 | Assistant | The AI panel and agent |
 | History | Versions |
@@ -45,7 +42,7 @@ flowchart TD
   Shell --> Parts["Site parts"]
   Shell --> Media["Media"]
   Shell --> Forms["Forms and embeds"]
-  Shell --> Approvals["Approvals (badge)"]
+  Shell --> Approvals["Publish history"]
   Shell --> Brand["Brand and Design 🤖<br/>(admins)"]
   Shell --> Templates["Page types 🤖<br/>(admins)"]
   Shell --> Settings["Settings"]
@@ -57,13 +54,11 @@ flowchart TD
   List --> Editor
   Parts --> PartEditor["Site part editor<br/>(header, footer, menus)<br/>by hand, no assistant"]
   Editor --> Preview["Preview<br/>desktop / tablet / mobile<br/>+ speed score"]
-  Editor --> Submit["Submit for approval"]
+  Editor --> Submit["Publish"]
   PartEditor --> Submit
-  Submit --> Approvals
-  Approvals --> Review["Review<br/>preview, changes, checks, comments"]
-  Review -->|Approve and publish| Publish["Publish progress<br/>build, go live, clear cache"]
-  Review -->|Send back| Editor
+  Submit --> Publish["Publish progress<br/>build, go live, clear cache"]
   Publish --> Live["Live page link"]
+  Publish -.-> Approvals
 ```
 
 🤖 marks the screens where the **assistant** appears ([ADR 0012](decisions/0012-ai-panel-screens-v1.md)): New page with the assistant (from the Pages list), New page and Edit page for editors, approvers and admins; Page types and Brand and Design for admins. The Pages list itself has no chat panel — only the entry point. Each screen starts its own task bound to the one thing being edited. See [12-ai-harness.md](12-ai-harness.md#task-scoped-tools).
@@ -76,7 +71,7 @@ flowchart TD
 | **Site parts** | Header, footer, menus. Later: reusable sections, site banner | Approvers and up |
 | **Media** | Library, upload, processing status, alt text, crops, bin | Editors and up |
 | **Forms and embeds** | Registered donation forms (for example Virtuous) and other embeds by name. Only from domains on the admin allow-list | Approvers and up |
-| **Approvals** | Items waiting for approval, with a count badge; the review screen | Approvers and up |
+| **Publish history** | A record of publishes and failures | Approvers and up |
 | **Brand and Design** 🤖 | Brand pack, contrast checks, favicon from logo, optional logo for dark backgrounds, re-run wizard steps, Design tab for themes, and custom CSS for the whole site ([11-theming.md](11-theming.md)) | Admins |
 | **Page types** 🤖 | Allowed page types, allowed and required sections per type | Admins |
 | **Settings** | See below | Admins (System: operators) |
@@ -86,7 +81,6 @@ flowchart TD
 | Section | Contents | Who |
 | --- | --- | --- |
 | General | Site name, primary domain, title pattern, favicon override | Admin |
-| Workflow | Self-approval on or off ([ADR 0005](decisions/0005-rollback-and-approval.md)) | Admin |
 | SEO and redirects | Editable robots.txt (safe default; if indexing is off, `Disallow: /` always wins), default social image, redirects table | Admin |
 | Tracking and consent | Named integrations by id: GA4, Tag Manager, Plausible, Cookiebot ([ADR 0011](decisions/0011-named-tracking-integrations.md)) | Admin |
 | Users and roles | Invite, deactivate, roles (Editor, Approver, Admin). The operator flag is set through the API by an operator only | Admin |
@@ -109,7 +103,7 @@ flowchart TD
 |   Site parts     |  [Search...........]  Status [All v]  Type [All v]     |
 |   Media          |  ------------------------------------------------------|
 |   Forms/embeds   |  Title            Status        Last edited     Address|
-|   Approvals (2)  |  Home             Live          2h ago, Asha    /      |
+|   Publish history |  Home             Live          2h ago, Asha    /      |
 |   Brand/Design   |  Winter appeal    Draft         5m ago, Sam     -      |
 |   Page types     |  About us         Waiting       1d ago, Priya   /about |
 |   Settings       |  Volunteer        Live, changes 3d ago, Asha    /volun.|
@@ -126,7 +120,7 @@ The first-party Vue editor (ADR 0014) is in the app: sign in, the pages list, an
 ```
 +---------------------------------------------------------------------------------+
 | < Pages  Winter appeal [Draft]  Saved      [Desktop|Tablet|Mobile]  Undo Redo    |
-|                                             Preview   [Submit for approval]     |
+|                                             Preview   [Publish]     |
 +--+-------------------+---------------------------------------+-----------------+
 |  | Assistant|Add|Outline                                     | Section|Page|History|
 |  |                   |                                       |                 |
@@ -195,21 +189,22 @@ While the assistant is working, typing in the canvas is allowed. If you change s
 +---------------------------------------------------------------------------+
 ```
 
-## Approval flow
+## Publishing
 
-1. **Submit for approval** opens a panel: optional note, an automatic change summary (editable), and the checks ([17-testing-and-budgets.md](17-testing-and-budgets.md#checks-before-review)). Blocking problems have **Fix** links.
-2. The review is **pinned to that version**. Editing the draft afterwards withdraws it, with a warning before the first edit.
-3. The approver opens it from the email or **Approvals**.
-4. **Approve and publish** or **Send back** (comment required).
-5. Publish progress, then a link to the live page.
+There is no approval step. If you can edit it, you can publish it ([ADR 0005](decisions/0005-rollback-and-approval.md)). The assistant and agent tokens publish the same way, as the person they act for.
+
+1. **Publish** opens a panel: optional note, an automatic change summary (editable), and the checks ([17-testing-and-budgets.md](17-testing-and-budgets.md#checks-before-review)). Blocking problems have **Fix** links, and an **Override** link that asks for a reason (logged) for anyone who may edit.
+2. The publish is **pinned to that version**. Editing a page while it is being published is refused until it is live.
+3. Publish progress, then a link to the live page.
+4. **Publish history** (the old Approvals screen) is the record: who published what, when, how (a person, the assistant or an agent token), the note, the changes and the checks. It is read-only.
 
 Page states and transitions are defined once in [13-data-model.md](13-data-model.md#page-workflow-states).
 
-### Review screen
+### Publish history entry
 
 ```
 +---------------------------------------------------------------------------------+
-| Review: Winter appeal  by Asha, 10 min ago          [Send back] [Approve & publish]|
+| Winter appeal   published by Asha, 10 min ago, by hand                           |
 +---------------------------------------------------------------------------------+
 | [Desktop] [Tablet] [Mobile]     ( ) Preview  (o) Show changes                    |
 +-----------------------------------------------------+---------------------------+
@@ -219,20 +214,15 @@ Page states and transitions are defined once in [13-data-model.md](13-data-model
 |   changed words highlighted,                        |  + Hero added             |
 |   "Removed: Quote" strip where a section went       |  ~ Heading changed        |
 |                                                     |  - Quote removed          |
-|   [comment pin on a section]                        | Checks                    |
+|                                                     | Checks                    |
 |                                                     |  ok Alt text              |
 |                                                     |  ! Hero photo 410 KB      |
 |                                                     |  Speed 97                 |
-|                                                     | Comments                  |
-|                                                     |  [Add a comment...]       |
 +-----------------------------------------------------+---------------------------+
 ```
 
 - **Show changes** is the default for edits to a live page; **Preview** is the default for new pages.
 - Clicking a change in the list scrolls to it.
-- Comments can be pinned to a section and are shown to the submitter in the editor next to that section.
-- Blocking checks disable **Approve and publish**, with an **Override** link that asks for a reason (logged).
-- If the draft changed after submission, the screen says so and approval is disabled.
 - Works on a phone: the right column becomes tabs under the preview.
 
 ### Publish progress
@@ -279,7 +269,7 @@ Started from the Pages list. The person describes the page, answers three to fiv
 
 ```
 +---------------------------------------------------------------------------+
-| Site parts > Main menu [Live]               [Preview]  [Submit for approval]|
+| Site parts > Main menu [Live]               [Preview]  [Publish]|
 +-------------------------------------+-------------------------------------+
 | = Home                         [..] |  Header preview  [Computer][Phone]  |
 | = About us                     [..] |                                     |
@@ -358,11 +348,11 @@ Step 2 of 5: Site parts                       [Save and finish later]
 |  full-screen text      |
 |  editor with [Done]    |
 +------------------------+
-| [Submit for approval]  |
+| [Publish]  |
 +------------------------+
 ```
 
-On phones the builder offers: Pages (search and open), text edits, swapping a photo for one already uploaded, Approvals (review and approve), notifications. Everything else says "Open on a computer to do this."
+On phones the builder offers: Pages (search and open), text edits, swapping a photo for one already uploaded, Publish history, notifications. Everything else says "Open on a computer to do this."
 
 ## Patterns
 
@@ -379,7 +369,7 @@ On phones the builder offers: Pages (search and open), text edits, swapping a ph
 | --- | --- |
 | Pages (new site) | "No pages yet." [Make one with the assistant] [Pick a page type] |
 | Media | "No photos yet. Drag some here." |
-| Approvals | "Nothing waiting. Nice work." |
+| Publish history | "Nothing published yet." |
 | History | "This is the first version." |
 | Search | "Nothing found for 'wintr'. Try fewer words." |
 | Bin | "The bin is empty. Deleted items stay here for 30 days." |
@@ -412,9 +402,22 @@ The builder itself meets **WCAG 2.2 AA**: everything works by keyboard, focus is
 
 ## Roles
 
-- **Editor:** create and edit drafts, use the assistant, upload media, submit for approval.
-- **Approver:** everything an editor can do, plus approve and publish, unpublish, Site parts, Forms and embeds, redirects.
-- **Admin:** everything, plus Brand and Design, Page types, users, settings, integrations, emergency site rollback, and custom CSS (`design.css`) on a section or the brand.
+**Access is the only rule** ([ADR 0005](decisions/0005-rollback-and-approval.md), amended 2 December 2026). If you can see and edit something, you can draft it and publish it. There are no approvers and no separate publish permission, and it makes no difference whether the edit comes from a person in the builder, the assistant, or an agent token acting for its owner: all of them go through the same core with the same check, as the same user. Every publish is in the audit log with who did it and `via` (human, ai or token).
+
+**The ladder** (what each can edit, and so publish):
+
+| Role | Edits and publishes |
+| --- | --- |
+| **Operator** | Everything, on every site, plus System, backups, upgrades and integrations. |
+| **Admin** | Site settings, menus, brand, plugins, users, and everything below. |
+| **Editor** | Templates (page types) and content. |
+| **Publisher** | Content and pages. |
+
+**What is built today.** The stored roles are still **Editor**, **Approver** and **Admin** (plus the Operator flag, with the role `none`). The rename to the ladder above, and moving a few rights between steps, is deferred to the Kate-branch merge, because it changes what existing users and invites can do. Until then:
+
+- **Editor:** create and edit drafts, use the assistant, upload media, **publish and unpublish pages**.
+- **Approver:** everything an editor can do, plus Site parts (header, footer, menus, banner), Forms and embeds, redirects, and deleting media. The name is historical: there is nothing to approve.
+- **Admin:** everything, plus Brand and Design, Page types (templates), users, settings, integrations, emergency site rollback, and writing custom CSS (`design.css`) on a section or the brand.
 - **Operator** (a flag, can be combined with any role or none): full access to everything, content included (edit, publish, approve, unpublish, delete, users, settings), plus System, backups, upgrades and integrations. It is god mode, so a hosting partner's support person can sign in and remove offending content on any site without needing a site role. Only an operator can set or clear the flag. What an operator does is written to the audit log with `operator: true` ([ADR 0007](decisions/0007-single-site-install.md), amended 2 December 2026).
 
 ## Open questions

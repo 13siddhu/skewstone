@@ -411,7 +411,7 @@ export function listBin(ctx: ServiceCtx) {
  * it comes back at the top level with "-restored" on the slug, and the caller is told.
  */
 export function restoreFromBin(ctx: ServiceCtx, actor: ActingAs, pageId: string) {
-  if (actor.aiSessionId || !can(actor, 'page.restoreFromBin')) throw forbidden('Only approvers can restore pages from the bin.')
+  if (!can(actor, 'page.restoreFromBin')) throw forbidden('You can\'t restore pages from the bin.')
   return inTx(ctx, () => {
     const page = ctx.db.select().from(pages).where(and(eq(pages.id, pageId), eq(pages.siteId, ctx.siteId))).get()
     if (!page || !page.deletedAt) throw notFound('That page in the bin')

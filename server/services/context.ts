@@ -25,6 +25,13 @@ export function iso(ctx: ServiceCtx): string {
   return ctx.now().toISOString()
 }
 
+/** How a change reached the core: a person in the UI or API (`human`), the AI assistant (`ai`), or an agent token (`token`). Recorded on every publish. */
+export type Via = 'human' | 'ai' | 'token'
+
+export function viaOf(actor: ActingAs): Via {
+  return actor.agent ? 'token' : actor.aiSessionId ? 'ai' : 'human'
+}
+
 export function actorKey(actor: ActingAs): string {
   if (actor.agent) return `agent:${actor.agent.tokenId}`
   return actor.aiSessionId ? `ai:${actor.aiSessionId}` : `user:${actor.id}`

@@ -97,7 +97,7 @@ function requireMedia(ctx: ServiceCtx, id: string): MediaRow {
 }
 
 export async function uploadMedia(ctx: ServiceCtx, actor: ActingAs, input: { filename: string; data: Buffer; mediaDir: string }) {
-  if (actor.aiSessionId || !can(actor, 'media.upload')) throw forbidden()
+  if (!can(actor, 'media.upload')) throw forbidden()
   if (!input.data.length) throw new AppError('validation_failed', 'That file is empty.', [{ path: 'file', message: 'Empty.' }])
   const videoType = looksLikeVideo(input.data)
   if (videoType) {
@@ -434,9 +434,8 @@ export function resolveCrop(ctx: ServiceCtx, id: string, input: { ratio: string;
   return { media: row, ratio: parsed.ratio, breakpoint: parsed.breakpoint, rect: parsed.rect }
 }
 
-/** Approve a crop for a slot ratio. Coordinates are against the stored (upright) image. The assistant cannot approve. */
+/** Approve a crop for a slot ratio. Coordinates are against the stored (upright) image. */
 export function approveCrop(ctx: ServiceCtx, actor: ActingAs, id: string, input: z.input<typeof cropInputSchema>) {
-  if (actor.aiSessionId) throw forbidden('The assistant can propose a crop, but a person has to approve it.')
   if (!can(actor, 'media.upload')) throw forbidden()
   const { media: row, ratio, breakpoint, rect } = resolveCrop(ctx, id, input)
   return inTx(ctx, () => {
@@ -451,7 +450,7 @@ export function approveCrop(ctx: ServiceCtx, actor: ActingAs, id: string, input:
 
 /** Move an image to the bin. Refused while a live page uses it. Files stay until bin clean-up. */
 export function binMedia(ctx: ServiceCtx, actor: ActingAs, id: string) {
-  if (actor.aiSessionId || !can(actor, 'media.delete')) throw forbidden()
+  if (!can(actor, 'media.delete')) throw forbidden()
   requireMedia(ctx, id)
   const live = mediaUsage(ctx, id).filter((u) => u.live)
   if (live.length) throw new AppError('invalid_state', `This image is on live pages: ${live.map((u) => u.title).join(', ')}. Replace it there first.`)

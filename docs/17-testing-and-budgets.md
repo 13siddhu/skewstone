@@ -7,7 +7,7 @@
 | Layer | Tool | What |
 | --- | --- | --- |
 | Unit | Vitest | Section schemas and migrations, rich text format, operations and their inverses, permission and task scope checks, conflict detection, state transitions |
-| Service and API | Vitest with an in-memory SQLite database | Pages, versions and autosave, reviews and pinning, self-approval rules, rollback, jobs |
+| Service and API | Vitest with an in-memory SQLite database | Pages, versions and autosave, direct publish, publish log, rollback, jobs |
 | Render | Vitest | Each section type renders valid HTML for its sample props, for every theme |
 | Accessibility | axe-core on rendered sections and on sample pages | No violations at WCAG 2.2 AA for every section, every theme |
 | Visual | Playwright screenshots | Each section's samples at 390, 768 and 1280 pixels, per theme |
@@ -40,7 +40,7 @@ The speed advisor in the builder uses the same numbers, so what CI enforces on s
 
 The same checks run in the editor (as warnings while you work), at submit, and on the review screen.
 
-**Blocking** (cannot submit until fixed; an approver can override with a reason, which is logged):
+**Blocking** (cannot publish until fixed; anyone who may edit can override with a reason, which is logged):
 
 - An image with no alt text that is not marked decorative.
 - A required section missing for the template.

@@ -24,3 +24,12 @@ Roles in this app are a minimum-role ladder, not per-person grants. An action al
 - Removing a whole section that has custom CSS counts as a CSS change. It cannot auto-publish. A person reviews it, and an admin (`design.css`) approves it, which the approval gate already required. Removing a section that has no custom CSS is still an ordinary section removal and can publish under an `edit_sections` rule. Changing the CSS text cannot auto-publish.
 - `position: fixed` is allowed. It can cover the page. The review shows a line diff and a warning. The prefix does not stop a fixed box inside the section from painting over the rest of the viewport.
 - The gateway decision order in [ADR 0018](0018-agent-gateway.md) gains the custom-CSS step. The current order is in [agent-gateway.md](../agent-gateway.md#rules).
+
+## Amendment, 2 December 2026: CSS is gated at edit time only
+
+Superseded: the publish-time CSS gate, "approving or publishing a review that changes CSS needs an admin", "a person always approves agent CSS", and the "removing a section with CSS cannot auto-publish" rule. See [ADR 0005](0005-rollback-and-approval.md).
+
+- **Writing** or clearing custom CSS (section CSS or the brand sheet) needs `design.css` (admin, or the operator), for every principal: a human, the assistant (which still has no CSS tool) and an agent token alike. Section CSS is checked by `assertMayWriteCss` in the core (`pages.ts`); the brand sheet is written with `brand.edit`, which is admin as well. So a token whose owner is not an admin is refused with `forbidden`, exactly as that owner would be in the builder.
+- **Publishing** needs only the right to edit the thing. There is no second CSS check at publish time and `css-gate.ts` is deleted.
+- An agent's `set_block_css` drafts section CSS if its owner may, and its change publishes like any other.
+

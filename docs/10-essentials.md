@@ -6,7 +6,7 @@ In the spirit of doing one thing well, the list is deliberately lean. Anything t
 
 **Priority key:** **must** = needed for v1 (a real site cannot go live without it), **nice** = v1 if cheap, otherwise soon after, **later** = after v1.
 
-**GUI key** refers to the left nav in [04-gui.md](04-gui.md): Pages, Site parts, Media, Forms and embeds, Approvals, Brand and Design, Page types (templates), Settings, plus the page editor and the top bar.
+**GUI key** refers to the left nav in [04-gui.md](04-gui.md): Pages, Site parts, Media, Forms and embeds, Publish history, Brand and Design, Page types (templates), Settings, plus the page editor and the top bar.
 
 ## Content
 
@@ -76,11 +76,11 @@ In the spirit of doing one thing well, the list is deliberately lean. Anything t
 | Feature | Description | Priority | Where in the GUI |
 | --- | --- | --- | --- |
 | Drafts | Every change lands in a draft, the live page is untouched | must | Page editor |
-| Review | Submit for review with a note, approver sends back or approves | must | Page editor, Approvals |
-| Publish | Approve and publish: build, atomic deploy, Cloudflare purge, with progress | must | Approvals > Review |
+| Publish note | Optional note and change summary with each publish; the publish history keeps them | must | Page editor, Publish history |
+| Publish | Publish: build, atomic deploy, Cloudflare purge, with progress. Anyone who can edit a thing can publish it, as a person, the assistant or an agent token | must | Page editor, Publish history |
 | Unpublish | Take a page offline (with optional redirect) | must | Pages list, page editor menu |
-| Self-approval | Off by default, on if the wizard is told one person approves. Checks still apply, release marked self-approved (ADR 0005) | must | Settings > Workflow |
-| Scheduled publish | Publish or unpublish at a set date and time | nice | Review screen, page editor |
+| Publish rights | Access is the only rule: if you can edit it you can publish it, with no approver, no separate publish permission, no self-approval setting and no difference between a person, the assistant and an agent token (ADR 0005, amended 2 Dec 2026, second amendment). Roles decide what you can edit. | must | Settings > Users |
+| Scheduled publish | Publish or unpublish at a set date and time | nice | Page editor |
 | Concurrent editing | Show who else is editing; conflicts only on the same field, resolved by the person (no locks) | must | Page editor |
 | Autosave | Every change saved within a second, with offline buffering | must | Page editor |
 
@@ -89,7 +89,7 @@ In the spirit of doing one thing well, the list is deliberately lean. Anything t
 | Feature | Description | Priority | Where in the GUI |
 | --- | --- | --- | --- |
 | Version history | Every save is a version, with who, when and a summary | must | Page editor > History |
-| Rollback | Preview an old version, then approve it as the new live version | must | Page editor > History |
+| Rollback | Preview an old version, then publish it as the new live version | must | Page editor > History |
 | Site rollback | Switch the whole site back to an earlier release; database follows the release manifest; admins can do it alone in an emergency, logged (ADR 0005) | must | Settings > Publishing |
 | Audit log | Who did what, including every agent tool call | must | Settings > Activity |
 | Bin | Deleted pages and media kept for a time before removal | nice | Pages > Bin, Media > Bin |
@@ -153,8 +153,8 @@ In the spirit of doing one thing well, the list is deliberately lean. Anything t
 
 | Feature | Description | Priority | Where in the GUI |
 | --- | --- | --- | --- |
-| In-app notifications | Review requested, sent back, published, publish failed | must | Top bar bell, Approvals badge |
-| Email notifications | Review requested, sent back, published, publish failed, emergency rollback; non-security ones can be turned off per user ([16-operations.md](16-operations.md#email)) | must | User menu > Notifications |
+| In-app notifications | Published (by an agent token), publish failed | must | Top bar bell |
+| Email notifications | Agent publish, publish failed, emergency rollback; non-security ones can be turned off per user ([16-operations.md](16-operations.md#email)) | must | User menu > Notifications |
 | Share preview | Expiring, revocable preview link for people without an account | nice | Preview toolbar |
 | Chat or webhook notifications | Send events to Slack, Teams or a webhook | later | Settings > Integrations |
 

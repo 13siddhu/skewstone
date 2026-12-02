@@ -42,8 +42,10 @@ describe('task-scoped AI tools', () => {
 describe('roles', () => {
   it('maps actions to roles and operator rights', () => {
     expect(can({ role: 'editor', isOperator: false }, 'page.edit')).toBe(true)
-    expect(can({ role: 'editor', isOperator: false }, 'review.decide')).toBe(false)
-    expect(can({ role: 'approver', isOperator: false }, 'review.decide')).toBe(true)
+    // Access is the only rule: whoever can edit a page can publish and take it offline. There is no separate publish right.
+    expect(can({ role: 'editor', isOperator: false }, 'page.unpublish')).toBe(true)
+    expect(can({ role: 'editor', isOperator: false }, 'review.read')).toBe(false)
+    expect(can({ role: 'approver', isOperator: false }, 'review.read')).toBe(true)
     expect(can({ role: 'approver', isOperator: false }, 'site.rollback')).toBe(false)
     expect(can({ role: 'editor', isOperator: false }, 'design.css')).toBe(false)
     expect(can({ role: 'approver', isOperator: false }, 'design.css')).toBe(false)
@@ -52,7 +54,7 @@ describe('roles', () => {
     expect(can({ role: 'admin', isOperator: false }, 'system.read')).toBe(false)
     expect(can({ role: 'editor', isOperator: true }, 'system.read')).toBe(true)
     // The operator is god mode: every action, whatever the role (ADR 0007, amended 2 Dec 2026).
-    expect(can({ role: 'editor', isOperator: true }, 'review.decide')).toBe(true)
+    expect(can({ role: 'editor', isOperator: true }, 'review.read')).toBe(true)
     expect(can({ role: 'editor', isOperator: true }, 'users.manage')).toBe(true)
   })
 })

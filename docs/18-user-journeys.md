@@ -5,7 +5,7 @@
 Two people to keep in mind:
 
 - **Asha**, a non-technical staff member (Editor) who writes appeals and news. Mostly a laptop, sometimes only a phone, internet not always good.
-- **Spencer**, an Admin and Approver, who sets things up, approves, and sometimes fixes things in a hurry from his phone.
+- **Spencer**, an Admin, who sets things up, publishes, and sometimes fixes things in a hurry from his phone.
 
 Words in the GUI follow the [glossary](04-gui.md#glossary).
 
@@ -15,7 +15,7 @@ Words in the GUI follow the [glossary](04-gui.md#glossary).
 
 1. Gets an invite email: "Spencer has invited you to edit the Animal Aid Unlimited website." One button.
 2. Passes Cloudflare Access (an email code), then sets her name and password.
-3. Sees a one-screen welcome: "Here is how pages go live: you make a draft, someone approves it, and it is live in seconds."
+3. Sees a one-screen welcome: "Here is how pages go live: you make a draft, press Publish, and it is live in seconds."
 4. Three tiles: **Make a new page with the assistant**, **Edit an existing page**, **Take the two-minute tour**.
 5. Lands on Pages. If she skips the tour, it stays available in the user menu.
 
@@ -32,14 +32,14 @@ Words in the GUI follow the [glossary](04-gui.md#glossary).
 4. On **Build it**, the screen turns into the editor. The assistant tab stays open on the left. A checklist shows progress ("Adding the hero... done", "Writing the story... done", "Checking it on a phone..."). Each section glows on the canvas as it is added.
 5. A **Stop** button is always visible while it works.
 6. If a photo needs cropping or uploading, an inline card appears in the chat ("This photo needs cropping to fit the hero. Crop it now"). The assistant never crops on her behalf.
-7. It finishes with a short summary and suggests the next step ("Want to check it on a phone, or submit it for approval?").
+7. It finishes with a short summary and suggests the next step ("Want to check it on a phone, or publish it?").
 8. Every change line in the chat has its own **Undo**.
 
 ## 3. Edit an existing page by hand
 
 1. Pages, search "winter", click **Winter appeal**.
 2. The editor opens with the inspector closed and the left rail on **Outline** (not the assistant: people editing by hand should not feel pushed into chat).
-3. A banner if the page is live: "You're editing a draft. The live page won't change until this is approved."
+3. A banner if the page is live: "You're editing a draft. The live page won't change until you publish."
 4. Click a heading on the canvas and type. Click a section to open its fields on the right.
 5. The header shows "Saving..." then "Saved". There is no Save button to forget.
 6. Ctrl or Cmd Z undoes, Shift added redoes.
@@ -52,28 +52,26 @@ Words in the GUI follow the [glossary](04-gui.md#glossary).
 4. If the photo is too small: "This photo is 900 pixels wide. This space needs at least 1280, so it may look blurry on big screens. **Use it anyway** or **Choose another**."
 5. Then alt text: "Describe the photo for people who can't see it." A **Suggest** button asks the assistant for a description. Or tick "Decorative only".
 
-## 5. Submit for approval
+## 5. Publish
 
-1. **Submit for approval** (top right).
+1. **Publish** (top right).
 2. A small panel opens with:
-   - an optional note to the approver,
+   - an optional note, kept in the publish history,
    - a change summary written automatically ("Changed the headline, added a donation form"), which can be edited,
    - the checks as ticks and warnings. Blocking problems have a **Fix** link that jumps to the section.
-3. **Submit**. The editor now says "Waiting for approval". Asha can keep editing, but the panel warns: "Editing now will withdraw it from approval. You can submit again."
-4. Approvers get an email and a notification.
+3. **Publish**. There is no approval step: if Asha can edit the page, she can publish it. The progress strip starts straight away. While it runs, the page cannot be edited.
+4. The audit log and the publish history record who published, and how (by hand, the assistant, or an agent token).
 
-## 6. Approver reviews the changes
+## 6. Looking back at a publish
 
-1. Spencer opens the email link (or the Approvals badge).
-2. The review screen shows the page preview with the device switch, and a toggle: **Preview** or **Show changes**. In Show changes, changed sections are outlined and changed words highlighted in place; removed sections show as a thin "Removed: Quote" strip.
-3. On the right: Asha's note, the list of changes (click one to scroll to it), check results, and comments.
-4. He can pin a comment to a section ("Can we use a less sad photo here?").
-5. **Send back** needs a comment. **Approve and publish** approves exactly what he is looking at.
-6. If Asha edited the draft while he was looking, the screen says so and the approve button is disabled: "This page changed after it was submitted. It needs submitting again."
+1. Spencer opens **Publish history** and picks an entry.
+2. The record shows the page preview with the device switch, and a toggle: **Preview** or **Show changes**. In Show changes, changed sections are outlined and changed words highlighted in place; removed sections show as a thin "Removed: Quote" strip.
+3. On the right: the note, the list of changes (click one to scroll to it) and the check results.
+4. If something is wrong, he edits the page and publishes again, or restores an earlier version and publishes that.
 
-## 7. Publish
+## 7. Publish progress
 
-1. After approving, a progress strip with three steps: **Building**, **Going live**, **Clearing the cache**. Normally a few seconds.
+1. After Publish, a progress strip with three steps: **Building**, **Going live**, **Clearing the cache**. Normally a few seconds.
 2. Ends with "Live" and **View page**, which opens the real address.
 3. Asha gets an email: "Winter appeal is live."
 4. If something fails: plain words and what to do. For example: "The page is live, but we couldn't clear Cloudflare's cache, so some visitors may see the old version for a while. **Try again**, or tell an admin." The page stays approved and can be retried.
@@ -83,8 +81,8 @@ Words in the GUI follow the [glossary](04-gui.md#glossary).
 1. Spencer spots a typo on the live site on his phone.
 2. Opens the builder (signed in already; Access remembers the device for a while).
 3. Search, tap the page. The mobile editor shows the page; he taps the paragraph and it opens in a full-screen text editor.
-4. Fixes it, **Done**, then **Submit for approval**, or **Publish** if self-approval is on for the site.
-5. The mobile mode only offers: find a page, edit text, swap a photo for one already uploaded, submit, review and approve. Everything else says "Open on a computer to do this".
+4. Fixes it, **Done**, then **Publish** (anyone who can edit the page).
+5. The mobile mode only offers: find a page, edit text, swap a photo for one already uploaded, publish. Everything else says "Open on a computer to do this".
 
 ## 9. Change the menu
 
@@ -93,7 +91,7 @@ Words in the GUI follow the [glossary](04-gui.md#glossary).
 3. **Add item**: search for a page by title, or add a web address. The label defaults to the page title.
 4. A live preview of the header at computer and phone widths, including the phone menu opened.
 5. A warning if an item points to a page that isn't live ("'Volunteer' is still a draft. The link won't work until it's live.").
-6. **Submit for approval**, then the same review and publish as a page. Because the menu is on every page, the publish re-renders the whole site; the progress strip says so.
+6. **Publish**. Because the menu is on every page, the publish re-renders the whole site; the progress strip says so.
 
 ## 10. Roll back
 
@@ -101,11 +99,11 @@ Words in the GUI follow the [glossary](04-gui.md#glossary).
 
 1. Edit page > **History** tab: a timeline of versions with who, when, a summary, and a "Live" marker.
 2. Click a version to see it on the canvas (read-only, with a "Viewing version 14 from 3 Nov" bar).
-3. **Restore this version** makes it the new draft. Then submit and approve as normal.
+3. **Restore this version** makes it the new draft. Then publish as normal.
 
 **Whole site (emergency, admins)**
 
 1. Settings > Publishing: a list of releases with who, when and what changed.
 2. **Roll back the site to this release**: a confirmation that lists what will change and asks for a reason.
-3. It happens straight away, without a second approver. Approvers and admins get an email. The audit log records it.
+3. It happens straight away, without a second person. Approvers and admins get an email. The audit log records it.
 4. Drafts made since are kept as drafts.

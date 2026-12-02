@@ -27,7 +27,8 @@ export function ga4SkippedBecauseGtm(tracking: { ga4?: string | null; gtm?: stri
 export const siteSettingsSchema = z
   .object({
     titlePattern: z.string().trim().max(80).default('{page} | {site}'),
-    workflow: z.object({ selfApproval: z.boolean().default(false) }).strict().default({ selfApproval: false }),
+    // selfApproval is ignored (removed 2 Dec 2026). Kept in the schema so old stored settings and old PATCH bodies still parse.
+    workflow: z.object({ selfApproval: z.boolean().optional() }).strict().default({}),
     allowedEmbedProviders: z.array(z.enum(EMBED_PROVIDER_KEYS)).optional(),
     tracking: trackingSchema.default({ ga4: null, gtm: null, plausible: null, cookiebot: null }),
     /** Kill switch for every agent token at once (ADR 0018). Changed through /api/v1/agent/pause, not PATCH /settings. */
@@ -90,7 +91,7 @@ export const settingsPatchSchema = z
     name: z.string().trim().min(1).max(100).optional(),
     primaryDomain: z.string().trim().toLowerCase().regex(/^[a-z0-9.-]{3,253}$/, 'Just the domain, like example.org.').nullable().optional(),
     titlePattern: z.string().trim().max(80).optional(),
-    workflow: z.object({ selfApproval: z.boolean() }).strict().optional(),
+    workflow: z.object({ selfApproval: z.boolean().optional() }).strict().optional(),
     allowedEmbedProviders: z.array(z.enum(EMBED_PROVIDER_KEYS)).optional(),
     tracking: trackingSchema.partial().optional(),
     seo: z.object({ defaultSocialImage: z.string().max(64).nullable(), allowIndexing: z.boolean(), robotsTxt: z.string().max(8000).nullable() }).partial().strict().optional(),
@@ -152,5 +153,6 @@ export function mergeSettings(current: SiteSettings, patch: Omit<SettingsPatch, 
 }
 
 function normaliseSettings(settings: SiteSettings): SiteSettings {
-  return { ...settings, ai: normaliseAiSettings(settings.ai) }
+  // Drop the retired self-approval flag so it is not written back to old databases.
+  return { ...settings, workflow: {}, ai: normaliseAiSettings(settings.ai) }
 }

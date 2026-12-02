@@ -23,7 +23,7 @@ function undone(message: string) {
   emit('message', message)
   void load()
 }
-const badge = (c: AgentChangeItem) => (c.status === 'published' ? 'bg-emerald-100 text-emerald-900 dark:bg-emerald-900 dark:text-emerald-100' : c.status === 'review' || c.status === 'publishing' ? 'bg-amber-100 text-amber-900 dark:bg-amber-900 dark:text-amber-100' : c.status === 'failed' ? 'bg-red-100 text-red-900 dark:bg-red-900 dark:text-red-100' : 'bg-gray-200 text-gray-800 dark:bg-gray-700 dark:text-gray-200')
+const badge = (c: AgentChangeItem) => (c.status === 'published' ? 'bg-emerald-100 text-emerald-900 dark:bg-emerald-900 dark:text-emerald-100' : c.status === 'publishing' ? 'bg-amber-100 text-amber-900 dark:bg-amber-900 dark:text-amber-100' : c.status === 'failed' ? 'bg-red-100 text-red-900 dark:bg-red-900 dark:text-red-100' : 'bg-gray-200 text-gray-800 dark:bg-gray-700 dark:text-gray-200')
 const canUndo = (c: AgentChangeItem) => c.status === 'published' && !c.undoOf
 
 onMounted(load)
@@ -46,7 +46,7 @@ onMounted(load)
         <p class="mt-2 mb-0 text-sm text-gray-700 dark:text-gray-300"><span class="text-gray-500 dark:text-gray-400">The agent's own words for why:</span> “{{ c.reason }}”</p>
         <p v-if="c.targets.length" class="mt-1 mb-0 text-sm text-gray-600 dark:text-gray-400">Touches: {{ c.targets.map((t) => (t.path ? `${t.label} (${t.path})` : t.label)).join(', ') }}</p>
         <div class="mt-3 flex flex-wrap gap-2">
-          <NuxtLink :to="`/settings/agents/changes/${c.id}`" class="inline-block rounded-lg border border-gray-300 dark:border-gray-600 px-3 py-1.5 text-sm no-underline text-gray-900 dark:text-gray-100 hover:bg-gray-100 dark:hover:bg-gray-700">{{ c.status === 'open' || c.status === 'review' ? 'Preview' : 'See what changed' }}</NuxtLink>
+          <NuxtLink :to="`/settings/agents/changes/${c.id}`" class="inline-block rounded-lg border border-gray-300 dark:border-gray-600 px-3 py-1.5 text-sm no-underline text-gray-900 dark:text-gray-100 hover:bg-gray-100 dark:hover:bg-gray-700">{{ c.status === 'open' ? 'Preview' : 'See what changed' }}</NuxtLink>
           <FwbButton v-if="canUndo(c)" size="sm" color="red" @click="undoing = c">Undo</FwbButton>
         </div>
       </li>

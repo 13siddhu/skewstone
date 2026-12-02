@@ -16,7 +16,7 @@ beforeAll(async () => {
 const para = (text: string) => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] })
 
 describe('pages over HTTP', () => {
-  it('create, edit with conflicts, submit, approve the pinned version, publish, unpublish, bin and restore', async () => {
+  it('create, edit with conflicts, publish (editors too), unpublish, bin and restore', async () => {
     const created = await editor.post('/pages', { title: 'Winter appeal', template: 'standard' })
     expect(created.status).toBe(200)
     const id = created.body.page.id as string
@@ -39,24 +39,18 @@ describe('pages over HTTP', () => {
     const bad = await editor.post(`/pages/${id}/ops`, { baseRevision: e2.body.revision, ops: [{ op: 'add_block', block: { type: 'Script', props: {} } }] })
     expect(bad.status).toBe(400)
 
-    const sub = await editor.post(`/pages/${id}/submit`, { note: 'Ready' })
+    // No approvers: whoever may edit the page may publish it, so the editor does.
+    const sub = await editor.post(`/pages/${id}/publish`, { note: 'Ready' })
     expect(sub.status).toBe(200)
-    expect((await editor.get('/reviews')).body.items.map((r: { id: string }) => r.id)).toContain(sub.body.reviewId)
-
-    const wrong = await approver.post(`/reviews/${sub.body.reviewId}/approve`, { versionId: 'ver_wrong' })
-    expect(wrong.status).toBe(409)
-    expect((await editor.post(`/reviews/${sub.body.reviewId}/approve`, { versionId: sub.body.versionId })).status).toBe(403)
-    const ok = await approver.post(`/reviews/${sub.body.reviewId}/approve`, { versionId: sub.body.versionId })
-    expect(ok.status).toBe(200)
-    expect((await approver.job(ok.body.jobId)).state).toBe('done')
+    expect((await approver.get('/reviews')).body.items.map((r: { id: string }) => r.id)).toContain(sub.body.reviewId)
+    expect((await editor.job(sub.body.jobId)).state).toBe('done')
     const live = await editor.get(`/pages/${id}`)
     expect(live.body.page.workflowState).toBe('published')
     expect(live.body.page.publishedVersionId).toBe(sub.body.versionId)
     expect((await approver.get('/releases')).body.items[0].manifest.pages[id].path).toBe('/winter-appeal')
 
-    expect((await editor.post(`/pages/${id}/unpublish`, {})).status).toBe(403)
-    const off = await approver.post(`/pages/${id}/unpublish`, { redirectTo: '/' })
-    await approver.job(off.body.jobId)
+    const off = await editor.post(`/pages/${id}/unpublish`, { redirectTo: '/' })
+    await editor.job(off.body.jobId)
     expect((await editor.get(`/pages/${id}`)).body.page.workflowState).toBe('unpublished')
     expect((await approver.get('/redirects')).body.items).toEqual([expect.objectContaining({ fromPath: '/winter-appeal', toPath: '/', source: 'unpublish' })])
 
@@ -81,7 +75,7 @@ describe('pages over HTTP', () => {
 })
 
 describe('site parts over HTTP', () => {
-  it('admin edits the main menu, another approver approves it', async () => {
+  it('admin edits the main menu and publishes it directly', async () => {
     const parts = (await editor.get('/site-parts')).body.items as { id: string; key: string }[]
     const menu = parts.find((p) => p.key === 'main')!
     const doc = { schemaVersion: 1, items: [{ id: 'b_home0001', label: 'Home', target: { type: 'url', url: '/' } }] }
@@ -89,11 +83,10 @@ describe('site parts over HTTP', () => {
     const current = (await admin.get(`/site-parts/${menu.id}`)).body
     const e = await admin.post(`/site-parts/${menu.id}/ops`, { baseRevision: current.revision, ops: [{ op: 'replace', doc }] })
     expect(e.status).toBe(200)
-    const sub = await admin.post(`/site-parts/${menu.id}/submit`, {})
+    expect((await editor.post(`/site-parts/${menu.id}/publish`, {})).status).toBe(403)
+    const sub = await admin.post(`/site-parts/${menu.id}/publish`, {})
     expect(sub.status).toBe(200)
-    expect((await admin.post(`/reviews/${sub.body.reviewId}/approve`, { versionId: sub.body.versionId })).status).toBe(403)
-    const ok = await approver.post(`/reviews/${sub.body.reviewId}/approve`, { versionId: sub.body.versionId })
-    await approver.job(ok.body.jobId)
+    await admin.job(sub.body.jobId)
     expect((await admin.get(`/site-parts/${menu.id}`)).body.part.workflowState).toBe('published')
   })
 })

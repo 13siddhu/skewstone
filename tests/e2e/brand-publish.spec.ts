@@ -64,10 +64,6 @@ function publishedHomeHtml(): string | null {
   return null
 }
 
-async function enableSelfApproval(page: Page) {
-  await apiJson(page, 'PATCH', '/api/v1/settings', { workflow: { selfApproval: true } })
-}
-
 async function publishAPage(page: Page) {
   const list = await apiJson(page, 'GET', '/api/v1/pages?search=Winter%20appeal&page=1&pageSize=10')
   const item = (list.items as { id: string; title: string; state: string; hasUnpublishedChanges: boolean }[])
@@ -76,22 +72,17 @@ async function publishAPage(page: Page) {
   if (item.state === 'published' && !item.hasUnpublishedChanges) {
     if (publishedHomeHtml()) return
   }
-  const submitted = await apiJson(page, 'POST', `/api/v1/pages/${item.id}/submit`, {
-    overrideReason: 'Needed so the brand look can render on a live page.',
-  })
-  await apiJson(page, 'POST', `/api/v1/reviews/${submitted.reviewId}/approve`, {
-    versionId: submitted.versionId,
+  // No approvers: whoever may edit a page publishes it.
+  await apiJson(page, 'POST', `/api/v1/pages/${item.id}/publish`, {
     overrideReason: 'Needed so the brand look can render on a live page.',
   })
   await expect.poll(() => (publishedHomeHtml() ? 'ready' : 'missing'), { timeout: 60_000 }).toBe('ready')
 }
 
-test('a brand change still publishes after leaving the page for approvals', async ({ page }) => {
+test('a brand change still publishes after leaving the page for the publish history', async ({ page }) => {
   test.setTimeout(180_000)
   await signIn(page)
 
-  // A single admin can approve their own brand change in this flow.
-  await enableSelfApproval(page)
   await publishAPage(page)
 
   await page.goto('/brand')
@@ -116,18 +107,9 @@ test('a brand change still publishes after leaving the page for approvals', asyn
   await fontSaved
   await expectSaved(page)
 
-  await page.getByRole('button', { name: 'Submit for approval' }).click()
-  await page.getByText('An approver will review this look').waitFor({ timeout: 10_000 })
-  await page.getByRole('button', { name: 'Submit', exact: true }).click()
-  await expect(page.getByTestId('brand-status')).toHaveText(/Waiting for approval/, { timeout: 15_000 })
-
-  // This is the navigation that used to flush the same draft and withdraw the review.
-  await page.goto('/approvals')
-  const reviewLink = page.locator('a[href^="/approvals/"]').filter({ hasText: 'Brand and Design' }).first()
-  await expect(reviewLink).toBeVisible({ timeout: 15_000 })
-  await reviewLink.click()
-  await expect(page.getByRole('button', { name: 'Approve and publish' })).toBeVisible({ timeout: 20_000 })
-  await page.getByRole('button', { name: 'Approve and publish' }).click()
+  await page.getByRole('button', { name: 'Publish' }).click()
+  await page.getByRole('button', { name: 'Publish', exact: true }).last().click()
+  await expect(page.getByTestId('brand-status')).toHaveText(/Publishing|Live/, { timeout: 15_000 })
 
   await expect.poll(() => {
     const html = publishedHomeHtml()

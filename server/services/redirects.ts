@@ -66,7 +66,7 @@ export function listRedirects(ctx: ServiceCtx) {
 }
 
 export function createRedirect(ctx: ServiceCtx, actor: ActingAs, input: z.input<typeof redirectInputSchema>) {
-  if (actor.aiSessionId || !can(actor, 'redirect.manage')) throw forbidden()
+  if (!can(actor, 'redirect.manage')) throw forbidden()
   const result = redirectInputSchema.safeParse(input)
   if (!result.success) throw new AppError('validation_failed', result.error.issues[0]!.message, zodIssues(result.error))
   const parsed = result.data
@@ -95,7 +95,7 @@ export function createRedirect(ctx: ServiceCtx, actor: ActingAs, input: z.input<
 }
 
 export function deleteRedirect(ctx: ServiceCtx, actor: ActingAs, id: string) {
-  if (actor.aiSessionId || !can(actor, 'redirect.manage')) throw forbidden()
+  if (!can(actor, 'redirect.manage')) throw forbidden()
   const row = ctx.db.select().from(redirects).where(and(eq(redirects.id, id), eq(redirects.siteId, ctx.siteId))).get()
   if (!row) throw notFound('That redirect')
   ctx.db.delete(redirects).where(eq(redirects.id, id)).run()

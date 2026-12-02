@@ -2,11 +2,11 @@ import { AppError } from '../server/services/errors'
 import { runJobsOnce } from '../server/services/jobs'
 import { applyPageOps, createPage } from '../server/services/pages'
 import { createPublishHandler } from '../server/services/publish'
-import { approveReview, submitPage } from '../server/services/reviews'
-import { createSitePart, editSitePart, submitSitePart } from '../server/services/site-parts'
+import { createSitePart, editSitePart } from '../server/services/site-parts'
 import { createAgentToken, authenticateAgent } from '../server/services/agent/tokens'
 import { setup, IMG } from './helpers'
 import { type RichTextDoc } from '../shared/richtext'
+import { publishPage, publishSitePart } from '../server/services/publish-now'
 
 export const handlers = { publish: createPublishHandler(), purge_cache: { run: () => ({}) }, send_email: { run: () => ({}) } }
 
@@ -26,7 +26,7 @@ export async function code(fn: () => unknown): Promise<string> {
   return 'ok'
 }
 
-export async function world(rules: unknown[] = [{ label: 'Take links down', actions: ['remove_link', 'edit_text'], result: 'publish' }], extra: Record<string, unknown> = {}) {
+export async function world(rules: unknown[] = [], extra: Record<string, unknown> = {}) {
   const s = setup()
   // A live "events" page with a text link and a button to the same address, plus a live menu and footer.
   const { page } = createPage(s.ctx, s.editor, { title: 'Events', template: 'standard' })
@@ -35,8 +35,7 @@ export async function world(rules: unknown[] = [{ label: 'Take links down', acti
     { op: 'add_block', block: { type: 'RichText', props: { content: linked } } },
     { op: 'add_block', block: { type: 'Hero', props: { heading: 'Events', image: IMG, cta: { label: 'Sign up', href: SIGNUP } } } },
   ])
-  const sub = submitPage(s.ctx, s.editor, page.id)
-  approveReview(s.ctx, s.approver, sub.reviewId, { versionId: sub.versionId })
+  const sub = publishPage(s.ctx, s.approver, page.id)
   await runJobsOnce(s.ctx, handlers)
   const menuId = createSitePart(s.ctx, 'menu', 'main', 'Menu')
   editSitePart(s.ctx, s.admin, menuId, 0, {
@@ -46,8 +45,7 @@ export async function world(rules: unknown[] = [{ label: 'Take links down', acti
       { id: 'b_menu0002', label: 'Sign up', target: { type: 'url', url: SIGNUP }, children: [] },
     ],
   })
-  const ms = submitSitePart(s.ctx, s.admin, menuId)
-  approveReview(s.ctx, s.approver, ms.reviewId, { versionId: ms.versionId })
+  const ms = publishSitePart(s.ctx, s.admin, menuId)
   await runJobsOnce(s.ctx, handlers)
   const created = createAgentToken(s.ctx, s.admin, { name: 'Claude at 3am', access: 'draft', rules, ...extra })
   const agent = authenticateAgent(s.ctx, created.secret, null)
@@ -67,4 +65,5 @@ export function addToken(w: Pick<World, 'ctx' | 'admin'>, input: Parameters<type
 }
 
 export const PASSWORD_FOR_TESTS = 'a-long-test-password'
-export const PUBLISH_ALL = [{ label: 'Everything', actions: '*', result: 'publish' }]
+/** Old "publish everything" rules are dropped on save: a token already publishes whatever its owner may edit. Kept so older tests read the same. */
+export const PUBLISH_ALL: unknown[] = []

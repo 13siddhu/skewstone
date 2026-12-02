@@ -9,13 +9,13 @@ import { aliasesFromRedirects, collectLinkedPageIds, pageIdByPath, pathAliases }
 import { migratePageDoc } from '../../shared/page'
 import { migrateSitePartDoc } from '../../shared/site-parts'
 import { audit } from './audit'
-import { inTx, iso, type ActingAs, type ServiceCtx } from './context'
+import { inTx, iso, viaOf, type ActingAs, type ServiceCtx } from './context'
 import { AppError, forbidden, notFound } from './errors'
 import { enqueueJob, type Job, type JobHandler } from './jobs'
 import { notify, usersWithRoles } from './notify'
 import { requirePage } from './pages'
-import { assertJobMayPublishCss } from './css-gate'
-import { requireReview, setTargetState } from './reviews'
+import { restingState } from '../../shared/workflow'
+import { loadReviewTarget, requireReview, setTargetState } from './reviews'
 import { getOrCreateBrand, readBrandDoc } from './brand'
 import { readTemplateDoc, requireTemplate } from './templates'
 import { requireSitePart } from './site-parts'
@@ -94,7 +94,6 @@ export function createPublishHandler(writer: ReleaseWriter = noopReleaseWriter):
       if (payload.reviewId) {
         review = requireReview(ctx, payload.reviewId)
         if (review.state !== 'approved') throw new Error(`Review ${review.id} is ${review.state}, not approved.`)
-        assertJobMayPublishCss(ctx, job.createdBy, review)
         if (review.targetType === 'page') {
           const page = requirePage(ctx, review.targetId)
           const oldPath = manifest.pages[page.id]?.path
@@ -249,10 +248,13 @@ export function createPublishHandler(writer: ReleaseWriter = noopReleaseWriter):
           notify(ctx, usersWithRoles(ctx, ['admin']), 'publish_failed', `Publishing failed: ${message}`, { type: 'site', id: ctx.siteId })
         } else if (payload.reviewId) {
           const review = requireReview(ctx, payload.reviewId)
-          // Back to pending, so an approver can retry by approving again.
-          ctx.db.update(reviews).set({ state: 'pending', decisionComment: `Publish failed: ${message}` }).where(eq(reviews.id, review.id)).run()
-          if (review.targetType === 'page' || review.targetType === 'site_part' || review.targetType === 'brand' || review.targetType === 'template') setTargetState(ctx, { type: review.targetType, id: review.targetId }, 'in_review')
-          notify(ctx, [review.decidedBy ?? '', ...usersWithRoles(ctx, ['admin'])].filter(Boolean), 'publish_failed', `Publishing failed: ${message}`, { type: 'review', id: review.id })
+          // Mark the publish record failed and put the target back so the person can click Publish again.
+          ctx.db.update(reviews).set({ state: 'failed', decisionComment: `Publish failed: ${message}` }).where(eq(reviews.id, review.id)).run()
+          if (review.targetType === 'page' || review.targetType === 'site_part' || review.targetType === 'brand' || review.targetType === 'template') {
+            const target = loadReviewTarget(ctx, review.targetType, review.targetId)
+            setTargetState(ctx, target, restingState(target))
+          }
+          notify(ctx, [review.submittedBy, ...usersWithRoles(ctx, ['admin'])].filter(Boolean), 'publish_failed', `Publishing failed: ${message}`, { type: 'review', id: review.id })
         } else if (payload.unpublishPageId) {
           ctx.db.update(pages).set({ workflowState: 'published', updatedAt: iso(ctx) }).where(eq(pages.id, payload.unpublishPageId)).run()
         }
@@ -268,19 +270,10 @@ function addRedirect(ctx: ServiceCtx, fromPath: string, toPath: string, source: 
   else ctx.db.insert(redirects).values({ id: newId('redirect', ctx.now().getTime()), siteId: ctx.siteId, fromPath, toPath, statusCode: 301, source, createdAt: iso(ctx) }).run()
 }
 
-export function unpublishPage(ctx: ServiceCtx, actor: ActingAs, pageId: string, redirectTo?: string | null) {
-  if (actor.aiSessionId || !can(actor, 'page.unpublish')) throw forbidden()
-  return enqueueUnpublish(ctx, actor, pageId, redirectTo ?? null)
-}
-
-/**
- * An agent token taking offline a page that its own change created, as part of undoing that change. The caller
- * (undoChange) has checked that the change is the token's own, nobody has published the page since, and a rule
- * allows undo_change to go live. Nothing else may call this.
- */
-export function unpublishOwnAgentPage(ctx: ServiceCtx, actor: ActingAs, pageId: string, basis: string) {
-  if (!actor.agent) throw forbidden()
-  return enqueueUnpublish(ctx, actor, pageId, null, basis)
+/** Take a page offline. Same right as editing it; a person, the assistant and an agent token are all held to it. */
+export function unpublishPage(ctx: ServiceCtx, actor: ActingAs, pageId: string, redirectTo?: string | null, basis?: string) {
+  if (!can(actor, 'page.unpublish')) throw forbidden()
+  return enqueueUnpublish(ctx, actor, pageId, redirectTo ?? null, basis)
 }
 
 function enqueueUnpublish(ctx: ServiceCtx, actor: ActingAs, pageId: string, redirectTo: string | null, basis?: string) {
@@ -291,7 +284,7 @@ function enqueueUnpublish(ctx: ServiceCtx, actor: ActingAs, pageId: string, redi
     if (page.isSystem) throw new AppError('invalid_state', "System pages can't be taken offline.")
     const jobId = enqueueJob(ctx, 'publish', { unpublishPageId: pageId, redirectTo }, { createdBy: actor.id })
     ctx.db.update(pages).set({ workflowState: 'approved', updatedAt: iso(ctx) }).where(eq(pages.id, pageId)).run()
-    audit(ctx, actor, 'page.unpublish_requested', { type: 'page', id: pageId }, { jobId, redirectTo, ...(basis ? { basis } : {}) })
+    audit(ctx, actor, 'page.unpublish_requested', { type: 'page', id: pageId }, { jobId, redirectTo, via: viaOf(actor), ...(basis ? { basis } : {}) })
     return { jobId }
   })
 }
@@ -301,7 +294,7 @@ function enqueueUnpublish(ctx: ServiceCtx, actor: ActingAs, pageId: string, redi
  * to that release's manifest. Admin only, reason required, no second approver. ADR 0005.
  */
 export async function rollbackSite(ctx: ServiceCtx, actor: ActingAs, targetReleaseId: string, reason: string, writer: ReleaseWriter = noopReleaseWriter) {
-  if (actor.aiSessionId || !can(actor, 'site.rollback')) throw forbidden('Only admins can roll back the whole site.')
+  if (!can(actor, 'site.rollback')) throw forbidden('You can\'t roll back the whole site.')
   if (!reason.trim()) throw new AppError('validation_failed', 'Say why you are rolling back.', [{ path: 'reason', message: 'Needed.' }])
   const target = ctx.db.select().from(releases).where(and(eq(releases.id, targetReleaseId), eq(releases.siteId, ctx.siteId))).get()
   if (!target) throw notFound('That release')

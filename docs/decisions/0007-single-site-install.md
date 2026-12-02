@@ -42,5 +42,19 @@ The operator flag grants **full access to everything, content included**, with a
 
 - `can()` allows every action for an operator. Role comparisons use `effectiveRole()`, which counts an operator as an admin. A user can hold the role `none` (an operator with no site role); `none` without the operator flag can do nothing.
 - Because the flag is so strong, **only an operator can set or clear it**, and only an operator can create or assign the role `none`. A site admin who is not an operator gets 403 on `POST /users` and `PATCH /users/:id` for those fields, on themselves included. An AI session or an agent token acting for an operator cannot grant it either.
-- The two-person rule (self-approval is a site setting) is a workflow rule, not a rights check, and still applies: an operator approves other people's submissions, and their own only when self-approval is on. Unpublish and delete have no approval step.
+- There is no two-person review step. An operator can publish, unpublish, and delete directly, and that is written to the audit log with `operator: true`.
 - Everything an operator does is written to the audit log with `operator: true` in the details, and granting or clearing the flag are their own events (`user.operator_granted`, `user.operator_cleared`).
+
+## Amendment, 2 December 2026 (second): roles are an access ladder
+
+See [ADR 0005](0005-rollback-and-approval.md), "access is the only rule". Roles decide what a person can **edit**, and whatever they can edit they can publish. There is no approver and no separate publish right. The operator stays god mode.
+
+| Target role | Can edit (and so publish) | Stored name today |
+| --- | --- | --- |
+| Operator | Everything, on every site, plus System | the operator flag (with `none` or any site role) |
+| Admin | Site settings, menus, brand, plugins, users, and everything below | `admin` |
+| Editor | Templates (page types) and content | between `approver` and `admin` (`template.edit` is still admin) |
+| Publisher | Content and pages | `editor` (pages, media), and `approver` adds site parts, embeds, redirects |
+
+The target names and the stored names do not line up one-to-one, and changing them changes what existing users can do, so this branch documents the ladder and keeps the stored names (`editor`, `approver`, `admin`). The rename and the movement of `template.edit` and `sitePart.edit` are deferred to the Kate-branch merge.
+

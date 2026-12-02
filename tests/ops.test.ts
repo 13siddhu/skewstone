@@ -6,8 +6,8 @@ import { emptyPageDoc } from '../shared/page'
 import { auditEvents } from '../server/db/schema'
 import { AppError } from '../server/services/errors'
 import { applyPageOps, createPage, getPage, undoOp } from '../server/services/pages'
-import { submitPage } from '../server/services/reviews'
 import { setup } from './helpers'
+import { publishPage } from '../server/services/publish-now'
 
 const registry = createDefaultRegistry()
 let n = 0
@@ -215,7 +215,7 @@ describe('custom CSS operations', () => {
     const s = setup()
     const pageId = pageWithQuote(s)
     applyPageOps(s.ctx, s.admin, pageId, getPage(s.ctx, pageId).revision, [{ op: 'set_block_css', blockId: 'b_css01', css: '.a { position: fixed; display: none; opacity: 0.5 }' }])
-    const sub = submitPage(s.ctx, s.editor, pageId)
+    const sub = publishPage(s.ctx, s.admin, pageId)
     expect(sub.warnings.filter((warning) => warning.path === 'blocks.0.css').map((warning) => warning.message)).toEqual([
       'This CSS uses position: fixed, so it can cover other parts of the page.',
       'This CSS hides something (display: none, visibility: hidden or opacity: 0).',

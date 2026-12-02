@@ -3,9 +3,9 @@ import { AppError } from '../server/services/errors'
 import { runJobsOnce } from '../server/services/jobs'
 import { createPage } from '../server/services/pages'
 import { createPublishHandler, currentRelease, rollbackSite } from '../server/services/publish'
-import { approveReview } from '../server/services/reviews'
-import { createTemplateDraft, editTemplate, getTemplate, getTemplateRules, listTemplates, submitTemplate } from '../server/services/templates'
+import { createTemplateDraft, editTemplate, getTemplate, getTemplateRules, listTemplates } from '../server/services/templates'
 import { setup } from './helpers'
+import { publishTemplate } from '../server/services/publish-now'
 
 function code(fn: () => unknown): string {
   try {
@@ -34,11 +34,10 @@ describe('page types', () => {
     // Draft changes must not affect pages until they are published.
     expect(getTemplateRules(s.ctx, 'campaign')?.requiredBlocks).toEqual(['Hero', 'DonationEmbed'])
 
-    const sub = submitTemplate(s.ctx, s.admin, campaign.id, { note: 'Drop the donation form requirement' })
+    const sub = publishTemplate(s.ctx, s.admin, campaign.id, { note: 'Drop the donation form requirement' })
     expect(sub.reviewId).toBeTruthy()
-    expect(getTemplate(s.ctx, campaign.id).template.workflowState).toBe('in_review')
+    expect(getTemplate(s.ctx, campaign.id).template.workflowState).toBe('approved')
 
-    approveReview(s.ctx, s.approver, sub.reviewId, { versionId: sub.versionId })
     await runJobsOnce(s.ctx, handlers)
     expect(getTemplate(s.ctx, campaign.id).template.workflowState).toBe('published')
     expect(getTemplateRules(s.ctx, 'campaign')?.requiredBlocks).toEqual(['Hero'])
@@ -51,8 +50,7 @@ describe('page types', () => {
     expect(getTemplateRules(s.ctx, 'briefing')).toBeNull()
     expect(code(() => createPage(s.ctx, s.editor, { title: 'A briefing', template: 'briefing' }))).toBe('validation_failed')
     expect(getTemplate(s.ctx, created.id).template.workflowState).toBe('draft')
-    const sub = submitTemplate(s.ctx, s.admin, created.id)
-    approveReview(s.ctx, s.approver, sub.reviewId, { versionId: sub.versionId })
+    const sub = publishTemplate(s.ctx, s.admin, created.id)
     await runJobsOnce(s.ctx, handlers)
     expect(getTemplateRules(s.ctx, 'briefing')?.label).toBe('Briefing')
     const page = createPage(s.ctx, s.editor, { title: 'A briefing', template: 'briefing' })
@@ -68,8 +66,7 @@ describe('page types', () => {
     const originalRequired = getTemplateRules(s.ctx, 'campaign')!.requiredBlocks
     const first = getTemplate(s.ctx, campaign.id)
     editTemplate(s.ctx, s.admin, campaign.id, first.revision, { ...first.doc, requiredBlocks: ['Hero'] })
-    const sub = submitTemplate(s.ctx, s.admin, campaign.id)
-    approveReview(s.ctx, s.approver, sub.reviewId, { versionId: sub.versionId })
+    const sub = publishTemplate(s.ctx, s.admin, campaign.id)
     await runJobsOnce(s.ctx, handlers)
     const firstRelease = currentRelease(s.ctx)!
     expect(firstRelease.manifest.templates?.[campaign.id]).toBe(sub.versionId)
@@ -77,8 +74,7 @@ describe('page types', () => {
 
     const second = getTemplate(s.ctx, campaign.id)
     editTemplate(s.ctx, s.admin, campaign.id, second.revision, { ...second.doc, requiredBlocks: ['Hero', 'DonationEmbed', 'RichText'] })
-    const sub2 = submitTemplate(s.ctx, s.admin, campaign.id)
-    approveReview(s.ctx, s.approver, sub2.reviewId, { versionId: sub2.versionId })
+    const sub2 = publishTemplate(s.ctx, s.admin, campaign.id)
     await runJobsOnce(s.ctx, handlers)
     expect(getTemplateRules(s.ctx, 'campaign')?.requiredBlocks).toEqual(['Hero', 'DonationEmbed', 'RichText'])
 

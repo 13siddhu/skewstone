@@ -67,23 +67,6 @@ async function load() {
     loading.value = false
   }
 }
-const approving = ref(false)
-const approveError = ref('')
-const pendingCount = computed(() => (data.value?.change.status === 'review' ? data.value.items.length : 0))
-async function approveAll() {
-  if (!data.value || !window.confirm(`Approve and publish all ${data.value.items.length} pages and parts in this change?`)) return
-  approving.value = true
-  approveError.value = ''
-  try {
-    const r = await api<{ approved: string[] }>(`/agent/changes/${data.value.change.id}/approve`, { method: 'POST', body: {} })
-    message.value = `Approved and publishing: ${r.approved.join(', ')}.`
-    await load()
-  } catch (err) {
-    approveError.value = err instanceof ApiError ? err.message : 'Could not approve this change.'
-  } finally {
-    approving.value = false
-  }
-}
 function undone(text: string) {
   undoing.value = false
   message.value = text
@@ -93,9 +76,8 @@ const summary = computed(() => {
   const c = data.value?.change
   if (!c) return ''
   if (c.status === 'open') return 'A draft. Nothing here is live.'
-  if (c.status === 'review') return 'Waiting for a person to approve it in Approvals. Nothing here is live.'
   if (c.status === 'publishing') return 'Going live now.'
-  if (c.status === 'published') return c.decision?.viaAlwaysAllow ? 'Live. It went live by always-allow.' : 'Live.'
+  if (c.status === 'published') return 'Live.'
   if (c.status === 'undone') return 'This change was undone. The pages show what is live now.'
   return `${CHANGE_STATUS_LABELS[c.status]}.`
 })
@@ -113,12 +95,6 @@ function frameClass(i: PreviewItem): string {
   const blocks = (i.doc as PageDoc | null)?.blocks?.length ?? 0
   return blocks ? 'h-[70vh] min-h-[22rem]' : 'h-56'
 }
-/** The rule engine's reasons, only while they still matter (not after the change went live or was undone). */
-const reasons = computed(() => {
-  const c = data.value?.change
-  if (!c?.decision?.reasons?.length || c.status === 'published' || c.status === 'undone' || c.status === 'publishing') return []
-  return c.decision.reasons
-})
 const liveHref = (i: PreviewItem) => (site.value?.primaryDomain && i.path ? `https://${site.value.primaryDomain}${i.path}` : null)
 
 onMounted(() => {
@@ -141,21 +117,13 @@ onMounted(() => {
       <div class="mb-4 flex flex-wrap items-start justify-between gap-3">
         <p class="m-0 min-w-0 text-sm text-gray-600 dark:text-gray-400"><strong v-if="statusLead">{{ statusLead }}</strong>{{ statusLead ? ' ' : '' }}{{ summary }} By <strong>{{ data.change.tokenName }}</strong>, {{ when(data.change.createdAt) }}. <code>{{ data.change.id }}</code></p>
         <div class="flex flex-wrap gap-2">
-          <FwbButton v-if="pendingCount" :disabled="approving" @click="approveAll">{{ approving ? 'Approving…' : `Approve whole change (${pendingCount})` }}</FwbButton>
           <FwbButton v-if="data.undoable" color="red" @click="undoing = true">Undo this change</FwbButton>
         </div>
       </div>
       <FwbAlert v-if="message" type="success" class="mb-4">{{ message }}</FwbAlert>
-      <FwbAlert v-if="approveError" type="danger" class="mb-4">{{ approveError }}</FwbAlert>
       <p class="mb-2 max-w-3xl rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-3 text-sm text-gray-700 dark:text-gray-300">
         <span class="text-gray-500 dark:text-gray-400">The agent's own words for why (not proof of what anyone asked):</span> “{{ data.change.reasonByAgent }}”
       </p>
-      <details v-if="reasons.length" class="mb-4 max-w-3xl text-sm text-gray-700 dark:text-gray-300" :open="reasons.length <= 2">
-        <summary class="cursor-pointer font-medium">Why this needs a person ({{ reasons.length }})</summary>
-        <ul class="m-0 mt-2 list-disc space-y-1 pl-5">
-          <li v-for="(r, i) in reasons" :key="i" class="break-words">{{ r }}</li>
-        </ul>
-      </details>
 
       <div class="mb-3 flex flex-wrap items-center gap-2">
         <FwbButton size="sm" :color="device === 'desktop' ? 'default' : 'light'" @click="device = 'desktop'">Desktop</FwbButton>

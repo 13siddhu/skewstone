@@ -16,7 +16,7 @@ Draft. Timings are rough guesses for one developer with AI help, not commitments
 - Users, roles, sessions, sign-in ([15-security.md](15-security.md)).
 - Block registry with versions and migrations, structured rich text, starter block schemas.
 - Pages with operations, autosave coalescing, conflicts, undo, versions, restore.
-- Reviews pinned to versions, self-approval rules, audit log.
+- Direct publish, a publish log, and the audit log.
 - Job table and worker.
 - Task-scoped AI tool permission check, and the page builder tools as server functions (no model calls yet).
 - API routes from [14-api.md](14-api.md) with tests. Seed script.

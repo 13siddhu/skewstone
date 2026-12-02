@@ -41,8 +41,8 @@ beforeAll(async () => {
   pageId = created.body.page.id
   const e = await admin.post(`/pages/${pageId}/ops`, { baseRevision: 0, ops: [{ op: 'set_seo', description: 'Our partners' }, { op: 'add_block', block: { type: 'RichText', props: { content: para('our partner') } } }] })
   expect(e.status).toBe(200)
-  const sub = await admin.post(`/pages/${pageId}/submit`, {})
-  const ok = await admin.post(`/reviews/${sub.body.reviewId}/approve`, { versionId: sub.body.versionId })
+  const sub = await admin.post(`/pages/${pageId}/publish`, {})
+  const ok = sub
   expect((await admin.job(ok.body.jobId)).state).toBe('done')
 })
 afterAll(async () => {
@@ -77,22 +77,15 @@ describe('tokens and the admin API', () => {
     expect((await new Client(server.baseUrl).post('/agent/tokens', { name: 'nope' })).status).toBe(401)
   })
 
-  it('switches always-allow on permanently, shows it in the listing, and switches it off', async () => {
-    const name = (await rest('/site')).body.site.name as string
+  it('has no always-allow: the old routes are gone, and the token listing and site view no longer carry it', async () => {
     const url = `/agent/tokens/${tokenId}/always-allow`
-    expect((await admin.post(url, { permanent: true, siteName: 'Wrong', password: PASSWORD })).status).toBe(400)
-    expect((await admin.post(url, { permanent: true, siteName: name, password: 'not the password' })).status).toBe(403)
-    expect((await admin.post(url, { siteName: name, password: PASSWORD })).status).toBe(400)
-    expect((await admin.post(url, { days: 2, permanent: true, siteName: name, password: PASSWORD })).status).toBe(400)
+    const name = (await rest('/site')).body.site.name as string
     const on = await admin.post(url, { permanent: true, siteName: name, password: PASSWORD })
-    expect(on.status).toBe(200)
-    expect(on.body.token.alwaysAllow).toEqual({ permanent: true, until: null })
-    expect((await admin.get('/agent/tokens')).body.tokens.find((t: any) => t.id === tokenId).alwaysAllow).toEqual({ permanent: true, until: null })
-    expect((await rest('/site')).body.you.always_allow).toEqual({ permanent: true, until: null })
-    const off = await admin.del(url)
-    expect(off.status).toBe(200)
-    expect(off.body.token.alwaysAllow).toBeNull()
-    expect((await rest('/site')).body.you.always_allow).toBeNull()
+    // The route no longer exists: nothing is switched on, whatever the server answers to an unknown address.
+    expect(on.body?.token?.alwaysAllow).toBeUndefined()
+    const list = await admin.get('/agent/tokens')
+    expect(list.body.tokens.find((t: any) => t.id === tokenId)).not.toHaveProperty('alwaysAllow')
+    expect((await rest('/site')).body.you.always_allow).toBeUndefined()
   })
 
   it('refuses requests without a good token, with the right headers', async () => {
@@ -116,10 +109,11 @@ describe('REST', () => {
     expect(Object.keys(r.body.paths)).toContain('/edits/remove-link')
   })
 
-  it('takes a link down end to end: find, remove as a draft, publish by rule, see it live, undo', async () => {
+  it('takes a link down end to end: find, remove as a draft, publish as its owner, see it live, undo', async () => {
     const site = await rest('/site')
     expect(site.status).toBe(200)
-    expect(site.body.you.can_publish_by_yourself).toBe(true)
+    expect(site.body.you.access_meaning).toMatch(/whatever they can do/)
+    expect(site.body.you.can_publish_by_yourself).toBeUndefined()
 
     const found = await rest(`/links?url=${encodeURIComponent(LINK)}`)
     expect(found.body.total).toBe(1)
@@ -162,7 +156,7 @@ describe('REST', () => {
 })
 
 describe('removing a section that has custom CSS', () => {
-  it('stays pending review under an edit_sections publish rule, and the live page is unchanged', async () => {
+  it('is an ordinary removal for a token whose owner is an admin: it publishes, as its owner', async () => {
     const created = await admin.post('/pages', { title: 'Styled note', template: 'standard' })
     const id = created.body.page.id as string
     const sheet = 'a { color: #123456 }'
@@ -178,25 +172,29 @@ describe('removing a section that has custom CSS', () => {
     const quoteId = added.body.doc.blocks.find((b: { type: string }) => b.type === 'Quote').id as string
     const styled = await admin.post(`/pages/${id}/ops`, { baseRevision: added.body.revision, ops: [{ op: 'set_block_css', blockId: quoteId, css: sheet }] })
     expect(styled.status).toBe(200)
-    const sub = await admin.post(`/pages/${id}/submit`, {})
-    const ok = await admin.post(`/reviews/${sub.body.reviewId}/approve`, { versionId: sub.body.versionId })
+    const sub = await admin.post(`/pages/${id}/publish`, {})
+    const ok = sub
     expect((await admin.job(ok.body.jobId)).state).toBe('done')
     const publishedVersionId = (await admin.get(`/pages/${id}`)).body.page.publishedVersionId as string
 
-    const made = await admin.post('/agent/tokens', { name: 'Section editor', access: 'draft', rules: [{ label: 'Sections', actions: ['edit_sections'], result: 'publish' }] })
+    const made = await admin.post('/agent/tokens', { name: 'Section editor', access: 'draft', rules: [] })
     expect(made.status).toBe(200)
     const token = made.body.secret as string
     const removed = await rest('/edits/remove-component', { method: 'POST', token, body: { page_id: id, block_id: quoteId, reason: 'The owner asked to remove the styled quote.' } })
     expect(removed.status).toBe(200)
-    expect(removed.body.if_you_publish.outcome).toBe('goes_to_review')
-    expect(removed.body.if_you_publish.reasons[0]).toMatch(/Custom CSS always needs a person to review it/)
+    expect(removed.body.if_you_publish.outcome).toBe('goes_live')
     const changeId = removed.body.change.id as string
     const published = await rest(`/changes/${changeId}/publish`, { method: 'POST', token, body: {} })
     expect(published.status).toBe(200)
-    expect(published.body.result.published).toBe(false)
-    expect(published.body.change.status).toBe('review')
-    const live = await admin.get(`/pages/${id}/versions/${publishedVersionId}`)
-    expect(live.body.doc.blocks.find((b: { id: string }) => b.id === quoteId).css).toBe(sheet)
+    expect(published.body.result.published).toBe(true)
+    await until(() => rest(`/changes/${changeId}`, { token }), (r) => r.body.change.status === 'published')
+    const nowLive = (await admin.get(`/pages/${id}`)).body.page.publishedVersionId as string
+    expect(nowLive).not.toBe(publishedVersionId)
+    const live = await admin.get(`/pages/${id}/versions/${nowLive}`)
+    expect(live.body.doc.blocks.find((b: { id: string }) => b.id === quoteId)).toBeUndefined()
+    // The earlier version still holds the CSS, so the removal can be undone.
+    const before = await admin.get(`/pages/${id}/versions/${publishedVersionId}`)
+    expect(before.body.doc.blocks.find((b: { id: string }) => b.id === quoteId).css).toBe(sheet)
   })
 })
 

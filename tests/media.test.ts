@@ -8,10 +8,10 @@ import { runJobsOnce } from '../server/services/jobs'
 import { approveCrop, binMedia, createMediaRenditionsHandler, getMedia, listMedia, updateMedia, uploadMedia, widthsFor } from '../server/services/media'
 import { applyPageOps, createPage } from '../server/services/pages'
 import { createPublishHandler } from '../server/services/publish'
-import { approveReview, submitPage } from '../server/services/reviews'
-import { editBrand, submitBrand } from '../server/services/brand'
+import { editBrand } from '../server/services/brand'
 import { defaultBrandDoc } from '../shared/brand'
 import { setup } from './helpers'
+import { publishPage, publishBrand } from '../server/services/publish-now'
 
 async function photo(width: number, height: number, opts: { orientation?: number; gps?: boolean } = {}) {
   let img = sharp({ create: { width, height, channels: 3, background: { r: 200, g: 60, b: 40 } } }).jpeg()
@@ -112,8 +112,7 @@ describe('media', () => {
     const { page } = createPage(s.ctx, s.editor, { title: 'Adopt', template: 'standard' })
     applyPageOps(s.ctx, s.editor, page.id, 0, [{ op: 'add_block', block: { type: 'Image', props: { image: { media: media.id, alt: 'A volunteer walking two dogs' } } } }, { op: 'set_seo', description: 'Adopt a dog' }])
     expect(getMedia(s.ctx, media.id).usedOn).toEqual([{ pageId: page.id, title: 'Adopt', inDraft: true, live: false }])
-    const sub = submitPage(s.ctx, s.editor, page.id)
-    approveReview(s.ctx, s.approver, sub.reviewId, { versionId: sub.versionId })
+    const sub = publishPage(s.ctx, s.approver, page.id)
     await runJobsOnce(s.ctx, handlers)
     await expectCode(() => binMedia(s.ctx, s.approver, media.id), 'invalid_state')
     await expectCode(() => binMedia(s.ctx, s.editor, media.id), 'forbidden')
@@ -184,8 +183,7 @@ describe('brand logo usage', () => {
     expect(getMedia(s.ctx, media.id).usedOn).toEqual([
       { pageId: expect.any(String), title: 'Brand and Design', inDraft: true, live: false, href: '/brand' },
     ])
-    const sub = submitBrand(s.ctx, s.admin)
-    approveReview(s.ctx, s.approver, sub.reviewId, { versionId: sub.versionId })
+    const sub = publishBrand(s.ctx, s.admin)
     await runJobsOnce(s.ctx, handlers)
     expect(getMedia(s.ctx, media.id).usedOn.some((u) => u.title === 'Brand and Design' && u.live)).toBe(true)
     await expectCode(() => binMedia(s.ctx, s.approver, media.id), 'invalid_state')

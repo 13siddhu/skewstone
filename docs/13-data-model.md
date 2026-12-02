@@ -55,8 +55,8 @@ erDiagram
 | `brand_packs` | One per site, with draft and published pointers (tokens, fonts, logo, active theme) |
 | `versions` | One table for all versioned things: `target_type` (`page`, `site_part`, `template`, `brand`), `target_id`, `number`, the document, `schema_version`, `kind`, author, AI session, summary, `sealed` |
 | `draft_ops` | The edit log for a draft: each operation, its inverse (for undo), the actor, the revision it produced and the keys it touched |
-| `reviews` | A submission for approval, pinned to one version: state, note, change summary, who decided, comment, self-approved flag |
-| `review_comments` | Comments on a review, optionally pinned to a section (block id) |
+| `reviews` | The publish log. One row per publish, pinned to one version and born `approved`: state, note, change summary, who published (a person, or `agent:<token id>`), how, and the legacy self-approved flag (always false now) |
+| `review_comments` | Old review comments, kept readable. Nothing writes new ones |
 | `media` | File details, size, dimensions, hash, alt text or decorative flag, focal point, placeholder, dominant colour, processing state |
 | `media_crops` | Approved crops: ratio key, breakpoint key (`all` in v1), rectangle in original pixels, who approved |
 | `embeds` | Registered donation forms and other embeds by name: provider and config (for example a Virtuous form id) |
@@ -78,27 +78,27 @@ One set of states, used in every doc and in the code. The GUI shows them with th
 | State | Meaning |
 | --- | --- |
 | `draft` (Draft) | Being worked on. Never been live, or taken offline and edited again |
-| `in_review` (Waiting for approval) | Submitted. A review is pending against one pinned version |
-| `approved` (Publishing) | Approved and queued, or being published, or scheduled |
+| `in_review` (Draft) | Legacy only. The old two-person review no longer exists; a leftover row is treated as a draft |
+| `approved` (Publishing) | Publish clicked (or called by the assistant or a token): queued or being published |
 | `published` (Live) | The published version is live. If the draft has moved on since, the GUI adds "with changes" |
 | `unpublished` (Offline) | Was live, taken offline. Kept with its history |
 
 ```mermaid
 stateDiagram-v2
   [*] --> draft
-  draft --> in_review: Submit for review
-  in_review --> draft: Send back, or draft edited (review withdrawn)
-  in_review --> approved: Approve (pinned version)
+  draft --> approved: Publish
   approved --> published: Publish job succeeds
-  approved --> in_review: Publish job fails (reason shown, can retry)
+  approved --> draft: Publish job fails (reason shown, can retry)
   published --> published: New edits make a draft, live page unchanged
-  published --> in_review: Submit changes
-  published --> unpublished: Unpublish (approver)
+  published --> approved: Publish changes
+  published --> unpublished: Unpublish (anyone who may edit the page)
   unpublished --> draft: Edit
-  unpublished --> in_review: Submit again
+  unpublished --> approved: Publish again
 ```
 
-When a review is sent back or withdrawn, or a publish fails and is abandoned, the page returns to its **resting state**: `published` if it has a live version, `unpublished` if it was taken offline, otherwise `draft`. The diagram shows the common paths.
+There is no approval state: whoever may edit a page may publish it ([ADR 0005](decisions/0005-rollback-and-approval.md)).
+
+When a publish fails and is abandoned, the page returns to its **resting state**: `published` if it has a live version, `unpublished` if it was taken offline, otherwise `draft`. The diagram shows the common paths.
 
 Site parts, templates and the brand pack use the same states.
 
@@ -136,11 +136,11 @@ Rules:
 - The AI never holds a stale copy: each tool call reads and writes the latest draft on the server.
 - Two people on the same page see each other's avatar ("Sam is editing"). That is a warning, not a lock.
 
-## Reviews pin a version
+## Publishes pin a version
 
-- Submitting creates a review pinned to a newly sealed version.
-- If the draft changes while the review is pending, the review is **withdrawn** automatically and the submitter is told. The approver never approves something different from what they saw.
-- Approval records the version id. The publish job publishes exactly that version, even if a newer draft exists by then.
+- Publishing seals the current draft as a version and records a publish row pinned to it.
+- The page cannot be edited while the publish is running, so what is published is what the person saw.
+- The publish job publishes exactly that version, even if a newer draft exists by then.
 
 ## Releases
 

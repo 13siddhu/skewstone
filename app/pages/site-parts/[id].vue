@@ -200,7 +200,7 @@ async function onSubmit() {
             ]"
           />
           <FwbButton v-if="canEdit && submittable.length" size="sm" :disabled="editor.submitting.value || strip.submitting.value || saveLabel === 'Saving…'" @click="openSubmit">
-            Submit for approval{{ submittable.length > 1 ? ` (${submittable.length})` : '' }}
+            Publish{{ submittable.length > 1 ? ` (${submittable.length})` : '' }}
           </FwbButton>
         </div>
       </header>
@@ -266,20 +266,20 @@ async function onSubmit() {
     </div>
 
     <FwbModal v-if="showSubmit" @close="showSubmit = false">
-      <template #header>Submit for approval</template>
+      <template #header>Publish</template>
       <template #body>
-        <p class="mb-3 text-sm text-gray-600 dark:text-gray-400">An approver will review this. Once it’s published, every page shows it (about a minute).</p>
+        <p class="mb-3 text-sm text-gray-600 dark:text-gray-400">Once this is published, every page shows it (about a minute).</p>
         <div v-if="submittable.length > 1" class="mb-4 space-y-2">
           <label v-for="s in submittable" :key="s.id" class="flex items-center gap-2 text-sm text-gray-900 dark:text-white">
             <input v-model="submitWhich" type="checkbox" class="rounded text-blue-600" :value="s.id" /> {{ s.label }}
           </label>
         </div>
-        <FwbInput v-model="submitNote" label="Note for the approver (optional)" />
+        <FwbInput v-model="submitNote" label="Note (optional)" />
       </template>
       <template #footer>
         <div class="flex justify-end gap-2">
           <FwbButton color="light" @click="showSubmit = false">Cancel</FwbButton>
-          <FwbButton :disabled="editor.submitting.value || strip.submitting.value || !submitWhich.length" @click="onSubmit">{{ editor.submitting.value || strip.submitting.value ? 'Submitting…' : 'Submit' }}</FwbButton>
+          <FwbButton :disabled="editor.submitting.value || strip.submitting.value || !submitWhich.length" @click="onSubmit">{{ editor.submitting.value || strip.submitting.value ? 'Publishing…' : 'Publish' }}</FwbButton>
         </div>
       </template>
     </FwbModal>

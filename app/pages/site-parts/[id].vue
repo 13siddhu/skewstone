@@ -236,7 +236,7 @@ async function onSubmit() {
           />
         </section>
         <aside class="min-h-0 w-full shrink-0 overflow-y-auto border-l border-gray-200 bg-gray-50 p-4 lg:w-[26rem] dark:border-gray-800 dark:bg-gray-950" :class="mobileView === 'edit' ? 'block' : 'hidden lg:block'" aria-label="Fields">
-          <p v-if="!canEdit" class="mb-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">Only admins can change site parts.</p>
+          <p v-if="!canEdit" class="mb-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">You cannot change site parts.</p>
           <HeaderEditor
             v-if="kind === 'header'"
             :model-value="editor.doc.value as HeaderDoc"

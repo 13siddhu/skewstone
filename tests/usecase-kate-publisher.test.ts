@@ -97,10 +97,10 @@ describe("Kate's AI token belongs to her account", () => {
 
 })
 
-// Run as Publisher (the use case) and as Editor. The ladder says both may publish pages and neither may touch the menu.
-describe.each(['publisher', 'editor'] as const)('token owned by a %s: menu stays closed', (role) => {
+// A publisher may publish pages and may not touch the menu. An editor may do both.
+describe('token owned by a publisher: menu stays closed', () => {
   it('add_menu_item is refused, not drafted for someone else', async () => {
-    const w = await kateWorld(role)
+    const w = await kateWorld('publisher')
     const call = asKate(w, kateToken(w))
     const before = menuJson(w)
     expect(await code(() => call('add_menu_item', { label: 'Spring', url: '/events', reason: REASON }))).toBe('forbidden')
@@ -108,12 +108,23 @@ describe.each(['publisher', 'editor'] as const)('token owned by a %s: menu stays
   })
 
   it('cannot sneak a menu link in with a new page', async () => {
-    const w = await kateWorld(role)
+    const w = await kateWorld('publisher')
     const call = asKate(w, kateToken(w))
     const before = menuJson(w)
     const pages = [{ title: 'Spring appeal', page_type: 'standard', slug: 'new-page-url', menu: { label: 'Spring' }, sections: [text('Hi')] }]
     expect(await code(() => call('create_pages', { pages, reason: REASON }))).toBe('forbidden')
     expect(menuJson(w)).toBe(before)
+  })
+})
+
+describe('token owned by an editor: the menu is open', () => {
+  it('add_menu_item drafts a link', async () => {
+    const w = await kateWorld('editor')
+    const call = asKate(w, kateToken(w))
+    const before = menuJson(w)
+    const r = call('add_menu_item', { label: 'Spring', url: '/events', reason: REASON })
+    expect(r.change).toBeTruthy()
+    expect(menuJson(w)).not.toBe(before)
   })
 })
 

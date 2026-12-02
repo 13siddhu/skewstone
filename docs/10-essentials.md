@@ -98,7 +98,7 @@ In the spirit of doing one thing well, the list is deliberately lean. Anything t
 
 | Feature | Description | Priority | Where in the GUI |
 | --- | --- | --- | --- |
-| AI panel | Contextual agent that asks a few questions and builds drafts from blocks; no global chat | must | New page and Edit page (editors and up); also Page types and Brand and Design (admins). Not on Site parts (ADR 0012) |
+| AI panel | Contextual agent that asks a few questions and builds drafts from blocks; no global chat | must | New page and Edit page (publishers and up); also Page types and Brand and Design (editors and up). Not on Site parts (ADR 0012) |
 | New page by chat | Start a page from a conversation instead of a blank template | must | Pages > New page |
 | Per-change undo | Undo any single agent change | must | AI panel, page editor |
 | AI settings | Provider, model and key (bring your own), usage display | must | Settings > Integrations |

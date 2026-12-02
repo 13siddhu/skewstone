@@ -43,3 +43,10 @@ This supersedes "design.css is admin only" in the Decision, and the earlier "Wri
 - **Brand (site-wide) CSS** follows `brand.edit`, which stays Admin (and operator). `customCss` is a field of the brand document; there is no extra CSS permission on top. An editor is refused when they try to change the brand, CSS included.
 - **Plugin CSS** is unchanged: `plugin.configure` (Editor and up).
 - An agent's `set_block_css` drafts section CSS if its owner may edit the page. Site-wide CSS stays `edit_brand`.
+
+## Amendment, 2 December 2026 (later evening): brand.edit is Editor
+
+Decided by Spencer (2 Dec 2026, 18:34 BKK). This updates the previous evening amendment only on who may edit the brand.
+
+- **Brand (site-wide) CSS** still follows `brand.edit`, and `brand.edit` is now Editor and up. A publisher is refused; an editor can write and publish it.
+- **Section CSS** is unchanged: it follows `page.edit`.

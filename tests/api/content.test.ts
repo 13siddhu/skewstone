@@ -75,19 +75,17 @@ describe('pages over HTTP', () => {
 })
 
 describe('site parts over HTTP', () => {
-  it('admin edits the main menu and publishes it directly', async () => {
+  it('an editor edits the main menu and publishes it directly', async () => {
     const parts = (await editor.get('/site-parts')).body.items as { id: string; key: string }[]
     const menu = parts.find((p) => p.key === 'main')!
     const doc = { schemaVersion: 1, items: [{ id: 'b_home0001', label: 'Home', target: { type: 'url', url: '/' } }] }
-    expect((await editor.post(`/site-parts/${menu.id}/ops`, { baseRevision: 0, ops: [{ op: 'replace', doc }] })).status).toBe(403)
-    const current = (await admin.get(`/site-parts/${menu.id}`)).body
-    const e = await admin.post(`/site-parts/${menu.id}/ops`, { baseRevision: current.revision, ops: [{ op: 'replace', doc }] })
+    const current = (await editor.get(`/site-parts/${menu.id}`)).body
+    const e = await editor.post(`/site-parts/${menu.id}/ops`, { baseRevision: current.revision, ops: [{ op: 'replace', doc }] })
     expect(e.status).toBe(200)
-    expect((await editor.post(`/site-parts/${menu.id}/publish`, {})).status).toBe(403)
-    const sub = await admin.post(`/site-parts/${menu.id}/publish`, {})
+    const sub = await editor.post(`/site-parts/${menu.id}/publish`, {})
     expect(sub.status).toBe(200)
-    await admin.job(sub.body.jobId)
-    expect((await admin.get(`/site-parts/${menu.id}`)).body.part.workflowState).toBe('published')
+    await editor.job(sub.body.jobId)
+    expect((await editor.get(`/site-parts/${menu.id}`)).body.part.workflowState).toBe('published')
   })
 })
 
@@ -109,17 +107,19 @@ describe('the ladder over HTTP (Spencer, 2 Dec 2026)', () => {
 })
 
 describe('adding site parts and previewing them over HTTP', () => {
-  it('only approvers and admins can add a menu; it starts as a draft with a unique key', async () => {
-    expect((await editor.post('/site-parts', { kind: 'menu', label: 'Campaign links' })).status).toBe(403)
-    const a = await admin.post('/site-parts', { kind: 'menu', label: 'Campaign links' })
+  it('an editor can add a menu; it starts as a draft with a unique key; a publisher cannot', async () => {
+    const pat = new Client(baseUrl)
+    await pat.login(users.publisher, users.password)
+    expect((await pat.post('/site-parts', { kind: 'menu', label: 'Campaign links' })).status).toBe(403)
+    const a = await editor.post('/site-parts', { kind: 'menu', label: 'Campaign links' })
     expect(a.status).toBe(200)
     expect(a.body.key).toBe('campaign-links')
-    const b = await admin2.post('/site-parts', { kind: 'menu', label: 'Campaign links' })
+    const b = await editor.post('/site-parts', { kind: 'menu', label: 'Campaign links' })
     expect(b.body.key).toBe('campaign-links-2')
-    const part = (await admin.get(`/site-parts/${a.body.id}`)).body.part
+    const part = (await editor.get(`/site-parts/${a.body.id}`)).body.part
     expect(part.kind).toBe('menu')
     expect(part.workflowState).toBe('draft')
-    expect((await admin.post('/site-parts', { kind: 'footer', label: 'Nope' })).status).toBe(400)
+    expect((await editor.post('/site-parts', { kind: 'footer', label: 'Nope' })).status).toBe(400)
   })
 
   it('previews a draft top strip on a real page, and rejects an invalid draft', async () => {

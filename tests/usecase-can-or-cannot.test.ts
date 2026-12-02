@@ -3,7 +3,7 @@
 // - Either a role can edit a thing or it can't. If it can, it edits AND publishes it. No second person, no review queue.
 // - A token is the person who owns it: the same can() rules for the builder, the assistant and the agent API.
 // - A page must have an address before it is published (any address), otherwise the publish call errors. Nothing is confirmed.
-// - Editors change plugin settings and CSS; only admins install plugins.
+// - Editors do everything except settings: menus, brand, site parts, plugins (including install), and page types.
 import { describe, expect, it } from 'vitest'
 import { eq } from 'drizzle-orm'
 import { pages, reviews } from '../server/db/schema'
@@ -46,7 +46,7 @@ const LADDER: Ladder[] = ['publisher', 'editor', 'admin']
 describe('the ladder: each role inherits the one below', () => {
   it.each([
     ['publisher', { page: true, template: false, pluginSettings: false, pluginInstall: false, part: false, brand: false, settings: false }],
-    ['editor', { page: true, template: true, pluginSettings: true, pluginInstall: false, part: false, brand: false, settings: false }],
+    ['editor', { page: true, template: true, pluginSettings: true, pluginInstall: true, part: true, brand: true, settings: false }],
     ['admin', { page: true, template: true, pluginSettings: true, pluginInstall: true, part: true, brand: true, settings: true }],
   ] as const)('%s', (role, want) => {
     const a = { role, isOperator: false }
@@ -106,19 +106,21 @@ describe('pages: every role edits and publishes in the builder, no second person
 })
 
 describe('menu, header, footer, branding and page types: by role, people and tokens alike', () => {
-  it('admin edits and publishes the menu alone; editor and publisher cannot draft it', async () => {
+  it('editor and admin edit and publish the menu; a publisher cannot draft it', async () => {
     const w = await site()
     const part = getSitePart(w.ctx, w.menuId)
-    for (const who of [w.people.publisher, w.people.editor]) expect(await code(() => editSitePart(w.ctx, who, w.menuId, part.revision, part.doc))).toBe('forbidden')
-    expect(await code(() => publishSitePart(w.ctx, w.people.editor, w.menuId))).toBe('forbidden')
-    expect(await code(() => editSitePart(w.ctx, w.admin, w.menuId, part.revision, part.doc))).toBe('ok')
+    expect(await code(() => editSitePart(w.ctx, w.people.publisher, w.menuId, part.revision, part.doc))).toBe('forbidden')
+    expect(await code(() => publishSitePart(w.ctx, w.people.publisher, w.menuId))).toBe('forbidden')
+    const doc = { ...(part.doc as any), items: [...((part.doc as any).items ?? []), { id: 'b_spring01', label: 'Spring', target: { type: 'url', url: '/events' } }] }
+    expect(await code(() => editSitePart(w.ctx, w.people.editor, w.menuId, part.revision, doc))).toBe('ok')
+    expect(await code(() => publishSitePart(w.ctx, w.people.editor, w.menuId))).toBe('ok')
   })
 
-  it('branding is admin only', async () => {
+  it('branding is editor and up', async () => {
     const w = await site()
     const b = getBrand(w.ctx)
-    for (const who of [w.people.publisher, w.people.editor]) expect(await code(() => editBrand(w.ctx, who, b.revision, { ...(b.doc as any) }))).toBe('forbidden')
-    expect(await code(() => editBrand(w.ctx, w.admin, b.revision, { ...(b.doc as any) }))).toBe('ok')
+    expect(await code(() => editBrand(w.ctx, w.people.publisher, b.revision, { ...(b.doc as any) }))).toBe('forbidden')
+    expect(await code(() => editBrand(w.ctx, w.people.editor, b.revision, { ...(b.doc as any) }))).toBe('ok')
   })
 
   it('page types: editor and up, in the builder and through a token; a publisher is refused', async () => {
@@ -147,13 +149,13 @@ describe('menu, header, footer, branding and page types: by role, people and tok
 })
 
 describe('the assistant follows the same edit right', () => {
-  it('publishers get page tasks, editors page types too, admins the brand', () => {
+  it('publishers get page tasks, editors get page types and the brand', () => {
     expect(toolsFor('publisher', 'page_edit')).toContain('update_props')
     expect(toolsFor('publisher', 'new_page')).toContain('create_draft')
     expect(toolsFor('publisher', 'template')).toEqual([])
+    expect(toolsFor('publisher', 'brand_design')).toEqual([])
     expect(toolsFor('editor', 'template')).toContain('set_template_rules')
-    expect(toolsFor('editor', 'brand_design')).toEqual([])
-    expect(toolsFor('admin', 'brand_design')).toContain('set_brand_tokens')
+    expect(toolsFor('editor', 'brand_design')).toContain('set_brand_tokens')
   })
 })
 

@@ -97,10 +97,8 @@ type Gate = Awaited<ReturnType<typeof gateSite>>
 const isLive = (w: World, pageId: string) => (callOperation(w.ctx, w.agent, 'get_page', { page_id: pageId }) as any).page.is_live as boolean
 
 async function installPlugin(g: Gate) {
-  // Installing plugin code is admin only: the editor's token is refused, the admin's token installs it.
-  expect(await code(() => g.ed('install_plugin', { files: PLUGIN_FILES, reason: REASON }))).toBe('forbidden')
   expect(g.w.ctx.registry.has(HERO)).toBe(false)
-  const installed = await g.ap('install_plugin', { files: PLUGIN_FILES, reason: 'Priya checked the files.' })
+  const installed = await g.ed('install_plugin', { files: PLUGIN_FILES, reason: REASON })
   expect(installed).toMatchObject({ status: 'enabled', pluginId: 'campaign-kit' })
   expect(g.w.ctx.registry.has(HERO)).toBe(true)
 }
@@ -146,8 +144,8 @@ describe('landing-page gate: a unique page, its template and its plugin, built f
     const g = await gateSite()
     const site = g.ed('get_site', {})
     expect(site.you.owner_role).toBe('editor')
-    expect(site.you.can_update).toEqual(expect.arrayContaining(['pages', 'templates', 'plugin_settings']))
-    expect(site.you.cannot_update).toEqual(expect.arrayContaining(['plugins', 'branding']))
+    expect(site.you.can_update).toEqual(expect.arrayContaining(['pages', 'templates', 'plugin_settings', 'plugins', 'branding', 'menu', 'header', 'footer']))
+    expect(site.you.cannot_update).toEqual(expect.arrayContaining(['settings', 'users']))
     expect(g.ed('get_brand', {}).doc).toBeTruthy()
 
     await installPlugin(g)
@@ -258,8 +256,8 @@ describe('landing-page gate: a unique page, its template and its plugin, built f
     const second = addToken(g.w, { name: 'Pat second', access: 'draft', ownerUserId: g.w.publisher.id }).agent
     expect(await code(() => callOperation(g.w.ctx, second, 'set_plugin_css', { plugin_id: 'campaign-kit', css: 'h2 { color: red; }', reason: REASON }))).toBe('forbidden')
     expect(await code(() => callOperation(g.w.ctx, second, 'install_plugin', { files: PLUGIN_FILES, reason: REASON }))).toBe('forbidden')
-    expect(await code(() => g.ed('set_plugin_enabled', { plugin_id: 'campaign-kit', enabled: false, reason: REASON }))).toBe('forbidden')
-    expect(await code(() => g.ed('remove_plugin', { plugin_id: 'campaign-kit', reason: REASON }))).toBe('forbidden')
+    expect(await code(() => pub('set_plugin_enabled', { plugin_id: 'campaign-kit', enabled: false, reason: REASON }))).toBe('forbidden')
+    expect(await code(() => pub('remove_plugin', { plugin_id: 'campaign-kit', reason: REASON }))).toBe('forbidden')
     expect(JSON.stringify(getTemplate(g.w.ctx, listTemplates(g.w.ctx).find((t) => t.key === PAGE_TYPE)!.id).doc)).toBe(before.rules)
     expect((await g.ed('list_plugins', {})).plugins.find((p: any) => p.pluginId === 'campaign-kit')).toMatchObject({ css: PLUGIN_CSS })
 
@@ -268,7 +266,7 @@ describe('landing-page gate: a unique page, its template and its plugin, built f
     expect(await code(() => savePluginCss(g.w.ctx, g.w.publisher, 'campaign-kit', 'h2 { color: red; }'))).toBe('forbidden')
     expect(await code(() => editTemplate(g.w.ctx, g.w.publisher, listTemplates(g.w.ctx).find((t) => t.key === PAGE_TYPE)!.id, 0, { label: 'x', allowedBlocks: ['RichText'] } as never))).toBe('forbidden')
     expect(pluginActions(g.w.publisher)).toEqual({ configure: false, install: false })
-    expect(pluginActions(g.w.editor)).toEqual({ configure: true, install: false })
+    expect(pluginActions(g.w.editor)).toEqual({ configure: true, install: true })
     expect(pluginActions(g.w.admin)).toEqual({ configure: true, install: true })
     // settings-areas.ts imports a .vue type, so it is read as text here.
     expect(readFileSync(new URL('../app/utils/settings-areas.ts', import.meta.url), 'utf8')).toMatch(/to: '\/settings\/plugins'[^}]*need: 'plugin\.configure'/)

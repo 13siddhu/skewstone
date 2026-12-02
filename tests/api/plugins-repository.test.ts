@@ -178,9 +178,22 @@ describe('plugin repository API', () => {
     expect(listed.body.repo).toBe(`${fixture.url}/good`)
   })
 
-  it('refuses an editor', async () => {
-    expect((await editor.get('/plugins/repository')).status).toBe(403)
-    expect((await editor.post('/plugins/repository/install', { id: 'match-thermometer', version: '1.1.0' })).status).toBe(403)
+  it('lets an editor list the repository; a publisher is refused', async () => {
+    expect((await editor.get('/plugins/repository')).status).toBe(200)
+    const invited = await admin.post('/users', { email: 'pat-repo@example.org', name: 'Pat', role: 'publisher' })
+    expect(invited.status).toBe(200)
+    let token = ''
+    for (let i = 0; i < 100 && !token; i++) {
+      await new Promise((r) => setTimeout(r, 50))
+      try { token = tokenFrom(lastEmail(server.outbox, 'pat-repo@example.org').text) } catch {}
+    }
+    expect(token).toBeTruthy()
+    const accepted = await new Client(server.baseUrl).post('/auth/invite/accept', { token, name: 'Pat', password: PASSWORD })
+    expect(accepted.status).toBe(200)
+    const pat = new Client(server.baseUrl)
+    await pat.login('pat-repo@example.org', PASSWORD)
+    expect((await pat.get('/plugins/repository')).status).toBe(403)
+    expect((await pat.post('/plugins/repository/install', { id: 'match-thermometer', version: '1.1.0' })).status).toBe(403)
   })
 
   it('refuses a tampered archive and leaves no plugin row', async () => {
@@ -210,11 +223,11 @@ describe('plugin repository API', () => {
     expect(refused.body.error.message).toBe(MSG_UNSIGNED)
   })
 
-  it('installs match-thermometer as Official and audits the repository', async () => {
-    const installed = await admin.post('/plugins/repository/install', { id: 'match-thermometer', version: '1.1.0' })
+  it('an editor installs match-thermometer as Official and the install is audited', async () => {
+    const installed = await editor.post('/plugins/repository/install', { id: 'match-thermometer', version: '1.1.0' })
     expect(installed.status).toBe(200)
     expect(installed.body).toMatchObject({ status: 'enabled', pluginId: 'match-thermometer', trust: 'official', version: '1.1.0' })
-    const rows = await admin.get('/plugins')
+    const rows = await editor.get('/plugins')
     expect(rows.body.plugins).toEqual([expect.objectContaining({ pluginId: 'match-thermometer', trust: 'Official', version: '1.1.0' })])
     const origin = new URL(fixture.url).origin
     expect(auditRows(server.dir, 'plugin.installed')).toEqual([

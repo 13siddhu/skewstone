@@ -314,7 +314,7 @@ describe('plugin lifecycle', () => {
   })
 
   it('lists proposals and lets a person approve or reject them', async () => {
-    const { ctx, admin, editor } = setup()
+    const { ctx, admin, editor, publisher } = setup()
     const { token } = createAgentToken(ctx, admin, { name: 'Night editor', access: 'draft' })
     const note = packed(manifest({ id: 'proposed-note' }))
     const img = packed(manifest({
@@ -350,11 +350,11 @@ describe('plugin lifecycle', () => {
     expect(listed.proposals.map((item) => item.pluginId).sort()).toEqual(['proposed-img', 'proposed-no', 'proposed-note'])
     expect(listed.proposals.every((item) => item.trust === 'Self-installed' && item.agentLabel === 'Night editor')).toBe(true)
 
-    const denied = await catchError(() => approvePlugin(ctx, editor, noteId))
+    const denied = await catchError(() => approvePlugin(ctx, publisher, noteId))
     expect(denied.code).toBe('forbidden')
     expect(ctx.db.select().from(plugins).where(eq(plugins.pluginId, 'proposed-note')).get()).toBeUndefined()
 
-    const approved = await approvePlugin(ctx, admin, noteId)
+    const approved = await approvePlugin(ctx, editor, noteId)
     expect(approved).toMatchObject({ status: 'enabled', pluginId: 'proposed-note', trust: 'self' })
     expect(ctx.registry.has('proposed-note/Note')).toBe(true)
     expect(ctx.db.select().from(pluginProposals).where(eq(pluginProposals.id, noteId)).get()?.status).toBe('approved')
@@ -364,7 +364,7 @@ describe('plugin lifecycle', () => {
     expect(ctx.registry.has('proposed-img/Note')).toBe(false)
     expect(ctx.db.select().from(plugins).where(eq(plugins.pluginId, 'proposed-img')).get()?.status).toBe('pending_owner')
 
-    const rejectDenied = await catchError(() => rejectPluginProposal(ctx, editor, noId))
+    const rejectDenied = await catchError(() => rejectPluginProposal(ctx, publisher, noId))
     expect(rejectDenied.code).toBe('forbidden')
     rejectPluginProposal(ctx, admin, noId)
     expect(ctx.db.select().from(pluginProposals).where(eq(pluginProposals.id, noId)).get()?.status).toBe('rejected')
@@ -386,7 +386,9 @@ describe('plugin lifecycle', () => {
     expect(page).toContain('sb-page')
     expect(page).not.toContain('\u2014')
     const areas = readFileSync(new URL('../app/utils/settings-areas.ts', import.meta.url), 'utf8')
-    expect(areas).toContain("{ to: '/settings/plugins', label: 'Plugins', note: 'Set a plugin\\'s options and CSS. Admins install, turn on and remove plugins.', need: 'plugin.configure', icon: 'strip' }")
+    expect(areas).toContain("to: '/settings/plugins'")
+    expect(areas).toContain('Install, turn on and remove plugins')
+    expect(areas).toContain("need: 'plugin.configure'")
     const theming = readFileSync(new URL('../docs/11-theming.md', import.meta.url), 'utf8')
     expect(theming).toContain("the site CSS, plugin CSS, then each section's CSS.")
     expect(theming).toContain('89,143')

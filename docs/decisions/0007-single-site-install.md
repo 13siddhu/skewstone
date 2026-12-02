@@ -53,8 +53,8 @@ See [ADR 0005](0005-rollback-and-approval.md), "access is the only rule". Roles 
 | Role | Can edit (and so publish) | Stored as |
 | --- | --- | --- |
 | Operator | Everything, on every site, plus System | the operator flag (with `none` or any site role) |
-| Admin | Site settings, users, menus, brand, installing plugins, and everything below | `admin` |
-| Editor | Page types, plugin settings and content | `editor` |
+| Admin | Settings (users, domain, integrations, tokens, rollback) and everything below | `admin` |
+| Editor | Menus, brand, site parts, plugins (including install), page types, and everything below | `editor` |
 | Publisher | Content and pages | `publisher` |
 
 Built on 2 December 2026 with the Kate-branch merge: migration `0010_role_ladder.sql` made every approver an admin (users and invites). See ADR 0005, fourth amendment.

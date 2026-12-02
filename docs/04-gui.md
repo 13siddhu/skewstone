@@ -43,7 +43,7 @@ flowchart TD
   Shell --> Media["Media"]
   Shell --> Forms["Forms and embeds"]
   Shell --> Approvals["Publish history"]
-  Shell --> Brand["Brand and Design 🤖<br/>(admins)"]
+  Shell --> Brand["Brand and Design 🤖<br/>(editors and up)"]
   Shell --> Templates["Page types 🤖<br/>(admins)"]
   Shell --> Settings["Settings"]
 
@@ -61,19 +61,19 @@ flowchart TD
   Publish -.-> Approvals
 ```
 
-🤖 marks the screens where the **assistant** appears ([ADR 0012](decisions/0012-ai-panel-screens-v1.md)): New page with the assistant (from the Pages list), New page and Edit page for publishers, editors and admins; Page types and Brand and Design for admins. The Pages list itself has no chat panel — only the entry point. Each screen starts its own task bound to the one thing being edited. See [12-ai-harness.md](12-ai-harness.md#task-scoped-tools).
+🤖 marks the screens where the **assistant** appears ([ADR 0012](decisions/0012-ai-panel-screens-v1.md)): New page with the assistant (from the Pages list), New page and Edit page for publishers, editors and admins; Page types and Brand and Design for editors and up. The Pages list itself has no chat panel — only the entry point. Each screen starts its own task bound to the one thing being edited. See [12-ai-harness.md](12-ai-harness.md#task-scoped-tools).
 
 ### Left nav
 
 | Item | What it holds | Who |
 | --- | --- | --- |
 | **Pages** | Pages list, page tree and addresses, new page, page editor, system pages such as 404, bin | Editors and up |
-| **Site parts** | Header, footer, menus. Later: reusable sections, site banner | Admin |
+| **Site parts** | Header, footer, menus. Later: reusable sections, site banner | Editors and up |
 | **Media** | Library, upload, processing status, alt text, crops, bin | Editors and up |
 | **Forms and embeds** | Registered donation forms (for example Virtuous) and other embeds by name. Only from domains on the admin allow-list | Admin |
 | **Publish history** | A record of publishes and failures | Admin |
-| **Brand and Design** 🤖 | Brand pack, contrast checks, favicon from logo, optional logo for dark backgrounds, re-run wizard steps, Design tab for themes, and custom CSS for the whole site ([11-theming.md](11-theming.md)) | Admins |
-| **Page types** 🤖 | Allowed page types, allowed and required sections per type | Admins |
+| **Brand and Design** 🤖 | Brand pack, contrast checks, favicon from logo, optional logo for dark backgrounds, re-run wizard steps, Design tab for themes, and custom CSS for the whole site ([11-theming.md](11-theming.md)) | Editors and up |
+| **Page types** 🤖 | Allowed page types, allowed and required sections per type | Editors and up |
 | **Settings** | See below | Admins (System: operators) |
 
 **Settings sections:**
@@ -141,7 +141,7 @@ The first-party Vue editor (ADR 0014) is in the app: sign in, the pages list, an
 - **Inline text:** headings and body text are edited on the canvas. A character counter appears as you near a section's limit. Pasted text is cleaned into the rich text format ([ADR 0010](decisions/0010-zod-versioned-blocks-structured-rich-text.md)).
 - **Inspector, tabbed:** **Section** (the selected section's fields, generated from its schema), **Page** (title, address, parent, page type, SEO: title, description, social image, canonical, hide from search engines), **History** (versions). It slides away when nothing is selected, giving the canvas the room.
 - **Custom CSS on a section.** The Section tab ends with a closed disclosure, Custom CSS. Whoever can edit the section can write it. The text applies only inside that section. A selector that starts with `&` means the section itself. Open full screen edits the same text, and Escape closes it when the text matches what is saved. In the outline, a section that has custom CSS shows `{ }`.
-- **Brand and Design exception.** That screen is colours, type and logos, plus one advanced card, Custom CSS, for the whole site. It is published with the brand. Writing it needs the same right as the rest of Brand and Design (`brand.edit`, Admin). Section CSS follows `page.edit` and is not admin only. See [ADR 0019](decisions/0019-custom-css.md).
+- **Brand and Design exception.** That screen is colours, type and logos, plus one advanced card, Custom CSS, for the whole site. It is published with the brand. Writing it needs the same right as the rest of Brand and Design (`brand.edit`, Editor and up). Section CSS follows `page.edit`. See [ADR 0019](decisions/0019-custom-css.md).
 - **Section toolbar** on the canvas when a section is selected: move up, move down, duplicate, remove, and "Ask the assistant about this section" (pre-fills the chat).
 - **Flat sections in v1.** No nesting. Layout choices are options on a section.
 
@@ -409,8 +409,8 @@ The builder itself meets **WCAG 2.2 AA**: everything works by keyboard, focus is
 | Role | Edits and publishes |
 | --- | --- |
 | **Operator** | A flag, combined with any role or none. Everything, on every site, plus System, backups, upgrades and integrations. |
-| **Admin** | Site settings, users, site parts (header, footer, menus, banner), Brand and Design (including site-wide CSS), installing plugins, Forms and embeds, redirects, deleting media, emergency rollback, the publish history, and everything below. |
-| **Editor** | Page types (templates), plugin settings and plugin CSS, and everything below. |
+| **Admin** | Settings (site name, domain, integrations, AI keys, tracking, SEO and indexing, security, agent tokens, users, backups, emergency rollback, the audit log) and everything below. |
+| **Editor** | Menus, header, footer and banner; Brand and Design (including site-wide CSS); plugins (install, settings and CSS); page types; and everything below. |
 | **Publisher** | Pages: create, edit (including a section's CSS), publish, take offline, delete to the bin and restore. Media upload. The assistant on pages. |
 
 - A page must have an address before it is published, by anyone, through any path (builder, API, assistant, agent). Any address will do, a placeholder included. There is no confirmation step.

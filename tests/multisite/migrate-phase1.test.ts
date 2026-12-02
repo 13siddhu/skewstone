@@ -9,7 +9,7 @@ import { loadMigrationsFromDir } from '../../server/db/migrations-fs'
 import { checkLogin, getSessionUser } from '../../server/services/auth'
 import { getPage } from '../../server/services/pages'
 import { createDefaultRegistry } from '../../shared/blocks/registry'
-import { normaliseHostname, openInstallDb, syncInstallFromSite } from '../../server/services/install/phase1'
+import { normaliseHostname, openInstallDb, syncInstallFromSite } from '../../server/services/multisite/phase1'
 import { PASSWORD, singleSiteFixture, tableHashes, type SiteFixture } from './fixture'
 
 const open: SiteFixture[] = []

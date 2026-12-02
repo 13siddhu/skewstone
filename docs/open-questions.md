@@ -10,7 +10,7 @@ Decisions still to make. v1 decisions made on 17 Nov 2026 are recorded as ADRs 0
 4. **Developer reviewer** for code changes to a site's `site/` layer (reference URL feature, custom blocks): project maintainers, a hosting partner, or the organisation's own technical admin?
 5. **Must list length:** is the v1 must list in [10-essentials.md](10-essentials.md) still too long?
 6. **News or posts** in v1, or soon after?
-7. **The agent never-list:** removed on 2 Dec 2026 ("bin it"). A token edits donation forms, embeds and the `embed`, `source`, `campaignId` and `badgeHtml` props when its owner could in the builder. Managing the embeds themselves stays an approver job (`embed.manage`) with no agent tool.
+7. **The agent never-list:** removed on 2 Dec 2026 ("bin it"). A token edits donation forms, embeds and the `embed`, `source`, `campaignId` and `badgeHtml` props when its owner could in the builder. Managing the embeds themselves needs `embed.manage` (Editor and up). There is an agent tool (`create_embed`) that uses the same check.
 8. **Per-component advanced styling screen:** recorded as a future idea (a GUI for section CSS beyond the raw text box). Not built.
 
 ## Answered

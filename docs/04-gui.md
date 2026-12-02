@@ -70,8 +70,8 @@ flowchart TD
 | **Pages** | Pages list, page tree and addresses, new page, page editor, system pages such as 404, bin | Editors and up |
 | **Site parts** | Header, footer, menus. Later: reusable sections, site banner | Editors and up |
 | **Media** | Library, upload, processing status, alt text, crops, bin | Editors and up |
-| **Forms and embeds** | Registered donation forms (for example Virtuous) and other embeds by name. Only from domains on the admin allow-list | Admin |
-| **Publish history** | A record of publishes and failures | Admin |
+| **Forms and embeds** | Registered donation forms (for example Virtuous) and other embeds by name. Only from domains on the allow-list in Settings > Security | Editors and up |
+| **Publish history** | A record of publishes and failures | Editors and up |
 | **Brand and Design** 🤖 | Brand pack, contrast checks, favicon from logo, optional logo for dark backgrounds, re-run wizard steps, Design tab for themes, and custom CSS for the whole site ([11-theming.md](11-theming.md)) | Editors and up |
 | **Page types** 🤖 | Allowed page types, allowed and required sections per type | Editors and up |
 | **Settings** | See below | Admins (System: operators) |
@@ -410,7 +410,7 @@ The builder itself meets **WCAG 2.2 AA**: everything works by keyboard, focus is
 | --- | --- |
 | **Operator** | A flag, combined with any role or none. Everything, on every site, plus System, backups, upgrades and integrations. |
 | **Admin** | Settings (site name, domain, integrations, AI keys, tracking, SEO and indexing, security, agent tokens, users, backups, emergency rollback, the audit log) and everything below. |
-| **Editor** | Menus, header, footer and banner; Brand and Design (including site-wide CSS); plugins (install, settings and CSS); page types; and everything below. |
+| **Editor** | Menus, header, footer and banner; Brand and Design (including site-wide CSS); plugins (install, settings and CSS); page types; forms and embeds; deleting media; publish history; and everything below. |
 | **Publisher** | Pages: create, edit (including a section's CSS), publish, take offline, delete to the bin and restore. Media upload. The assistant on pages. |
 
 - A page must have an address before it is published, by anyone, through any path (builder, API, assistant, agent). Any address will do, a placeholder included. There is no confirmation step.

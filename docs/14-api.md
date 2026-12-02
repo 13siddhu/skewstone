@@ -79,10 +79,10 @@ One shape for every error, written so the GUI can show `message` to a person as 
 
 | Method and path | Who | Does |
 | --- | --- | --- |
-| `GET /reviews` | Admin | Publish history (who published what) |
-| `GET /reviews/:id` | Admin | One publish record, pinned version, diff against what was live |
+| `GET /reviews` | Editor+ | Publish history (who published what) |
+| `GET /reviews/:id` | Editor+ | One publish record, pinned version, diff against what was live |
 | `POST /reviews/:id/approve` and `.../send-back` | — | Removed. Returns `invalid_state`. Click Publish instead ([ADR 0005](decisions/0005-rollback-and-approval.md)) |
-| `POST /reviews/:id/comments` | Admin | `{ body, blockId? }` (kept for notes on a publish record) |
+| `POST /reviews/:id/comments` | Editor+ | `{ body, blockId? }` (kept for notes on a publish record) |
 
 ### Site parts, templates, brand
 
@@ -98,9 +98,9 @@ Same pattern as pages: `GET /site-parts`, `GET /site-parts/:id`, `GET /site-part
 | `GET /media/:id/files/:name` | Editor+ | One rendition, for previews in the builder |
 | `PATCH /media/:id` | Editor+ | Alt text, decorative flag, focal point |
 | `POST /media/:id/crops` | Editor+ | Approve a crop: `{ ratio, rect }` |
-| `DELETE /media/:id` | Admin | Bin. Refused while in use on a live page |
+| `DELETE /media/:id` | Editor+ | Bin. Refused while in use on a live page |
 | `GET /embeds` | Editor+ | Registered forms and embeds by name |
-| `POST /embeds`, `PATCH /embeds/:id`, `DELETE /embeds/:id` | Admin | Register or change a form. Domain must be on the allow-list (admin setting) |
+| `POST /embeds`, `PATCH /embeds/:id`, `DELETE /embeds/:id` | Editor+ | Register or change a form. Domain must be on the allow-list (Settings > Security, Admin) |
 
 ### Publishing, redirects, jobs
 

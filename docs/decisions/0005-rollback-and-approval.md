@@ -109,3 +109,10 @@ Decided by Spencer (2 Dec 2026, 18:34 BKK).
 - **Admin** can do all of that plus settings (`settings.manage`, users, redirects, releases, emergency rollback, the audit log, site-wide assistant memory, backups and secrets).
 - **Operator** is unchanged: the flag is still god mode.
 - This supersedes the earlier "only Admin installs plugins" split (fourth amendment) and the fifth amendment's "brand CSS stays Admin". Brand CSS still follows `brand.edit`; that right is now Editor.
+
+## Amendment, 2 December 2026 (seventh): Editors also get forms, media delete, and publish history
+
+Decided by Spencer (2 Dec 2026, 18:52 BKK).
+
+- `embed.manage`, `media.delete` and `review.read` move down to Editor. Publishers still cannot manage forms and embeds, bin media, or read the publish history.
+- Settings stay Admin, as in the sixth amendment.

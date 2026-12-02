@@ -1,5 +1,5 @@
 // The agent never-list is gone (Spencer, 2 Dec 2026, 08:18 BKK: "bin it"). A token is its owner: if the owner could do
-// it in the builder, the token can. Role gates that apply to everyone (embed.manage = admin) still apply.
+// it in the builder, the token can. Role gates that apply to everyone (embed.manage = editor) still apply.
 import { describe, expect, it } from 'vitest'
 import { callOperation, ERROR_CATALOG } from '../server/services/agent/operations'
 import { createEmbed } from '../server/services/site'
@@ -56,13 +56,14 @@ describe('no agent-only never-list', () => {
     expect(JSON.stringify(call(w, 'get_site', {}))).not.toMatch(/never.list/i)
   })
 
-  it('keeps the role gate that applies to everyone: only an admin manages embeds, in the builder and through a token', async () => {
+  it('keeps the role gate that applies to everyone: an editor manages embeds, a publisher cannot, in the builder and through a token', async () => {
     const w = await world()
     expect(() => createEmbed(w.ctx, w.publisher, { provider: 'tally', name: 'X', config: { formId: 'abc' } })).toThrow()
-    expect(() => createEmbed(w.ctx, w.editor, { provider: 'tally', name: 'X', config: { formId: 'abc' } })).toThrow()
-    expect(createEmbed(w.ctx, w.admin2, { provider: 'tally', name: 'X', config: { formId: 'abc' } }).id).toBeTruthy()
+    expect(createEmbed(w.ctx, w.editor, { provider: 'tally', name: 'X', config: { formId: 'abc' } }).id).toBeTruthy()
+    const pub = addToken(w, { name: 'Pat', access: 'draft', ownerUserId: w.publisher.id })
+    expect(await code(() => call(w, 'create_embed', { provider: 'tally', name: 'Y', config: { formId: 'abd' }, reason: REASON }, pub.agent))).toBe('forbidden')
     const ed = addToken(w, { name: 'Ed', access: 'draft', ownerUserId: w.editor.id })
-    expect(await code(() => call(w, 'create_embed', { provider: 'tally', name: 'Y', config: { formId: 'abd' }, reason: REASON }, ed.agent))).toBe('forbidden')
+    expect(await code(() => call(w, 'create_embed', { provider: 'tally', name: 'Y', config: { formId: 'abd' }, reason: REASON }, ed.agent))).toBe('ok')
   })
 
   it('refuses things the owner cannot do with forbidden, never never_list', async () => {

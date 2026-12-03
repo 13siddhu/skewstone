@@ -30,7 +30,7 @@ import { isSafeHref, type RichTextDoc, type TextNode } from '../../shared/richte
 import { evaluateComputed } from '../../shared/plugins/compute'
 import { pluginTypeSlug } from '../../shared/plugins/html-allow'
 import type { TemplateHooks } from '../../shared/plugins/template'
-import { getPluginRuntime, type PluginBlockRuntime } from './plugins/runtime'
+import { getPluginRuntime, pluginRuntimesFor, type PluginBlockRuntime } from './plugins/runtime'
 import {
   migrateSitePartDoc,
   type BannerDoc,
@@ -2150,6 +2150,7 @@ export function loadSiteRenderContext(ctx: ServiceCtx, manifest: ReleaseManifest
     media: mediaCatalog,
     mediaComplete: true,
     embeds: embedCatalog,
+    pluginBlocks: pluginRuntimesFor(ctx.siteId),
   }
 }
 

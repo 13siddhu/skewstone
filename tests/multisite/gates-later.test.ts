@@ -6,7 +6,6 @@ describe('multisite gate tests for later phases', () => {
   it.todo('1 isolation (phase 5 rest): publishing, plugins and redirects stay isolated (runtime half is in isolation.test.ts)')
   it.todo('3 hosts (phase 4, rest): reserved and tombstoned slugs refused at provisioning; the generated edge config fails closed (resolver half is in hosts.test.ts)')
   it.todo('4 identity (stage 6): one session works on every site with that site role (needs /s/<slug>; role-per-site resolution is in can.test.ts)')
-  it.todo('5 plugins (phase 3): per-site registries; two versions of one plugin coexist')
   it.todo('6 release and edge (phase 4): separate release trees, site-prefixed cache tags, generated nginx fails closed')
   it.todo('7 tokens (stage 6): a token for A is rejected on B; pausing agents on A leaves B running (owner role from install.db is in can.test.ts)')
   it.todo('9 worker (phase 5): jobs for A and B both drain; a throwing handler in A does not delay B')

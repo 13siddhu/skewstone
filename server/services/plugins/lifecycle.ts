@@ -356,7 +356,7 @@ export async function savePluginCss(ctx: ServiceCtx, actor: ActingAs, id: string
       const storedType = `${row.pluginId}/${block.type}`
       try {
         const emitted = sanitizeCss(text, { scope: 'plugin', pluginType: storedType, mode: 'emit' })
-        const own = getPluginRuntime(storedType)?.css ?? ''
+        const own = getPluginRuntime(storedType, ctx.siteId)?.css ?? ''
         const ownBytes = own ? Buffer.byteLength(sanitizeCss(own, { scope: 'plugin', pluginType: storedType, mode: 'emit' }), 'utf8') : 0
         if (ownBytes + Buffer.byteLength(emitted, 'utf8') > PLUGIN_CSS_PAGE_MAX_BYTES) {
           throw new CssRejected(1, 1, `This plugin's CSS and the package's own are over the ${PLUGIN_CSS_PAGE_MAX_BYTES.toLocaleString('en-GB')} byte limit.`)

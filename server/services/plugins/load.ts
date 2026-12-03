@@ -1,4 +1,4 @@
-// Load enabled plugins into the process block registry. A bad row is disabled, not fatal.
+// Load enabled plugins into a site's block registry and runtimes (per site, ADR 0025 stage 4). A bad row is disabled, not fatal.
 import { createHash } from 'node:crypto'
 import { and, eq } from 'drizzle-orm'
 import type { BlockDefinition } from '../../../shared/blocks/define'
@@ -12,7 +12,7 @@ import type { ServiceCtx } from '../context'
 import { setBlockRegistry } from '../../utils/state'
 import { legacySiteId } from '../site-runtime'
 import { testRenderPlugin } from './render-check'
-import { clearPluginRuntimes, replacePluginRuntimes, type PluginBlockRuntime } from './runtime'
+import { clearPluginRuntimes, replacePluginRuntimes, setDefaultPluginSite, type PluginBlockRuntime } from './runtime'
 import { currentSandbox, type Sandbox } from '../demo-sandbox'
 
 const FILE_MISMATCH = 'The stored files do not match this plugin.'
@@ -122,7 +122,7 @@ export async function loadEnabledPlugins(db: Db, siteId: string, now: Date): Pro
 /** Re-check enabled rows and make them the process-wide registry and runtimes. */
 export async function syncEnabledPlugins(db: Db, siteId: string, now: Date): Promise<BlockRegistry> {
   const { registry, runtimes } = await loadEnabledPlugins(db, siteId, now)
-  replacePluginRuntimes(runtimes)
+  replacePluginRuntimes(runtimes, siteId)
   return registry
 }
 
@@ -143,7 +143,7 @@ export async function applyPluginRegistry(ctx: ServiceCtx): Promise<BlockRegistr
     return registry
   }
   const registry = await syncEnabledPlugins(ctx.db, ctx.siteId, ctx.now())
-  setBlockRegistry(registry)
+  setBlockRegistry(registry, ctx.siteId)
   ctx.registry = registry
   return registry
 }
@@ -151,10 +151,11 @@ export async function applyPluginRegistry(ctx: ServiceCtx): Promise<BlockRegistr
 /** Boot hook. No site yet: leave the core registry in place and drop plugin runtimes. */
 export async function bootPlugins(db: Db, now: Date = new Date()): Promise<void> {
   const siteId = legacySiteId(db)
+  setDefaultPluginSite(siteId)
   if (!siteId) {
     clearPluginRuntimes()
     setBlockRegistry(createDefaultRegistry())
     return
   }
-  setBlockRegistry(await syncEnabledPlugins(db, siteId, now))
+  setBlockRegistry(await syncEnabledPlugins(db, siteId, now), siteId)
 }

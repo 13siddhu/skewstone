@@ -1,6 +1,6 @@
 # Multisite go-live checklist (stage 6, ADR 0025)
 
-Nothing here has been done. Every step needs Spencer's go. All of it is off by default and each step rolls back on
+CT 119 went live on 3 Dec 2026 (Spencer's go). Each step needs Spencer's go on other installs. All of it is off by default and each step rolls back on
 its own. Paths assume the standard compose install (`deploy/docker-compose.yml`), with install.db at
 `/var/lib/sitebuilder/data/install.db` in the container. New sites then live in `<data>/sites/<id>/`.
 
@@ -29,7 +29,9 @@ unreachable.
    `${SITEBUILDER_DATA_DIR}/edge:/etc/nginx/sites-edge:ro`.
 4. In the `http {}` context: `include /etc/nginx/sites-edge/sites.conf;`. Its `default_server` returns 404 for
    unknown hosts. If PUBLIC_HOST relied on being the default server, give it an explicit `server_name`.
-5. `nginx -t`, then reload. Rollback: remove the include and volumes, restore the `/s/` 404 rule, `nginx -t`, reload.
+5. The template sets `variables_hash_bucket_size 128` and `variables_hash_max_size 4096` (from 3 Dec 2026): without them
+   `nginx -t` fails with "could not build variables_hash" once one edge site exists. Keep them if you use your own config.
+6. `nginx -t`, then reload. Rollback: remove the include and volumes, restore the `/s/` 404 rule, `nginx -t`, reload.
 
 ## 3. DNS and tunnel (Cloudflare, only with explicit approval)
 - For `<slug>.skewstone.com` built-in addresses: a proxied wildcard `*.skewstone.com` CNAME to the existing tunnel, and

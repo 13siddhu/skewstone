@@ -8933,7 +8933,7 @@
       "post": {
         "operationId": "set_component_style",
         "summary": "Style a section type site-wide, or set its defaults for new sections.",
-        "description": "Style a section type site-wide, or set its defaults for new sections. As Settings, Section types. CSS is checked and scoped to the type. Defaults must pass its schema; existing sections keep their props.\nUse when: Restyle all sections of a type.\nNot when: One section (set_block_css).\nEffect: LIVE when CSS changes: public pages are rebuilt.\nWho: Draft tokens (not read-only). Needs the same right the owner has in the builder; only an owner deny rule for \"manage_brand\" closes it.\nReturns: Saved `css`, `defaults`, `rebuilding`.\nExample: {\"type\":\"Quote\",\"css\":\"blockquote { font-style: italic; }\",\"reason\":\"The owner asked for italic quotes.\"}",
+        "description": "Style a section type site-wide, or set its defaults for new sections. As the Sections screen. CSS is checked and scoped to the type. Defaults must pass its schema; existing sections keep their props.\nUse when: Restyle all sections of a type.\nNot when: One section (set_block_css).\nEffect: LIVE when CSS changes: public pages are rebuilt.\nWho: Draft tokens (not read-only). Needs the same right the owner has in the builder; only an owner deny rule for \"manage_brand\" closes it.\nReturns: Saved `css`, `defaults`, `rebuilding`.\nExample: {\"type\":\"Quote\",\"css\":\"blockquote { font-style: italic; }\",\"reason\":\"The owner asked for italic quotes.\"}",
         "tags": [
           "Manage the site"
         ],

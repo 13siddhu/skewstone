@@ -8,7 +8,7 @@
 - **Ids** are prefixed, sortable random strings (for example `pg_01JD...` for a page, `ver_...` for a version). The prefix makes ids readable in logs and stops one kind of id being used as another.
 - **Timestamps** are ISO 8601 text in UTC. The GUI shows them in the user's time zone.
 - **JSON** columns hold documents (page content, settings, manifests) as text.
-- **Every table has `site_id`** except `sites` itself. v1 has one site per install ([ADR 0007](decisions/0007-single-site-install.md)).
+- **Every table has `site_id`** except `sites` itself. Today there is one site per install; [ADR 0021](decisions/0021-multisite.md) moves each site to its own database file, in phases (phase 1, `install.db`, is built behind a flag).
 - Soft delete (`deleted_at`) for anything that goes to the bin.
 
 ## Entities

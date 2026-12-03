@@ -4,7 +4,7 @@ title: Get started
 
 # Get started
 
-Skewstone builds and updates a fast static website. A member of staff describes the page they want. The assistant asks a few questions and drafts the page from the site's approved blocks and brand. A person approves it, and the site publishes as static HTML.
+Skewstone is an AI-first CMS. Connect ChatGPT, Claude or Grok to your site over MCP and ask for the page you need. It builds a draft from your site's page types, approved blocks and brand. You check it and publish it, and the site goes live as static HTML. The in-app assistant and the editor work on the same drafts.
 
 You need Node 22 or newer.
 
@@ -18,4 +18,4 @@ npm run dev
 
 The public demo, when it is running, is a separate copy of the builder at `https://demo-admin.skewstone.com`. The sign-in on that host is published on the marketing page. It is not the password for your own install.
 
-Next: [Editing overview](/guide/editing).
+Next: [Connect an AI by MCP](/guide/connect-ai), then the [Editing overview](/guide/editing).

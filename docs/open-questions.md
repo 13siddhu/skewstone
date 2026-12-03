@@ -23,7 +23,7 @@ Decisions still to make. v1 decisions made on 17 Nov 2026 are recorded as ADRs 0
 - **Publishing approach:** compile once, render changed pages ([ADR 0004](decisions/0004-incremental-publish.md)).
 - **Rollback and self-approval** ([ADR 0005](decisions/0005-rollback-and-approval.md)).
 - **Custom code and upgrades:** `site/` layer ([ADR 0006](decisions/0006-site-layer.md)).
-- **Single or multi-site, install method, Cloudflare Access, operator role** ([ADR 0007](decisions/0007-single-site-install.md)).
+- **Single or multi-site, install method, Cloudflare Access, operator role** ([ADR 0007](decisions/0007-single-site-install.md); multisite since decided in [ADR 0021](decisions/0021-multisite.md)).
 - **GUI shape, inline editing, flat sections, mobile scope** ([ADR 0008](decisions/0008-editor-shape.md)).
 - **SQLite or Postgres, background jobs** ([ADR 0009](decisions/0009-sqlite-drizzle-and-jobs.md)).
 - **Schema library, rich text format, block versioning** ([ADR 0010](decisions/0010-zod-versioned-blocks-structured-rich-text.md)).

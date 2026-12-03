@@ -77,7 +77,8 @@ The first pilot is a demo of a charity website (Animal Aid Unlimited), built to 
 
 - Crop wizard for per-breakpoint art direction.
 - Video transcoding in the pipeline.
-- Scheduled publishing, reusable sections, A/B tests, multi-site.
+- Scheduled publishing, reusable sections, A/B tests.
+- Multisite is no longer "later": it is core ([ADR 0021](decisions/0021-multisite.md)). Phase 1 (`install.db`) is built behind a flag; phases 0 and 2 to 7 are planned in [multisite-scoping.md](multisite-scoping.md). Until phase 5, a second site runs as a second install on the same host ([ADR 0024](decisions/0024-skewstone-com-own-install.md)).
 - Reference URL design feature.
 - In-app TOTP, magic links, SSO without Cloudflare Access.
 - Optional connectors (CRMs, donation platforms) where they help.

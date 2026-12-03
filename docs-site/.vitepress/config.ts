@@ -2,7 +2,7 @@ import { defineConfig } from 'vitepress'
 
 export default defineConfig({
   title: 'Skewstone',
-  description: 'Docs for Skewstone, the site builder.',
+  description: 'Docs for Skewstone, the AI-first CMS.',
   lang: 'en-GB',
   cleanUrls: false,
   sitemap: { hostname: 'https://docs.skewstone.com' },
@@ -19,6 +19,7 @@ export default defineConfig({
         text: 'Guide',
         items: [
           { text: 'Get started', link: '/guide/getting-started' },
+          { text: 'Connect an AI by MCP', link: '/guide/connect-ai' },
           { text: 'Editing overview', link: '/guide/editing' },
           { text: 'Review and publish', link: '/guide/review-and-publish' },
           { text: 'Plugins', link: '/guide/plugins' },

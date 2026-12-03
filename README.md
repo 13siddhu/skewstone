@@ -1,16 +1,19 @@
 # Skewstone
 
-The repository is still called `sitebuilder`.
+**The AI-first CMS.** Connect it to ChatGPT, Claude or Grok over MCP and ask for the page you need. It builds the
+page from your own page types, blocks and brand, as a draft you check and publish. The admin screens are there to
+check and adjust; the chat does the building.
 
-**Want a super fast, easy to update site? This is for you.**
+For organisations that want a beautiful, very fast website they own, without a developer for every new page. Each
+person's AI token acts as that person, with exactly their role (publisher, editor, site admin, admin), and every
+edit is a draft until someone with the right to publish says so. The public site is static HTML served by nginx
+behind Cloudflare.
 
-An AI-assisted site builder for organisations that want a beautiful, very fast website they own, without needing a developer for every new page.
-
-Staff describe the page they want to a chat agent. The agent asks a few questions, builds a draft only from the site's approved blocks and brand, and goes back and forth until the person is happy. A human approves it, and the site publishes as static HTML served by nginx behind Cloudflare.
+(The npm package, the plugin format and the plugin signature comment still say `sitebuilder`.)
 
 ## Status
 
-Skewstone includes the Nuxt builder UI, AI chat assistant with model calls (OpenAI-compatible providers and optional Sign in with xAI), static publish renderer, Cloudflare cache-tag purging, Google Workspace mail, S3/local backups, signed declarative plugin catalogue, public sandbox demo mode, VitePress documentation (`docs-site/`), and Docker Compose install. See [`docs/`](docs/README.md), decisions in [`docs/decisions/`](docs/decisions/README.md), and the [roadmap](docs/09-roadmap.md).
+Skewstone includes the Nuxt builder UI, AI chat assistant with model calls (OpenAI-compatible providers and optional Sign in with xAI), static publish renderer, Cloudflare cache-tag purging, Google Workspace mail, S3/local backups, signed declarative plugin catalogue, public sandbox demo mode, VitePress documentation (`docs-site/`), and Docker Compose install. Start with the [docs map](docs/README.md) (tutorials, how-to guides, reference, explanation), decisions in [`docs/decisions/`](docs/decisions/README.md), and the [roadmap](docs/09-roadmap.md).
 
 Open source under the [MIT licence](LICENSE). See [CONTRIBUTING.md](CONTRIBUTING.md), [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md), the live site at [skewstone.com](https://skewstone.com), the docs at [docs.skewstone.com](https://docs.skewstone.com), and the public demo at [demo-admin.skewstone.com](https://demo-admin.skewstone.com).
 
@@ -24,7 +27,7 @@ Not in scope: an open third-party plugin marketplace, payments, ecommerce, membe
 
 - **Simple as possible.** Fewest moving parts that do the job well.
 - **Speed first.** Static output, tiny pages, images resized automatically, a built-in speed advisor.
-- **Guardrails by design.** The AI never writes HTML or JavaScript. It may draft section CSS through the same sanitiser and scope as a person, and a person must approve it. It does not write site-wide CSS. It can only assemble approved blocks inside a locked brand, and nothing goes live without human approval. It may propose a declarative plugin, which a person approves before it exists. The agent cannot install a plugin.
+- **Guardrails by design.** The AI never writes HTML or JavaScript. It may draft section CSS through the same sanitiser and scope as a person, and a person must approve it. It does not write site-wide CSS. It can only assemble approved blocks inside a locked brand, and nothing goes live until a person (or their own token, acting as them) publishes it. It may propose a declarative plugin, which a person approves before it exists. The agent cannot install a plugin.
 - **Own your site.** Self-hostable on one small server, with no platform lock-in.
 - **No payments built in.** Donation and payment providers are embedded (for example Virtuous forms).
 

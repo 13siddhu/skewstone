@@ -6,7 +6,7 @@ title: Plugins
 
 There is no open plugin marketplace. The in-app catalogue is a small set of official packages, each signed by the Skewstone maintainers. Nothing third-party, and nothing is installed unless an admin chooses it.
 
-A plugin is a declarative package: a manifest, logic-less templates, CSS and static assets. The server does not run package code. Version 1 does not add visitor JavaScript. [ADR 0020](https://github.com/unkn0wn1/sitebuilder/blob/main/docs/decisions/0020-plugins.md) is the decision. This page is how to write, pack and sign one.
+A plugin is a declarative package: a manifest, logic-less templates, CSS and static assets. The server does not run package code. Version 1 does not add visitor JavaScript. [ADR 0020](https://github.com/unkn0wn1/skewstone/blob/main/docs/decisions/0020-plugins.md) is the decision. This page is how to write, pack and sign one.
 
 The product name is Skewstone. The repository, the package format and the signature comment stay `sitebuilder`.
 
@@ -26,7 +26,7 @@ Computed fields are a closed set: `percent`, `svg-scale`, `money`, `add`, `subtr
 
 ## CSS
 
-Plugin CSS is checked by the same sanitiser as site CSS. No `@import`, no `url(` except a site media path or a small data image, no `expression`, no `javascript:`. Class and element selectors are scoped to the block when the page is drawn. The page keeps an 8,192 byte reserve for plugin CSS. See [11-theming.md](https://github.com/unkn0wn1/sitebuilder/blob/main/docs/11-theming.md).
+Plugin CSS is checked by the same sanitiser as site CSS. No `@import`, no `url(` except a site media path or a small data image, no `expression`, no `javascript:`. Class and element selectors are scoped to the block when the page is drawn. The page keeps an 8,192 byte reserve for plugin CSS. See [11-theming.md](https://github.com/unkn0wn1/skewstone/blob/main/docs/11-theming.md).
 
 ## Migrations
 

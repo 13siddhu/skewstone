@@ -20,7 +20,7 @@ One agent gateway in front of the services Skewstone already has, exposed twice:
 | Money and the Together page | Never auto-published. An agent can draft changes to money sections, but a person approves. Donation forms and embeds cannot be touched at all | `shared/agent/rules.ts` |
 | Legal pages | A rule you can add. Off by default, with word caps | Token rules |
 | Who is told | Published by rule: the token's owner and all admins (in-app, plus the email job with the diff). Sent for review: the usual approver notice, and an email to the token's owner | `server/services/agent/changes.ts` |
-| Build me a site | Pages inside this install (one site per install, ADR 0007) | n/a |
+| Build me a site | Pages inside this install (one site per install today; multisite in ADR 0021) | n/a |
 | Prompt record | The agent's stated reason, stored on every change and audit entry, labelled as the agent's words | n/a |
 | Media library | Open to any token with draft access: no rule or approval (21 Nov 2026, Spencer). A photo is only live once a published page uses it, and that page follows the change rules. Imports and alt-text edits are audited | `server/services/agent/media.ts` |
 | Off by default? | Yes. Routes answer 404 unless `SITEBUILDER_AGENT_GATEWAY=1` | env var |

@@ -66,7 +66,7 @@ There is no open plugin marketplace. Official packages are a small curated catal
 This page is a stub until \`docs/plugins.md\` is in the repository. The generator copies that file here when it exists.
 `
 
-const REPO_DOCS = 'https://github.com/unkn0wn1/sitebuilder/blob/main/docs'
+const REPO_DOCS = 'https://github.com/unkn0wn1/skewstone/blob/main/docs'
 
 // docs/plugins.md links to other files in docs/. On the docs site those paths do not exist.
 function pluginsPageForDocs(source: string): string {

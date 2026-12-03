@@ -74,7 +74,7 @@ Nuxt's built-in server engine. Owns pages, versions, media and publishing. It is
 
 ### Content store
 
-SQLite only in v1, through Drizzle, written so Postgres can be added later ([ADR 0009](decisions/0009-sqlite-drizzle-and-jobs.md)). Every table has a `site_id`, with one site per install in v1 ([ADR 0007](decisions/0007-single-site-install.md)). Pages are JSON documents with versions; edits are operations in an edit log, which gives per-change undo and safe concurrent editing. See [13-data-model.md](13-data-model.md).
+SQLite only in v1, through Drizzle, written so Postgres can be added later ([ADR 0009](decisions/0009-sqlite-drizzle-and-jobs.md)). Every table has a `site_id`. Today an install holds one site; multisite is decided ([ADR 0021](decisions/0021-multisite.md)) and phase 1 of it is built, behind a flag. Pages are JSON documents with versions; edits are operations in an edit log, which gives per-change undo and safe concurrent editing. See [13-data-model.md](13-data-model.md).
 
 ### Job worker
 
@@ -130,7 +130,7 @@ Nuxt layers let the block library and renderer be reused by the public site buil
 
 - SQLite only in v1 ([ADR 0009](decisions/0009-sqlite-drizzle-and-jobs.md)).
 - Publishing uses a compiled render bundle and renders changed pages only ([ADR 0004](decisions/0004-incremental-publish.md)).
-- One site per install, `site_id` everywhere ([ADR 0007](decisions/0007-single-site-install.md)).
+- One site per install today, `site_id` everywhere ([ADR 0007](decisions/0007-single-site-install.md)); multisite is core and being built in phases ([ADR 0021](decisions/0021-multisite.md)).
 - The builder runs on the same server as nginx, as a separate container, behind Cloudflare Access ([ADR 0007](decisions/0007-single-site-install.md)).
 
 ## Open questions

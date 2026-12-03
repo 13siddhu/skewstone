@@ -12,6 +12,7 @@ interface SystemStatus {
   memoryRssBytes: number
   disk: { freeBytes: number; totalBytes: number } | null
   databaseBytes: number | null
+  databasePath: string | null
   lastRelease: { id: string; kind: string; state: string; createdAt: string } | null
   lastBackup: { finishedAt: string | null; state: string } | null
   jobs: { counts: { lane: string; state: string; n: number }[]; oldestQueuedAt: string | null; recentFailures: { id: string; kind: string; lastError: string | null; finishedAt: string | null }[] }
@@ -69,6 +70,7 @@ onMounted(load)
       <div><dt class="text-gray-500 dark:text-gray-400">Up for</dt><dd class="m-0 font-medium text-gray-900 dark:text-gray-100">{{ uptime(status.uptimeSeconds) }}</dd></div>
       <div><dt class="text-gray-500 dark:text-gray-400">Memory</dt><dd class="m-0 font-medium text-gray-900 dark:text-gray-100">{{ bytes(status.memoryRssBytes) }}</dd></div>
       <div><dt class="text-gray-500 dark:text-gray-400">Database</dt><dd class="m-0 font-medium text-gray-900 dark:text-gray-100">{{ bytes(status.databaseBytes) }}</dd></div>
+      <div v-if="status.databasePath"><dt class="text-gray-500 dark:text-gray-400">Database file</dt><dd class="m-0 break-all font-mono text-xs text-gray-900 dark:text-gray-100">{{ status.databasePath }}</dd></div>
       <div>
         <dt class="text-gray-500 dark:text-gray-400">Disk</dt>
         <dd class="m-0 font-medium text-gray-900 dark:text-gray-100">{{ status.disk ? `${bytes(status.disk.freeBytes)} free of ${bytes(status.disk.totalBytes)}` : '—' }}</dd>

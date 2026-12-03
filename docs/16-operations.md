@@ -77,6 +77,7 @@ Phase 1 of [ADR 0021](decisions/0021-multisite.md) copies the single site into a
 - Roll back by unsetting the variable. Deleting `install.db` is safe in phase 1.
 - Back up `install.db` with the site database once phase 2 makes it the authority. Until then it can be rebuilt from the site database.
 - **Roles from install.db (stage 3, [ADR 0025](decisions/0025-multisite-delivery-plan.md)).** With `SITEBUILDER_ROLES_FROM_INSTALL=1` as well, a person's role on the site comes from `install.db`: an active identity with an active membership, or the platform operator flag (every site, no membership needed). Changes to people in the builder are mirrored into `install.db` straight away. If the mirror fails it is logged and the last mirrored roles stay in force. Roll back by unsetting the variable. Sessions and passwords are still checked in the site database.
+- **Domains and the edge config (stage 5, manual mode).** `server/services/multisite/domains.ts` keeps each site's hostnames in `install.db` (built-in `<slug>.<root>`, custom domains `pending` until an operator confirms the DNS, one primary, the rest redirect). `npm run edge-config -- --install <install.db> --out <dir>` writes `sites.conf`: one nginx server block per v2 site with live domains, a 301 for redirect domains, and an empty 404 `default_server` for unknown hosts. It is **not** included by the shipped nginx config; site #1 keeps its `PUBLIC_HOST` block. Including it, and any DNS (for example the `*.skewstone.com` wildcard), are separate steps that need Spencer's OK.
 
 ## Upgrades
 

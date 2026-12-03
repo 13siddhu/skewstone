@@ -13,5 +13,5 @@ const bodySchema = z
 export default defineApi(async (event, ctx) => {
   const actor = requireActor(event)
   const body = await parseBody(event, bodySchema)
-  return suggestAltForMediaBatch(ctx, actor, { mediaDir: mediaDir(), ids: body.ids, limit: body.limit })
+  return suggestAltForMediaBatch(ctx, actor, { mediaDir: mediaDir(ctx), ids: body.ids, limit: body.limit })
 })

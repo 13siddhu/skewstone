@@ -1,6 +1,6 @@
 # 0025: Multisite delivery plan: eight stages, smallest shippable first, skewstone.com is the first real second site
 
-- **Status:** Proposed (3 Dec 2026), for Spencer's review
+- **Status:** Accepted (3 Dec 2026, Spencer: "yeah, that all sounds good. lets do it")
 - **Date:** 2026-12-03
 - **Builds on:** [ADR 0021](0021-multisite.md) (multisite is core: what and why), [multisite-scoping.md](../multisite-scoping.md) (module list, gate tests), [ADR 0024](0024-skewstone-com-own-install.md) (skewstone.com as a second install on CT 119)
 - **Changes nothing decided in 0021.** It turns 0021's phases 0 to 7 into stages that each ship alone, puts the smallest first, and adds the one stage 0021 does not have: moving skewstone.com off its own install.
@@ -81,7 +81,7 @@ Stages 4 and 5 can run in parallel once stage 3 lands. Total is about the same a
 
 ## Risks and things to decide early
 
-- **Open question 1 in 0021 (builder URL shape) blocks stage 6, not stages 1 to 5.** This plan assumes 0021's default: one builder host, site in the path (`/s/<slug>`).
+- **Builder URL shape (0021 open question 1): resolved 3 Dec 2026.** Spencer chose one builder hostname with the site in the path (`/s/<slug>`), which unblocks stage 6. Note: `/s/` is also the preview-link prefix, served only on the preview host; the builder host's nginx refuses `/s/` today, so going live needs that rule changed (see the go-live list in the stage 6 PR).
 - **Secrets are encrypted with one install key** (`SITEBUILDER_SECRET_KEY`). Two installs means two keys, so stage 7 must re-encrypt. Per-site keys are not proposed; one install key stays simpler.
 - **The process-wide demo path** (AsyncLocalStorage sandboxes) overlaps the runtime work in stage 2. Stage 2 keeps it working as is; stage 8 retires it.
 - **Two builders on CT 119 until stage 7** (ADR 0024) remain fine at about 90 MB each.

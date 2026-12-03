@@ -17,7 +17,7 @@ export default defineApi((event, ctx) => {
   const ratio = typeof q.ratio === 'string' ? q.ratio : ''
   const { renditions, crops } = getMedia(ctx, id)
   const crop = ratio ? crops.find((c) => c.ratio === ratio && c.breakpoint === 'all') ?? crops.find((c) => c.ratio === ratio) : undefined
-  const dir = mediaPaths(mediaDir()).renditions
+  const dir = mediaPaths(mediaDir(ctx)).renditions
   const exists = (n: string) => existsSync(join(dir, n))
   // A crop whose files are still being made falls back to the whole photo.
   const name = (crop && pickRendition(crop.renditions.filter(exists), want)) || pickRendition(renditions.filter(exists), want)

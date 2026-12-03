@@ -4,5 +4,5 @@ import { mediaDir } from '../../../../utils/state'
 
 export default defineApi(async (event, ctx) => {
   const actor = requireActor(event)
-  return suggestAltForMedia(ctx, actor, param(event, 'id'), { mediaDir: mediaDir() })
+  return suggestAltForMedia(ctx, actor, param(event, 'id'), { mediaDir: mediaDir(ctx) })
 })

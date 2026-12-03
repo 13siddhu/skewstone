@@ -725,7 +725,7 @@ export const OPERATIONS: Operation[] = [
     method: 'POST',
     path: '/media/uploads',
     input: S.uploadMediaInput,
-    run: (ctx, agent, input) => M.uploadMediaFor(ctx, agent, mediaDir(), input),
+    run: (ctx, agent, input) => M.uploadMediaFor(ctx, agent, mediaDir(ctx), input),
     doc: {
       summary: 'Upload photo files (base64), up to 20 per call, with alt text and optional focal point.',
       what: 'Adds each file to the library like the builder upload (type checked from the bytes, GPS and other hidden data removed), with its alt text and optional focal point. A photo already there comes back as that one. A bad file fails on its own.',

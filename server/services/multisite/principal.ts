@@ -49,6 +49,23 @@ export function notifyUsersChanged(ctx: ServiceCtx): void {
   usersChanged?.(ctx)
 }
 
+type SessionsRevoked = (userId: string) => void
+let sessionsRevoked: SessionsRevoked | null = null
+
+/** Stage 6: when a site revokes all of a person's sessions (password reset, deactivation), revoke install.db's too. */
+export function setSessionsRevokedListener(next: SessionsRevoked | null): void {
+  sessionsRevoked = next
+}
+
+export function notifySessionsRevoked(userId: string): void {
+  sessionsRevoked?.(userId)
+}
+
+/** Stage 6: several sites, one sign-in. Needs roles from install.db as well. Sessions then live in install.db. */
+export function multisiteEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env.SITEBUILDER_MULTISITE === '1' && rolesFromInstallEnabled(env)
+}
+
 /** True when SITEBUILDER_ROLES_FROM_INSTALL=1 and install.db is configured. */
 export function rolesFromInstallEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
   return env.SITEBUILDER_ROLES_FROM_INSTALL === '1' && !!env.SITEBUILDER_INSTALL_DB
@@ -60,12 +77,15 @@ export function rolesFromInstallEnabled(env: NodeJS.ProcessEnv = process.env): b
  * last mirrored state stays in force; it never falls back to the site file silently.
  */
 export function enableRolesFromInstall(install: Database.Database, legacySiteId: string): void {
-  setPrincipalSource((ctx, user) => (ctx.siteId === legacySiteId ? principalOnSite(install, user.id, ctx.siteId) : actorOf(user)))
+  // Site #1 and any site provisioned into install.db (stage 6) take roles from install.db. Sites install.db does not
+  // know (demo sandboxes) keep their own rows.
+  const known = install.prepare('SELECT 1 FROM sites WHERE id = ?')
+  setPrincipalSource((ctx, user) => (ctx.siteId === legacySiteId || known.get(ctx.siteId) ? principalOnSite(install, user.id, ctx.siteId) : actorOf(user)))
   setUsersChangedListener((ctx) => {
     if (ctx.siteId !== legacySiteId) return
     try {
       // The drizzle handle wraps the same better-sqlite3 connection, so rows written in an open transaction are seen.
-      syncInstallFromSite((ctx.db as unknown as { $client: Database.Database }).$client, install)
+      syncInstallFromSite((ctx.db as unknown as { $client: Database.Database }).$client, install, { skipSessions: multisiteEnabled() })
     } catch (err) {
       console.error(JSON.stringify({ level: 'error', msg: 'install.db mirror after a people change failed', error: err instanceof Error ? err.message : String(err) }))
     }

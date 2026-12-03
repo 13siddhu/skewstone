@@ -273,6 +273,16 @@ export interface ReleaseManifest {
   bundleId: string
   /** Set when plugins are enabled. Missing means no plugins, not a mismatch with older manifests. */
   pluginBundleId?: string
+  /**
+   * The site's settings and CSS for each enabled plugin (plugin_settings) this release was rendered with, pinned like
+   * brandVersionId so a rollback restores them. Missing on releases made before this field existed.
+   */
+  pluginSettings?: Record<string, PinnedPluginSettings>
+}
+
+export interface PinnedPluginSettings {
+  doc: Record<string, unknown>
+  css: string | null
 }
 
 export const releases = sqliteTable('releases', {

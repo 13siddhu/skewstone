@@ -1,6 +1,6 @@
 # 0024: skewstone.com runs as its own install until multisite can host a second site
 
-- **Status:** Proposed (3 Dec 2026), for Spencer's review
+- **Status:** Accepted (3 Dec 2026): Spencer asked for the new site to go live; it replaced the old page the same day
 - **Date:** 2026-12-03
 - **Related:** [ADR 0021](0021-multisite.md) (multisite), [multisite-scoping.md](../multisite-scoping.md), [ADR 0003](0003-static-output.md) (static output)
 
@@ -44,3 +44,9 @@ install, built from `main`.
 - Each install takes its own plugin installs and updates (as ADR 0021 requires anyway).
 - Deploys are per install (`deploy-internal.sh`, `deploy-www.sh` on the operator's box); see
   [how-to/deploy-and-rollback.md](../how-to/deploy-and-rollback.md#several-installs-on-one-host).
+
+## Go-live (3 Dec 2026)
+
+The install runs on CT 119 (`deploy/skewstone-www/`). `publish-marketing.sh` copies its published release and media
+renditions to `/srv/skewstone/marketing` on CT 117, which the existing tunnel already serves as skewstone.com, so no
+Cloudflare or DNS change was needed. The old hand-written page in `site/marketing/` was retired.

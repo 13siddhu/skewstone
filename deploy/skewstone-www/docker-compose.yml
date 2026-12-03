@@ -1,0 +1,35 @@
+# skewstone.com as its own Skewstone install on CT 119, beside skewstone-internal (ADR 0024: a second install on the
+# same host until multisite phase 5). Own DB, media, published files, users, tokens and plugins. Tailnet only.
+# Image is built by deploy-www.sh from the box; SKEWSTONE_IMAGE pins the revision.
+name: skewstone-www
+services:
+  builder:
+    image: ${SKEWSTONE_IMAGE:-skewstone-internal:current}
+    env_file: [.env]
+    environment:
+      NODE_ENV: production
+      SITEBUILDER_DB_PATH: /var/lib/sitebuilder/data/sitebuilder.db
+      SITEBUILDER_MEDIA_DIR: /var/lib/sitebuilder/media
+      SITEBUILDER_SITE_ROOT: /var/lib/sitebuilder/site
+    volumes:
+      - ./data:/var/lib/sitebuilder/data
+      - ./media:/var/lib/sitebuilder/media
+      - ./site:/var/lib/sitebuilder/site
+    restart: unless-stopped
+    expose: ["3000"]
+  nginx:
+    image: nginx:1.27-alpine
+    depends_on: [builder]
+    ports: ["127.0.0.1:8090:80"]
+    environment:
+      PUBLIC_HOST: ${PUBLIC_HOST}
+      BUILDER_HOST: ${BUILDER_HOST}
+      PREVIEW_HOST: ${PREVIEW_HOST:-preview.localhost}
+    volumes:
+      - ./site:/var/lib/sitebuilder/site:ro
+      - ./media:/var/lib/sitebuilder/media:ro
+      - ./deploy/nginx.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ./deploy/cloudflare-real-ip.conf:/etc/nginx/cloudflare-real-ip.conf:ro
+      - ./deploy/nginx-entrypoint.sh:/nginx-entrypoint.sh:ro
+    entrypoint: ["/bin/sh", "/nginx-entrypoint.sh"]
+    restart: unless-stopped

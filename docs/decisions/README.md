@@ -27,4 +27,4 @@ Short records of decisions that are locked in. Each has a status, the context, t
 | [0021](0021-multisite.md) | Multisite is core: a database file per site, one login with a role per site, plugins unique to each site, domains per site | Accepted |
 | [0022](0022-preview-links.md) | Preview links: read-only draft links on a separate host, pinned, people only, off by default | Accepted |
 | [0023](0023-demo-agent-door.md) | A private agent door on the public demo: tailnet only, sandbox-scoped, capped tokens | Accepted |
-| [0024](0024-skewstone-com-own-install.md) | skewstone.com runs as its own install on the same host until multisite can host a second site | Proposed |
+| [0024](0024-skewstone-com-own-install.md) | skewstone.com runs as its own install on the same host until multisite can host a second site | Accepted |

@@ -4,7 +4,7 @@ This bundle is the edge and the demo builder for skewstone.com. It does not crea
 
 | Host | Port | What it serves |
 | --- | --- | --- |
-| skewstone.com and any other Host on this port | 8081 | Static marketing files in `/srv/skewstone/marketing` |
+| skewstone.com and any other Host on this port | 8081 | Static files in `/srv/skewstone/marketing`, published from the private skewstone-www install by [`deploy/skewstone-www/publish-marketing.sh`](../skewstone-www/README.md) |
 | www.skewstone.com | 8081 | Redirects to `https://skewstone.com` |
 | docs.skewstone.com | 8082 | VitePress output in `/srv/skewstone/docs` |
 | plugins.skewstone.com | 8083 | The plugins tree in `/srv/skewstone/plugins` |

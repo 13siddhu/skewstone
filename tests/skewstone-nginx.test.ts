@@ -116,3 +116,18 @@ describe('skewstone nginx', () => {
     for (const name of ['marketing', 'docs', 'plugins', 'demo-site', 'demo-admin']) expect(section(name)).not.toContain('demo-agent.internal')
   })
 })
+
+describe('skewstone.com media (published from the skewstone-www install)', () => {
+  it('caches /media/ for a year and sandboxes SVG renditions', () => {
+    const m = section('marketing')
+    expect(m).toContain('location /media/ {')
+    expect(m).toMatch(/location \/media\/ \{[^}]*Cache-Control \$skew_docs_asset_cache always;[^}]*nosniff/)
+    expect(m).toMatch(/location ~\* \^\/media\/\.\+\\\.svg\$ \{[^}]*sandbox/)
+  })
+})
+
+describe('skewstone.com clean URLs', () => {
+  it('serves /about from /about/index.html before any slash redirect', () => {
+    expect(section('marketing')).toContain('try_files $uri $uri/index.html $uri/ =404;')
+  })
+})

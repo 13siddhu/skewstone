@@ -9,7 +9,7 @@ import { enqueueJob } from './jobs'
 import { demoMode } from './demo-mode'
 import { AppError } from './errors'
 import { inTx, iso, type ServiceCtx } from './context'
-import { notifyUsersChanged } from './multisite/principal'
+import { notifySessionsRevoked, notifyUsersChanged } from './multisite/principal'
 
 // Passwords: scrypt from Node's crypto, no native add-on.
 const SCRYPT = { N: 16384, r: 8, p: 1, keylen: 64 }
@@ -160,6 +160,7 @@ export function revokeSession(ctx: ServiceCtx, token: string) {
 
 export function revokeAllSessions(ctx: ServiceCtx, userId: string) {
   ctx.db.delete(sessions).where(eq(sessions.userId, userId)).run()
+  notifySessionsRevoked(userId)
 }
 
 // Secrets: AES-256-GCM with SITEBUILDER_SECRET_KEY (32 bytes, base64). See docs/15-security.md#secrets.

@@ -82,10 +82,14 @@ export function s3BackupStore(cfg: S3Config): BackupStore {
 }
 
 /** Prefer S3 when configured, otherwise a local folder (tests and a last-resort dev path). */
-export function resolveBackupStore(env: NodeJS.ProcessEnv = process.env): BackupStore | null {
+/**
+ * The backup destination. With a `siteId` (a v2 site, multisite stage 6) each site gets its own folder or key prefix,
+ * so pruning and restore stay per site. Site #1 (legacy) keeps the unprefixed location it has always used.
+ */
+export function resolveBackupStore(env: NodeJS.ProcessEnv = process.env, siteId?: string): BackupStore | null {
   const s3 = s3ConfigFromEnv(env)
-  if (s3) return s3BackupStore(s3)
-  if (env.SITEBUILDER_BACKUP_DIR) return localBackupStore(env.SITEBUILDER_BACKUP_DIR)
+  if (s3) return s3BackupStore(siteId ? { ...s3, prefix: s3.prefix ? `${s3.prefix.replace(/\/+$/, '')}/${siteId}` : siteId } : s3)
+  if (env.SITEBUILDER_BACKUP_DIR) return localBackupStore(siteId ? join(env.SITEBUILDER_BACKUP_DIR, siteId) : env.SITEBUILDER_BACKUP_DIR)
   return null
 }
 

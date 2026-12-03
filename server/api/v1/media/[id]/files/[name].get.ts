@@ -14,7 +14,7 @@ export default defineApi((event, ctx) => {
   const name = param(event, 'name')
   const { renditions, crops } = getMedia(ctx, id)
   if (![...renditions, ...crops.flatMap((c) => c.renditions)].includes(name)) throw notFound('That file')
-  const file = join(mediaPaths(mediaDir()).renditions, name)
+  const file = join(mediaPaths(mediaDir(ctx)).renditions, name)
   if (!existsSync(file)) throw notFound('That file')
   const type = name.endsWith('.svg') ? 'image/svg+xml' : name.endsWith('.avif') ? 'image/avif' : name.endsWith('.mp4') ? 'video/mp4' : name.endsWith('.webm') ? 'video/webm' : 'image/webp'
   setResponseHeader(event, 'content-type', type)

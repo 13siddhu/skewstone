@@ -12,5 +12,5 @@ export default defineApi(async (event, ctx) => {
   const parts = await readMultipartFormData(event)
   const file = parts?.find((p) => p.name === 'file' && p.filename)
   if (!file) throw new AppError('validation_failed', 'Choose an image to upload.', [{ path: 'file', message: 'Needed.' }])
-  return uploadMedia(ctx, actor, { filename: file.filename!, data: file.data, mediaDir: mediaDir() })
+  return uploadMedia(ctx, actor, { filename: file.filename!, data: file.data, mediaDir: mediaDir(ctx) })
 })

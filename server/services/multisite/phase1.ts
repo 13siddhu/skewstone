@@ -91,7 +91,7 @@ function prune(db: Database.Database, table: string, key: string, keep: Set<stri
  * Mirror the single site in `site` (today's sitebuilder.db, read only) into `install`. Idempotent. Throws, writing
  * nothing, when the site file has no site or more than one, or when two people would share an identity email.
  */
-export function syncInstallFromSite(site: Database.Database, install: Database.Database, opts: { now?: () => Date } = {}): Phase1Result {
+export function syncInstallFromSite(site: Database.Database, install: Database.Database, opts: { now?: () => Date; skipSessions?: boolean } = {}): Phase1Result {
   const now = (opts.now ?? (() => new Date()))().toISOString()
   const siteRows = site.prepare('SELECT id, name, primary_domain, created_at FROM sites ORDER BY created_at, id').all() as Row[]
   if (siteRows.length !== 1) throw new Error(`Expected exactly one site in the site database, found ${siteRows.length}.`)
@@ -153,8 +153,11 @@ export function syncInstallFromSite(site: Database.Database, install: Database.D
     changed.domains += prune(install, 'domains', 'id', new Set(domainId ? [domainId] : []), "site_id = ? AND role = 'primary' AND kind = 'custom'", [siteId])
 
     const ids = new Set(users.map((u) => String(u.id)))
-    for (const x of sessions) changed.sessions += upsert(install, 'sessions', ['id'], { id: x.id, identity_id: x.user_id, created_at: x.created_at, last_seen_at: x.last_seen_at, expires_at: x.expires_at })
-    changed.sessions += prune(install, 'sessions', 'id', new Set(sessions.map((x) => String(x.id))), `identity_id IN (${[...ids].map(() => '?').join(', ') || "''"})`, [...ids])
+    // In multisite mode (stage 6) install.db owns sessions, so the site file's are neither copied nor used to prune.
+    if (!opts.skipSessions) {
+      for (const x of sessions) changed.sessions += upsert(install, 'sessions', ['id'], { id: x.id, identity_id: x.user_id, created_at: x.created_at, last_seen_at: x.last_seen_at, expires_at: x.expires_at })
+      changed.sessions += prune(install, 'sessions', 'id', new Set(sessions.map((x) => String(x.id))), `identity_id IN (${[...ids].map(() => '?').join(', ') || "''"})`, [...ids])
+    }
     for (const x of tokens) changed.auth_tokens += upsert(install, 'auth_tokens', ['id'], { id: x.id, identity_id: x.user_id, site_id: siteId, purpose: x.purpose, created_at: x.created_at, expires_at: x.expires_at, used_at: x.used_at })
     changed.auth_tokens += prune(install, 'auth_tokens', 'id', new Set(tokens.map((x) => String(x.id))), 'site_id = ?', [siteId])
 

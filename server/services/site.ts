@@ -7,10 +7,11 @@ import { audit } from './audit'
 import { iso, type ActingAs, type ServiceCtx } from './context'
 import { AppError, forbidden } from './errors'
 
-export function createSite(ctx: Omit<ServiceCtx, 'siteId'>, input: { name: string; primaryDomain?: string; settings?: Record<string, unknown> }): string {
+export function createSite(ctx: Omit<ServiceCtx, 'siteId'>, input: { name: string; primaryDomain?: string; settings?: Record<string, unknown>; id?: string }): string {
+  // One site per database file (ADR 0021): a second site gets its own file, never a second row here.
   const existing = ctx.db.select({ id: sites.id }).from(sites).get()
-  if (existing) throw new Error('This install already has a site. v1 supports one site per install.')
-  const id = newId('site', ctx.now().getTime())
+  if (existing) throw new Error('This database already has a site. Each site has its own database file.')
+  const id = input.id ?? newId('site', ctx.now().getTime())
   ctx.db.insert(sites).values({ id, name: input.name, primaryDomain: input.primaryDomain ?? null, settings: input.settings ?? {}, createdAt: ctx.now().toISOString() }).run()
   return id
 }

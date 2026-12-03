@@ -48,7 +48,9 @@ export function dbPath(): string {
 }
 
 /** Where uploaded images and renditions live. Default: a "media" folder next to the database. */
-export function mediaDir(): string {
+export function mediaDir(ctx?: { paths?: { media: string } }): string {
+  // A request for another site (multisite stage 6) carries that site's paths on its service context.
+  if (ctx?.paths) return ctx.paths.media
   const sandbox = currentSandbox()
   if (sandbox) return sandbox.mediaPath
   if (demoMode()) throw new AppError('not_set_up', 'Demo mode has no process-wide media directory.')

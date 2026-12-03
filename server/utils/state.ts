@@ -1,12 +1,12 @@
 // Process-wide database handle and service context for Nitro routes.
 // In demo mode the handle and paths come from the visitor's sandbox (AsyncLocalStorage).
-import { dirname, join } from 'node:path'
 import type { DbHandle } from '../db/client'
 import { createDefaultRegistry, type BlockRegistry } from '../../shared/blocks/registry'
 import type { ServiceCtx } from '../services/context'
 import { demoMode } from '../services/demo-mode'
 import { currentSandbox } from '../services/demo-sandbox'
 import { AppError } from '../services/errors'
+import { legacySitePaths } from '../services/multisite/site-paths'
 import { getOnlySite } from '../services/site'
 
 let handle: DbHandle | null = null
@@ -28,16 +28,12 @@ export function dbPath(): string {
   return path
 }
 
-function dataRoot(): string {
-  return path === ':memory:' ? '.data' : dirname(path)
-}
-
 /** Where uploaded images and renditions live. Default: a "media" folder next to the database. */
 export function mediaDir(): string {
   const sandbox = currentSandbox()
   if (sandbox) return sandbox.mediaPath
   if (demoMode()) throw new AppError('not_set_up', 'Demo mode has no process-wide media directory.')
-  return process.env.SITEBUILDER_MEDIA_DIR ?? join(dataRoot(), 'media')
+  return legacySitePaths(path).media
 }
 
 /** Site root: `releases/` and the `current` symlink live here, next to the database by default. */
@@ -45,7 +41,7 @@ export function siteRoot(): string {
   const sandbox = currentSandbox()
   if (sandbox) return sandbox.sitePath
   if (demoMode()) throw new AppError('not_set_up', 'Demo mode has no process-wide site directory.')
-  return process.env.SITEBUILDER_SITE_ROOT ?? dataRoot()
+  return legacySitePaths(path).root
 }
 
 export function setBlockRegistry(next: BlockRegistry) {

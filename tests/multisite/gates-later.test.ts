@@ -5,7 +5,7 @@ import { describe, it } from 'vitest'
 describe('multisite gate tests for later phases', () => {
   it.todo('1 isolation (phase 0/5): two sites share slugs, template keys, plugins and redirects without seeing each other')
   it.todo('2 can (phase 2): roles by membership; a platform operator has full access; only an operator grants the flag; operator actions audited')
-  it.todo('3 hosts (phase 4): a second active claim on a hostname fails at the database; pending claims get no traffic; reserved slugs refused')
+  it.todo('3 hosts (phase 4, rest): reserved and tombstoned slugs refused at provisioning; the generated edge config fails closed (resolver half is in hosts.test.ts)')
   it.todo('4 identity (phase 2): one session works on every site with that site role; removing a membership affects only that site')
   it.todo('5 plugins (phase 3): per-site registries; two versions of one plugin coexist')
   it.todo('6 release and edge (phase 4): separate release trees, site-prefixed cache tags, generated nginx fails closed')

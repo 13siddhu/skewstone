@@ -50,3 +50,11 @@ describe('edge sync', () => {
     expect(readFileSync('deploy/nginx.conf.template', 'utf8')).toContain('variables_hash_bucket_size 128;')
   })
 })
+
+describe('edge sync plugin', () => {
+  it('looks multisite up on every tick (the database plugin sets it up asynchronously)', () => {
+    const src = readFileSync('server/plugins/05.edge-sync.ts', 'utf8')
+    expect(src).not.toMatch(/if \(!ms\) return/)
+    expect(src).toMatch(/const tick = \(\) => \{\s*const ms = useMultisite\(\)/)
+  })
+})

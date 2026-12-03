@@ -1,5 +1,6 @@
 // What an admin can do with agent changes: see them all, and undo any of them in one step.
 // The undo is a normal change that publishes straight away, as the admin: the token's deny rules and rate limits do not apply to a person.
+import { tokenLabels } from './user-tokens'
 import { and, desc, eq, inArray, like, or, sql } from 'drizzle-orm'
 import { diffPages } from '../../../shared/diff'
 import { ACTION_LABELS, AGENT_ACTIONS } from '../../../shared/agent/rules'
@@ -34,7 +35,7 @@ export function listAllChanges(ctx: ServiceCtx, admin: ActingAs, q: { status?: C
     .orderBy(desc(agentChanges.createdAt))
     .limit(q.limit)
     .all()
-  const names = new Map(ctx.db.select({ id: agentTokens.id, name: agentTokens.name }).from(agentTokens).where(eq(agentTokens.siteId, ctx.siteId)).all().map((t) => [t.id, t.name]))
+  const names = tokenLabels(ctx)
   // Refresh every row first: an undo going live marks its original "undone", which may be an earlier row.
   for (const r of rows) refreshChange(ctx, r)
   return rows.map((r) => {
@@ -74,7 +75,7 @@ export function listAgentAudit(ctx: ServiceCtx, admin: ActingAs, q: { page: numb
   const where = and(eq(auditEvents.siteId, ctx.siteId), mine, q.tokenId ? or(eq(auditEvents.actorId, q.tokenId), eq(auditEvents.targetId, q.tokenId), sql`json_extract(${auditEvents.details}, '$.tokenId') = ${q.tokenId}`) : undefined)
   const total = ctx.db.select({ n: sql<number>`count(*)` }).from(auditEvents).where(where).get()?.n ?? 0
   const items = ctx.db.select().from(auditEvents).where(where).orderBy(desc(auditEvents.at)).limit(q.pageSize).offset((q.page - 1) * q.pageSize).all()
-  const names = new Map(ctx.db.select({ id: agentTokens.id, name: agentTokens.name }).from(agentTokens).where(eq(agentTokens.siteId, ctx.siteId)).all().map((t) => [t.id, t.name]))
+  const names = tokenLabels(ctx)
   return { items: items.map((e) => ({ ...e, tokenName: (e.targetType === 'agent_token' && e.targetId ? names.get(e.targetId) : null) ?? (e.actorType === 'agent' && e.actorId ? names.get(e.actorId) : null) ?? null })), page: q.page, pageSize: q.pageSize, total }
 }
 
@@ -102,7 +103,7 @@ export function previewForAdmin(ctx: ServiceCtx, admin: ActingAs, id: string) {
     const nowId = finished ? part.publishedVersionId : part.draftVersionId
     return { type: 'site_part' as const, id: part.id, title: part.label, kind: part.kind, doc: nowId ? readSitePartDoc(ctx, part, nowId) : null, hasBefore: !!(finished ? t.beforePublishedVersionId : part.publishedVersionId) }
   })
-  const tokenName = ctx.db.select({ name: agentTokens.name }).from(agentTokens).where(eq(agentTokens.id, fresh.tokenId)).get()?.name ?? 'Deleted token'
+  const tokenName = tokenLabels(ctx).get(fresh.tokenId) ?? 'Deleted token'
   const undoable = fresh.status === 'published' && !fresh.undoOf
   return { change: { id: fresh.id, title: fresh.title, status: fresh.status, reasonByAgent: fresh.reason, tokenId: fresh.tokenId, tokenName, createdAt: fresh.createdAt, publishedAt: fresh.publishedAt, undoOf: fresh.undoOf, decision: fresh.decision }, mode: finished ? ('after_publish' as const) : ('draft' as const), undoable, items }
 }

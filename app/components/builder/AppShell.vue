@@ -190,7 +190,7 @@ const rail = computed(() => !!props.editor)
         <div class="flex items-center gap-3" :class="rail ? 'lg:flex-col lg:gap-2' : ''">
           <span class="grid size-9 shrink-0 place-items-center rounded-full bg-gradient-to-br from-blue-500 to-indigo-600 text-xs font-semibold text-white" :title="user?.name">{{ initials }}</span>
           <div class="min-w-0 flex-1" :class="rail ? 'lg:hidden' : ''">
-            <p class="m-0 truncate text-sm font-medium text-gray-900 dark:text-white">{{ user?.name }}</p>
+            <NuxtLink to="/account" class="m-0 block truncate text-sm font-medium text-gray-900 no-underline hover:underline dark:text-white" title="Your account and AI access">{{ user?.name }}</NuxtLink>
             <p class="m-0 truncate text-xs capitalize text-gray-500 dark:text-gray-400">{{ user?.role }}</p>
           </div>
           <button type="button" class="grid size-8 place-items-center rounded-lg text-gray-500 hover:bg-gray-100 hover:text-gray-900 dark:hover:bg-gray-800 dark:hover:text-white" title="Sign out" aria-label="Sign out" @click="logout">

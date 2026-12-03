@@ -92,6 +92,12 @@ function requireManager(actor: ActingAs) {
   if (!can(actor, 'settings.manage')) throw forbidden('Only admins can manage agent tokens.')
 }
 
+/** Admins manage every token; a person manages their own (never through a token: its secret would reach the AI). */
+export function requireTokenAdmin(actor: ActingAs, token: Pick<AgentTokenRow, 'ownerUserId'>) {
+  if (can(actor, 'settings.manage')) return
+  if (actor.agent || token.ownerUserId !== actor.id) throw forbidden('Only admins can manage other people\'s AI tokens.')
+}
+
 /** Fields that decide how much a token may do. A token may not change these on itself: its owner's deny rules and limits would mean nothing. */
 const SELF_LOCKED = ['access', 'rules', 'expiresAt', 'ipAllow', 'limits'] as const
 
@@ -111,7 +117,9 @@ function parseRules(raw: unknown[]): AgentRule[] {
 }
 
 export function createAgentToken(ctx: ServiceCtx, actor: ActingAs, raw: TokenInput) {
-  requireManager(actor)
+  // A person may make tokens for themselves (the token inherits their role); only admins make them for someone else.
+  const forOther = typeof (raw as { ownerUserId?: unknown })?.ownerUserId === 'string' && (raw as { ownerUserId: string }).ownerUserId !== actor.id
+  if (forOther || actor.agent) requireManager(actor)
   // The one genuine secret-exposure guard here: a new token's secret is returned once, and a token must never be handed one
   // (it would land in the model's transcript). A person makes tokens in Settings, Agents. Everything else about tokens is open.
   if (actor.agent) throw forbidden('A token cannot create another token: its secret would be shown to the AI. A person makes tokens in Settings, Agents.')
@@ -206,8 +214,8 @@ export function updateAgentToken(ctx: ServiceCtx, actor: ActingAs, id: string, r
 }
 
 export function revokeAgentToken(ctx: ServiceCtx, actor: ActingAs, id: string) {
-  requireManager(actor)
   const token = requireAgentToken(ctx, id)
+  requireTokenAdmin(actor, token)
   if (token.status === 'revoked') return tokenSummary(token, ctx.now())
   ctx.db.update(agentTokens).set({ status: 'revoked', revokedAt: iso(ctx) }).where(eq(agentTokens.id, id)).run()
   audit(ctx, actor, 'agent.token.revoked', { type: 'agent_token', id }, { name: token.name })

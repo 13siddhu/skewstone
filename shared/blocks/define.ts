@@ -34,6 +34,8 @@ export interface BlockDefinition<TProps extends z.ZodObject = z.ZodObject> {
   version: number
   label: string
   category: 'Headers' | 'Text' | 'Media' | 'Calls to action' | 'Embeds' | 'Lists'
+  /** A plugin's own Add-panel heading (manifest `heading`, core 0.1.1+). The block still has one of the six categories. */
+  group?: string
   props: TProps
   /** Image props and the size their slot needs, for the crop step. */
   imageSlots?: Record<string, ImageSlot>

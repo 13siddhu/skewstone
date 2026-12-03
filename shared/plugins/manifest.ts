@@ -18,6 +18,10 @@ const SETTINGS_REF = /^\{\{settings\.([a-z][a-zA-Z0-9]{0,31})\}\}$/
 const NUMERIC_OPS = new Set(['percent', 'svg-scale', 'money', 'add', 'subtract', 'min'])
 
 export type PluginCategory = (typeof CATEGORIES)[number]
+
+/** A plugin's own Add-panel heading. Needs core 0.1.1, so a package that sets it must not accept an older core. */
+const HEADING_RE = /^(?=.{1,24}$)[A-Za-z0-9][A-Za-z0-9 &-]*[A-Za-z0-9]$|^[A-Za-z0-9]$/
+export const HEADING_MIN_CORE = '0.1.1'
 export type PluginPermission = (typeof PERMISSIONS)[number]
 export type ComputedOp = 'percent' | 'svg-scale' | 'money' | 'add' | 'subtract' | 'min' | 'match-fill'
 
@@ -32,6 +36,8 @@ export interface PluginBlock {
   v: number
   label: string
   category: PluginCategory
+  /** Optional Add-panel heading of the plugin's own (core 0.1.1+). `category` stays one of the six. */
+  heading?: string
   props: Record<string, unknown>
   template: string
   css?: string
@@ -261,7 +267,7 @@ function readBlock(raw: unknown, index: number, id: string, files: ReadonlyMap<s
     issues.push({ path, message: 'This block is not valid.' })
     return null
   }
-  const allowed = ['type', 'v', 'label', 'category', 'props', 'template', 'css', 'example', 'computed', 'agent', 'agentNever', 'money', 'imageSlots']
+  const allowed = ['type', 'v', 'label', 'category', 'heading', 'props', 'template', 'css', 'example', 'computed', 'agent', 'agentNever', 'money', 'imageSlots']
   for (const key of Object.keys(raw)) {
     if (!allowed.includes(key)) issues.push({ path: `${path}.${key}`, message: 'This field is not allowed.' })
   }
@@ -273,6 +279,8 @@ function readBlock(raw: unknown, index: number, id: string, files: ReadonlyMap<s
   if (typeof type === 'string' && typeof id === 'string' && `${id}/${type}`.length > 60) issues.push({ path: `${path}.type`, message: 'This block name is too long.' })
   if (typeof label !== 'string' || label.length < 1 || label.length > 40) issues.push({ path: `${path}.label`, message: 'Keep the label under 40 characters.' })
   if (typeof category !== 'string' || !CATEGORIES.includes(category as PluginCategory)) issues.push({ path: `${path}.category`, message: 'Use Headers, Text, Media, Calls to action, Embeds or Lists.' })
+  const heading = raw.heading
+  if (heading !== undefined && (typeof heading !== 'string' || !HEADING_RE.test(heading))) issues.push({ path: `${path}.heading`, message: 'Use a short heading: letters, numbers, spaces, & or -, up to 24 characters.' })
   if (typeof version !== 'number' || !Number.isInteger(version) || version < 1 || version > 50) issues.push({ path: `${path}.v`, message: 'Use a whole version number, starting at 1.' })
   const template = relativeFile(raw.template, '.html')
   if (!template) issues.push({ path: `${path}.template`, message: 'Point this at an html file inside the package.' })
@@ -363,6 +371,7 @@ function readBlock(raw: unknown, index: number, id: string, files: ReadonlyMap<s
     v: version,
     label,
     category: category as PluginCategory,
+    ...(typeof heading === 'string' && HEADING_RE.test(heading) ? { heading: heading.trim() } : {}),
     props: raw.props,
     template,
     ...(css ? { css } : {}),
@@ -461,6 +470,10 @@ export function parseManifest(raw: unknown, files: ReadonlyMap<string, Buffer> |
   if (typeof raw.name !== 'string' || raw.name.trim().length < 1 || raw.name.length > 60) issues.push({ path: 'name', message: 'Keep the name under 60 characters.' })
   if (typeof raw.version !== 'string' || !parseSemver(raw.version)) issues.push({ path: 'version', message: 'Use a version like 1.2.3.' })
   if (typeof raw.sitebuilder !== 'string' || !satisfiesCore(raw.sitebuilder)) issues.push({ path: 'sitebuilder', message: 'This plugin does not support this version of sitebuilder.' })
+  // A heading is new in core 0.1.1. An older core rejects the unknown key, so the range must leave those cores out.
+  if (typeof raw.sitebuilder === 'string' && Array.isArray(raw.blocks) && raw.blocks.some((b) => isRecord(b) && b.heading !== undefined) && satisfiesCore(raw.sitebuilder, '0.1.0')) {
+    issues.push({ path: 'sitebuilder', message: `A block uses heading, which needs sitebuilder ${HEADING_MIN_CORE} or newer. Use a range like ">=${HEADING_MIN_CORE} <0.2.0".` })
+  }
   let permissions: PluginPermission[] = []
   if (!Array.isArray(raw.permissions) || raw.permissions.length < 1 || raw.permissions.length > 3) issues.push({ path: 'permissions', message: 'List the permissions this plugin needs.' })
   else {
@@ -568,6 +581,7 @@ export function blockDefinitions(manifest: PluginManifest, trust: 'official' | '
       version: block.v,
       label: block.label,
       category: block.category,
+      ...(block.heading ? { group: block.heading } : {}),
       props: compiled.schema as z.ZodObject,
       sample: block.example as z.input<z.ZodObject>,
       migrations: compileMigrations(block.v, manifest.migrations?.[block.type]),

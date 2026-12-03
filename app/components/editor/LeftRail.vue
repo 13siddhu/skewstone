@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { blockCatalog, blockLabel, pluginTrust } from '../../utils/block-fields'
+import { blockCatalog, blockLabel, groupCatalog, pluginTrust } from '../../utils/block-fields'
 import AssistantPanel from './AssistantPanel.vue'
 import type { LeftTab, PageEditor } from '../../utils/page-editor'
 import type { useAssistant } from '../../composables/useAssistant'
@@ -15,15 +15,28 @@ const tabs: { id: LeftTab; label: string }[] = [
 
 const catalog = computed(() => {
   const allowed = new Set(props.editor.allowedTypes)
-  const items = blockCatalog().filter((b) => allowed.has(b.type))
-  const groups = new Map<string, typeof items>()
-  for (const item of items) {
-    const list = groups.get(item.category) ?? []
-    list.push(item)
-    groups.set(item.category, list)
-  }
-  return [...groups.entries()]
+  return groupCatalog(blockCatalog().filter((b) => allowed.has(b.type)))
 })
+
+// Collapsed Add-panel headings, remembered in this browser.
+const COLLAPSED_KEY = 'sb-add-collapsed'
+const collapsed = ref<Set<string>>(new Set())
+onMounted(() => {
+  try {
+    collapsed.value = new Set(JSON.parse(localStorage.getItem(COLLAPSED_KEY) ?? '[]') as string[])
+  } catch {
+    collapsed.value = new Set()
+  }
+})
+function onToggle(group: string, event: Event) {
+  const next = new Set(collapsed.value)
+  if ((event.target as HTMLDetailsElement).open) next.delete(group)
+  else next.add(group)
+  collapsed.value = next
+  try {
+    localStorage.setItem(COLLAPSED_KEY, JSON.stringify([...next]))
+  } catch {}
+}
 
 function onOutlineKey(event: KeyboardEvent, id: string, index: number) {
   if (event.altKey && event.key === 'ArrowUp') {
@@ -68,8 +81,8 @@ function onOutlineKey(event: KeyboardEvent, id: string, index: number) {
 
       <div v-else-if="editor.leftTab === 'add'">
         <p class="mb-3 text-sm text-gray-600 dark:text-gray-400">Add a section to this {{ editor.templateLabel.toLowerCase() }} page.</p>
-        <div v-for="[category, items] in catalog" :key="category" class="mb-4">
-          <h3 class="mb-1 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">{{ category }}</h3>
+        <details v-for="[category, items] in catalog" :key="category" class="mb-3" :open="!collapsed.has(category)" data-testid="add-group" @toggle="onToggle(category, $event)">
+          <summary class="mb-1 cursor-pointer select-none rounded px-1 py-1 text-xs font-semibold uppercase tracking-wide text-gray-500 hover:bg-gray-50 dark:text-gray-400 dark:hover:bg-gray-800">{{ category }} <span class="font-normal normal-case text-gray-400">({{ items.length }})</span></summary>
           <button
             v-for="item in items"
             :key="item.type"
@@ -83,7 +96,7 @@ function onOutlineKey(event: KeyboardEvent, id: string, index: number) {
               <span v-if="item.trust" class="text-xs text-gray-500 dark:text-gray-400">{{ item.trust }}</span>
             </span>
           </button>
-        </div>
+        </details>
       </div>
 
       <div v-else>

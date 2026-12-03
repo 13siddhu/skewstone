@@ -3,6 +3,8 @@
 import { getCookie, getRequestHeader, getRequestURL, setResponseStatus } from 'h3'
 import { actorOf } from '../../shared/roles'
 import { getSessionUser } from '../services/auth'
+import { currentSandbox } from '../services/demo-sandbox'
+import { demoMode } from '../services/demo-mode'
 import { AppError } from '../services/errors'
 import { SESSION_COOKIE } from '../utils/api'
 import { useServiceCtx } from '../utils/state'
@@ -22,6 +24,10 @@ export default defineEventHandler((event) => {
   // where a sandbox is deliberately not opened for /api/v1/health.
   const token = getCookie(event, SESSION_COOKIE)
   if (!token) return
+  // In demo mode a session lives inside its visitor's sandbox. With no sandbox (idle eviction or a
+  // redeploy cleared it) the cookie is stale, so treat the visitor as signed out rather than 503 every
+  // public route, including /api/v1/demo/status, which the login page needs to show the Turnstile check.
+  if (demoMode() && !currentSandbox()) return
   try {
     const user = getSessionUser(useServiceCtx(), token)
     if (user) event.context.actor = actorOf(user)

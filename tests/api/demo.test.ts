@@ -220,6 +220,17 @@ describe('demo mode over HTTP', () => {
     expect(sandboxIds(goldenRoot)).toEqual(before)
   })
 
+  it('treats a stale session cookie as signed out when its sandbox is gone', async () => {
+    const before = sandboxIds(goldenRoot)
+    const stale = { cookie: 'sb_session=stale-token-from-an-evicted-sandbox; sb_demo=0123456789abcdef0123456789abcdef' }
+    const status = await fetch(`${demo.baseUrl}/api/v1/demo/status`, { headers: stale })
+    expect(status.status).toBe(200)
+    expect(await status.json()).toMatchObject({ demo: true })
+    const me = await fetch(`${demo.baseUrl}/api/v1/auth/me`, { headers: stale })
+    expect(me.status).toBe(401)
+    expect(sandboxIds(goldenRoot)).toEqual(before)
+  })
+
   it('gives each visitor a sandbox, isolates edits, and resets only that visitor', async () => {
     const a = new Jar(demo.baseUrl)
     const b = new Jar(demo.baseUrl)

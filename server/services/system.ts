@@ -1,9 +1,16 @@
 // System status for operators: version, disk, database, last publish, last backup, job queue.
 // See docs/16-operations.md#monitoring.
 import { statfsSync, statSync } from 'node:fs'
+import { dirname } from 'node:path'
 import { and, desc, eq, sql } from 'drizzle-orm'
 import { jobs, releases } from '../db/schema'
 import type { ServiceCtx } from './context'
+
+/** The database file and data directory of the site this request is for (not always site #1's). */
+export function systemPaths(ctx: Pick<ServiceCtx, 'paths'>, fallbackDb: () => string): { dbPath: string; dataDir: string } {
+  const db = ctx.paths?.db ?? fallbackDb()
+  return { dbPath: db, dataDir: db === ':memory:' ? '.' : dirname(db) }
+}
 
 export interface SystemPaths {
   version: string
@@ -55,6 +62,7 @@ export function systemStatus(ctx: ServiceCtx, paths: SystemPaths) {
     memoryRssBytes: memory.rss,
     disk: disk(paths.dataDir),
     databaseBytes: paths.dbPath === ':memory:' ? null : fileSize(paths.dbPath),
+    databasePath: paths.dbPath === ':memory:' ? null : paths.dbPath,
     lastRelease: lastRelease ?? null,
     lastBackup: lastBackup ?? null,
     jobs: { counts: queue, oldestQueuedAt: oldestQueued?.runAt ?? null, recentFailures: failed },

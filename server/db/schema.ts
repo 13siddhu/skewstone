@@ -278,6 +278,8 @@ export interface ReleaseManifest {
    * brandVersionId so a rollback restores them. Missing on releases made before this field existed.
    */
   pluginSettings?: Record<string, PinnedPluginSettings>
+  /** The site's CSS per section type (component_settings) this release was rendered with. Missing before this field. */
+  componentCss?: Record<string, string>
 }
 
 export interface PinnedPluginSettings {
@@ -596,6 +598,23 @@ export const pluginSettings = sqliteTable(
     updatedBy: text('updated_by').notNull().references(() => users.id),
   },
   (t) => [primaryKey({ columns: [t.siteId, t.pluginId] })],
+)
+
+/**
+ * The site's own settings for one section type, core or plugin (Spencer, 3 Dec 2026): CSS scoped to every section of
+ * that type, and default props for new placements only. Migration 0012.
+ */
+export const componentSettings = sqliteTable(
+  'component_settings',
+  {
+    siteId: text('site_id').notNull().references(() => sites.id),
+    type: text('type').notNull(),
+    css: text('css'),
+    defaults: json<Record<string, unknown>>('defaults').notNull(),
+    updatedAt: text('updated_at').notNull(),
+    updatedBy: text('updated_by').notNull().references(() => users.id),
+  },
+  (t) => [primaryKey({ columns: [t.siteId, t.type] })],
 )
 
 /** An agent proposal is not a plugin row until a person approves it. At most one pending row per plugin id. */

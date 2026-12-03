@@ -11,13 +11,17 @@
  *  same 5175, to 80951. Plugin CSS then reserves another 8192
  *  (PLUGIN_CSS_PAGE_MAX_BYTES). A worst-case page is shell + block sheets +
  *  site CSS + one section + that plugin reserve, and that sum must stay within
- *  STYLE_MAX_BYTES. Do not fold the plugin reserve into the shell cap. */
+ *  STYLE_MAX_BYTES. Do not fold the plugin reserve into the shell cap.
+ *  Per-type site CSS (component_settings, 3 Dec 2026) reserves another 8192. */
 export const SECTION_CSS_MAX_BYTES = 8192
 export const SITE_CSS_MAX_BYTES = 32768
 export const SHELL_CSS_MAX_BYTES = 29751
 export const BLOCK_CSS_MAX_BYTES = 10240
 export const PLUGIN_CSS_PAGE_MAX_BYTES = 8192
-export const STYLE_MAX_BYTES = SHELL_CSS_MAX_BYTES + SITE_CSS_MAX_BYTES + SECTION_CSS_MAX_BYTES + BLOCK_CSS_MAX_BYTES + PLUGIN_CSS_PAGE_MAX_BYTES
+/** The site's CSS for one section type (component_settings), and what one page may carry of it in total. */
+export const COMPONENT_CSS_MAX_BYTES = 4096
+export const COMPONENT_CSS_PAGE_MAX_BYTES = 8192
+export const STYLE_MAX_BYTES = SHELL_CSS_MAX_BYTES + SITE_CSS_MAX_BYTES + SECTION_CSS_MAX_BYTES + BLOCK_CSS_MAX_BYTES + PLUGIN_CSS_PAGE_MAX_BYTES + COMPONENT_CSS_PAGE_MAX_BYTES
 export const MAX_RULES = 200
 export const DATA_URL_MAX_CHARS = 4096
 

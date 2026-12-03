@@ -8,8 +8,9 @@ import { emptyPageDoc, migratePageDoc, type PageDoc } from '../../shared/page'
 import { validateSitePartDoc, type BannerDoc, type FooterDoc, type HeaderDoc, type MenuDoc } from '../../shared/site-parts'
 import { EMBED_JS, HEADER_JS, HERO_JS, THERMOMETER_JS } from '../theme/default'
 import type { ServiceCtx } from './context'
-import { AppError } from './errors'
+import { AppError, notFound } from './errors'
 import { EMPTY_MANIFEST, currentRelease } from './publish'
+import { checkComponentCss, checkComponentDefaults, readComponentCss, readComponentDefaults } from './components'
 import { loadPageDoc, loadSiteRenderContext, renderPageHtml } from './render'
 import { requireSitePart } from './site-parts'
 
@@ -49,8 +50,35 @@ export async function renderDraftPreview(ctx: ServiceCtx, raw: unknown, opts: { 
   manifest.pages[pageId] = { versionId: 'ver_preview', path }
   const site = loadSiteRenderContext(ctx, manifest)
   site.preview = true
+  site.componentCss = readComponentCss(ctx)
   site.tracking = { ga4: null, gtm: null, plausible: null, cookiebot: null }
   const rendered = await renderPreviewPage({ doc, pageId, versionId: 'ver_preview', path, site })
+  return { html: previewHtml(rendered.html, rendered.csp) }
+}
+
+/**
+ * Live preview for the section-type editor: one section of the type, with unsaved CSS and defaults laid over the saved
+ * ones, drawn by the real renderer. Bad CSS or defaults come back as validation_failed with where the problem is.
+ */
+export async function renderComponentPreview(ctx: ServiceCtx, input: { type: string; css?: string; defaults?: Record<string, unknown> }) {
+  const def = ctx.registry.get(input.type)
+  if (!def) throw notFound('That section type')
+  const componentCss = readComponentCss(ctx)
+  if (input.css !== undefined) {
+    const css = checkComponentCss(input.type, input.css)
+    if (css) componentCss[input.type] = css
+    else delete componentCss[input.type]
+  }
+  const defaults = input.defaults === undefined ? (readComponentDefaults(ctx)[input.type] ?? {}) : checkComponentDefaults(ctx, input.type, input.defaults)
+  const doc = emptyPageDoc(def.label)
+  doc.blocks.push({ id: 'b_typepreview', type: def.type, v: def.version, props: { ...structuredClone(def.sample as Record<string, unknown>), ...defaults } } as PageDoc['blocks'][number])
+  const manifest = structuredClone(currentRelease(ctx)?.manifest ?? EMPTY_MANIFEST)
+  manifest.pages.pg_preview = { versionId: 'ver_preview', path: '/preview' }
+  const site = loadSiteRenderContext(ctx, manifest)
+  site.preview = true
+  site.componentCss = componentCss
+  site.tracking = { ga4: null, gtm: null, plausible: null, cookiebot: null }
+  const rendered = await renderPreviewPage({ doc, pageId: 'pg_preview', versionId: 'ver_preview', path: '/preview', site })
   return { html: previewHtml(rendered.html, rendered.csp) }
 }
 
@@ -86,6 +114,7 @@ export async function renderSitePartPreview(ctx: ServiceCtx, input: { parts: { p
 
   const site = loadSiteRenderContext(ctx, manifest)
   site.preview = true
+  site.componentCss = readComponentCss(ctx)
   site.tracking = { ga4: null, gtm: null, plausible: null, cookiebot: null }
   let menuUse: MenuUse | undefined
   for (const { part, doc: partDoc } of overrides) {

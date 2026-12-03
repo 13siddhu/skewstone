@@ -5,7 +5,7 @@ import type { PageDoc } from '#shared/page'
 import type { WorkflowState } from '#shared/workflow'
 import type { TemplateRules } from '#shared/templates'
 import type { PageMeta } from '#shared/ops'
-import { setPluginCatalog, type PluginCatalogBlock } from '../../utils/block-fields'
+import { setComponentDefaults, setPluginCatalog, type PluginCatalogBlock } from '../../utils/block-fields'
 import { can } from '#shared/roles'
 
 definePageMeta({ layout: 'builder' })
@@ -68,10 +68,11 @@ async function load() {
   try {
     const [data, catalog] = await Promise.all([
       api<PagePayload>(`/pages/${route.params.id}`),
-      api<{ blocks: PluginCatalogBlock[] }>('/plugins/catalog').catch(() => null),
+      api<{ blocks: PluginCatalogBlock[]; defaults?: Record<string, Record<string, unknown>> }>('/plugins/catalog').catch(() => null),
     ])
     if (catalog) {
       setPluginCatalog(catalog.blocks)
+      setComponentDefaults(catalog.defaults)
       catalogWarning.value = ''
     } else catalogWarning.value = 'Plugin sections could not be loaded.'
     facts.value = { workflowState: data.page.workflowState, publishedVersionId: data.page.publishedVersionId, isSystem: Boolean(data.page.isSystem) }

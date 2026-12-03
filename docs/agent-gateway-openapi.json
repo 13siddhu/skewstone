@@ -391,7 +391,7 @@
       "get": {
         "operationId": "list_components",
         "summary": "The section types a page can be built from, with guidance and the exact props of each.",
-        "description": "The section types a page can be built from, with guidance and the exact props of each. Returns every section type: what it is for, when to use and avoid it, how to fill its fields, a good example, an optional `plugin_author_hint`, and its JSON Schema. It is large: ask for `detail: \"summary\"` first, then `types` for the ones you use.\nUse when: Before add_component, edit_component or create_page with sections. You are unsure which section type fits.\nNot when: You are only changing words or links: edit_text, remove_link and replace_link need no section knowledge.\nEffect: Nothing changes. Safe to call at any time.\nWho: Read-only tokens too.\nReturns: `components[]` with `type`, `purpose`, `use_when`, `avoid_when`, `good_example_props`, `props_schema`. A plugin also has `trust` (Official or Self-installed). Its `purpose` is the package describe when there is no core guide. Summary: `type`, `label`, `category`, `purpose`, `trust`, `fields` (* = required).\nExample: {\"detail\":\"summary\"}",
+        "description": "The section types a page can be built from, with guidance and the exact props of each. Returns every section type: what it is for, when to use and avoid it, how to fill its fields, a good example, an optional `plugin_author_hint`, and its JSON Schema. It is large: ask for `detail: \"summary\"` first, then `types` for the ones you use.\nUse when: Before add_component, edit_component or create_page with sections. You are unsure which section type fits.\nNot when: You are only changing words or links: edit_text, remove_link and replace_link need no section knowledge.\nEffect: Nothing changes. Safe to call at any time.\nWho: Read-only tokens too.\nReturns: `components[]` with `type`, `purpose`, `use_when`, `avoid_when`, `good_example_props`, `props_schema`. A plugin also has `trust` (Official or Self-installed). `site_css`/`site_defaults` when the site set them (set_component_style). Its `purpose` is the package describe when there is no core guide. Summary: `type`, `label`, `category`, `purpose`, `trust`, `fields` (* = required).\nExample: {\"detail\":\"summary\"}",
         "tags": [
           "Read"
         ],
@@ -402,7 +402,7 @@
         ],
         "responses": {
           "200": {
-            "description": "`components[]` with `type`, `purpose`, `use_when`, `avoid_when`, `good_example_props`, `props_schema`. A plugin also has `trust` (Official or Self-installed). Its `purpose` is the package describe when there is no core guide. Summary: `type`, `label`, `category`, `purpose`, `trust`, `fields` (* = required).",
+            "description": "`components[]` with `type`, `purpose`, `use_when`, `avoid_when`, `good_example_props`, `props_schema`. A plugin also has `trust` (Official or Self-installed). `site_css`/`site_defaults` when the site set them (set_component_style). Its `purpose` is the package describe when there is no core guide. Summary: `type`, `label`, `category`, `purpose`, `trust`, `fields` (* = required).",
             "content": {
               "application/json": {
                 "schema": {
@@ -8923,6 +8923,116 @@
                 "plugin_id": "acme-note",
                 "css": ".note { padding: 2rem; }",
                 "reason": "The owner asked for more space around the note."
+              }
+            }
+          }
+        }
+      }
+    },
+    "/manage/components/style": {
+      "post": {
+        "operationId": "set_component_style",
+        "summary": "Style a section type site-wide, or set its defaults for new sections.",
+        "description": "Style a section type site-wide, or set its defaults for new sections. As Settings, Section types. CSS is checked and scoped to the type. Defaults must pass its schema; existing sections keep their props.\nUse when: Restyle all sections of a type.\nNot when: One section (set_block_css).\nEffect: LIVE when CSS changes: public pages are rebuilt.\nWho: Draft tokens (not read-only). Needs the same right the owner has in the builder; only an owner deny rule for \"manage_brand\" closes it.\nReturns: Saved `css`, `defaults`, `rebuilding`.\nExample: {\"type\":\"Quote\",\"css\":\"blockquote { font-style: italic; }\",\"reason\":\"The owner asked for italic quotes.\"}",
+        "tags": [
+          "Manage the site"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Saved `css`, `defaults`, `rebuilding`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        },
+        "x-example-input": {
+          "type": "Quote",
+          "css": "blockquote { font-style: italic; }",
+          "reason": "The owner asked for italic quotes."
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64,
+                    "description": "Section type from list_components, core or plugin.",
+                    "examples": [
+                      "Quote"
+                    ]
+                  },
+                  "css": {
+                    "description": "CSS for every section of this type. Empty clears it.",
+                    "type": "string",
+                    "maxLength": 16384
+                  },
+                  "defaults": {
+                    "description": "Default props for new sections of this type; {} clears.",
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {}
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 5,
+                    "maxLength": 500,
+                    "description": "Who asked and what they asked, in one or two plain sentences of your own. Recorded in the audit log. Never put a secret or website text here.",
+                    "examples": [
+                      "The owner asked in chat to turn on indexing."
+                    ]
+                  }
+                },
+                "required": [
+                  "type",
+                  "reason"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "type": "Quote",
+                "css": "blockquote { font-style: italic; }",
+                "reason": "The owner asked for italic quotes."
               }
             }
           }

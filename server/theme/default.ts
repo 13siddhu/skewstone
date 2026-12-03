@@ -368,6 +368,69 @@ export const HERO_JS = `// Advances each hero carousel. Without this file the fi
     setPaused(reduced);
   }
 })();
+
+// Single-clip video heroes: a pause button for the looping clip, and the film dialog. Without this file the clip
+// loops (it is hidden on small screens and with reduced motion) and the film button is a plain link to the file.
+(function () {
+  var toggles = document.querySelectorAll('.hero-video-toggle');
+  for (var i = 0; i < toggles.length; i++) bindToggle(toggles[i]);
+  var films = document.querySelectorAll('.hero-film[data-film]');
+  for (var f = 0; f < films.length; f++) bindFilm(films[f]);
+
+  function bindToggle(button) {
+    var hero = button.closest('.hero');
+    var video = hero && hero.querySelector('video.hero-video');
+    if (!video || window.getComputedStyle(video).display === 'none') return;
+    button.hidden = false;
+    function show(paused) {
+      button.setAttribute('aria-pressed', paused ? 'true' : 'false');
+      button.setAttribute('aria-label', paused ? 'Play the background video' : 'Pause the background video');
+    }
+    button.addEventListener('click', function () {
+      if (video.paused) {
+        var p = video.play();
+        if (p && p.catch) p.catch(function () {});
+        show(false);
+      } else {
+        video.pause();
+        show(true);
+      }
+    });
+    video.addEventListener('pause', function () { show(true); });
+    video.addEventListener('play', function () { show(false); });
+  }
+
+  function bindFilm(link) {
+    var dialog = document.getElementById(link.getAttribute('data-film'));
+    if (!dialog || typeof dialog.showModal !== 'function') return;
+    var film = dialog.querySelector('video');
+    var close = dialog.querySelector('.hero-film-close');
+    var hero = link.closest('.hero');
+    var loop = hero && hero.querySelector('video.hero-video');
+    var wasPlaying = false;
+    link.addEventListener('click', function (event) {
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.button === 1) return;
+      event.preventDefault();
+      wasPlaying = !!loop && !loop.paused;
+      if (loop && wasPlaying) loop.pause();
+      dialog.showModal();
+      if (film) {
+        var p = film.play();
+        if (p && p.catch) p.catch(function () {});
+      }
+    });
+    if (close) close.addEventListener('click', function () { dialog.close(); });
+    dialog.addEventListener('click', function (event) { if (event.target === dialog) dialog.close(); });
+    dialog.addEventListener('close', function () {
+      if (film) film.pause();
+      if (loop && wasPlaying) {
+        var p = loop.play();
+        if (p && p.catch) p.catch(function () {});
+      }
+      link.focus();
+    });
+  }
+})();
 `
 
 /** Match countdown, served as /thermometer.js only when a page has a MatchThermometer. The HTML already shows the split. */

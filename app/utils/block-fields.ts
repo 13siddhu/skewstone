@@ -113,6 +113,8 @@ function labelize(name: string): string {
     image: 'Photo',
     poster: 'Poster',
     video: 'Video',
+    film: 'Full film (with sound)',
+    transcript: 'Transcript',
     mode: 'Layout',
     size: 'Height',
     slides: 'Slides',

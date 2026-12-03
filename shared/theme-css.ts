@@ -382,6 +382,31 @@ export const TILE_CSS = `
 @media (prefers-reduced-motion: reduce) { .nav-mega-tiles .tile img { transition:none;} }
 `
 
+/** Single-clip video hero: the pause button and the film dialog. Appended only when a page has a playing video hero. */
+export const HERO_VIDEO_CSS = `
+.hero-video-toggle { position:absolute;z-index:2;right:max(1rem, env(safe-area-inset-right));bottom:max(1rem, env(safe-area-inset-bottom));width:48px;height:48px;padding:0;border:1px solid color-mix(in srgb, var(--paper) 30%, transparent);border-radius:50%;background:color-mix(in srgb, var(--ink) 45%, transparent);color:var(--paper);display:grid;place-items:center;cursor:pointer;backdrop-filter:blur(8px);}
+.hero-video-toggle[hidden] { display:none;}
+.hero-video-toggle:is(:hover, :focus-visible) { background:color-mix(in srgb, var(--ink) 65%, transparent);}
+.hero-video-toggle:focus-visible { outline:2px solid var(--paper);outline-offset:3px;}
+.hero-video-toggle svg { width:22px;height:22px;display:block;}
+.hero-video-toggle .ico-play, .hero-video-toggle[aria-pressed="true"] .ico-pause { display:none;}
+.hero-video-toggle[aria-pressed="true"] .ico-play { display:block;}
+.hero-actions { display:flex;flex-wrap:wrap;gap:.75rem;align-items:center;}
+.btn-film { display:inline-flex;align-items:center;gap:.5rem;background:color-mix(in srgb, var(--ink) 40%, transparent);color:#fff;border:1px solid color-mix(in srgb, #fff 55%, transparent);}
+.btn-film:hover { background:color-mix(in srgb, var(--ink) 60%, transparent);}
+.btn-film svg { width:18px;height:18px;}
+.hero-film-dialog { width:min(100% - 2rem, 960px);max-height:calc(100dvh - 2rem);padding:0;border:0;border-radius:var(--radius, 12px);background:var(--ink);color:var(--paper);}
+.hero-film-dialog::backdrop { background:rgb(0 0 0 / .72);}
+.hero-film-box { position:relative;padding:3.25rem 1rem 1rem;}
+.hero-film-video { display:block;width:100%;aspect-ratio:16 / 9;background:#000;border-radius:8px;}
+.hero-film-close { position:absolute;top:.5rem;right:.5rem;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:transparent;color:inherit;display:grid;place-items:center;cursor:pointer;}
+.hero-film-close:is(:hover, :focus-visible) { background:color-mix(in srgb, var(--paper) 18%, transparent);}
+.hero-film-close svg { width:22px;height:22px;}
+.hero-film-transcript { margin-top:.75rem;font-size:.95rem;}
+.hero-film-transcript summary { cursor:pointer;font-weight:600;}
+.hero-film-transcript p { margin:.5rem 0 0;max-width:60em;}
+`
+
 /** Carousel stage and controls. Appended only when a hero has two or more slides in a carousel mode. */
 export const HERO_CAROUSEL_CSS = `
 .hero-carousel .hero-stage { position:absolute;inset:0;touch-action:pan-y;}

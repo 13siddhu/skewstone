@@ -42,7 +42,7 @@ import {
 } from '../../shared/site-parts'
 import { BUNDLE_ID, EMBED_JS, HEADER_JS, HERO_JS, THEME_CSS, THERMOMETER_JS } from '../theme/default'
 import { migrateBrandDoc, validateBrandDoc, type BrandDoc } from '../../shared/brand'
-import { BANNER_ACCENT_CSS, DONATE_PREVIEW_CSS, FOOTER_COLUMNS_CSS, HEART_CSS, HERO_CAROUSEL_CSS, OVER_HERO_CSS, PICKER_CSS, RHYTHM_CSS, THERMOMETER_CSS, TILE_CSS, UTILITY_CSS, HERO_SIZE_CSS, HERO_SIZES as HERO_SIZE_KEYS, brandChromeCss, themeCssFromTokens } from '../../shared/theme-css'
+import { BANNER_ACCENT_CSS, DONATE_PREVIEW_CSS, FOOTER_COLUMNS_CSS, HEART_CSS, HERO_CAROUSEL_CSS, HERO_VIDEO_CSS, OVER_HERO_CSS, PICKER_CSS, RHYTHM_CSS, THERMOMETER_CSS, TILE_CSS, UTILITY_CSS, HERO_SIZE_CSS, HERO_SIZES as HERO_SIZE_KEYS, brandChromeCss, themeCssFromTokens } from '../../shared/theme-css'
 import { themeLayerCss } from '../../shared/themes'
 import { embeds, media, mediaCrops, pages, redirects, siteParts, sites, versions, type ReleaseManifest } from '../db/schema'
 import type { ServiceCtx } from './context'
@@ -448,6 +448,56 @@ function heroCarouselActive(block: { type: string; props: Record<string, unknown
   return heroSlides(block.props).length >= 2
 }
 
+interface VideoFilm {
+  video: string
+  label?: string
+  transcript?: string
+}
+
+function videoFilmOf(value: unknown): VideoFilm | undefined {
+  if (!value || typeof value !== 'object') return undefined
+  const film = value as Record<string, unknown>
+  if (typeof film.video !== 'string' || !film.video) return undefined
+  return {
+    video: film.video,
+    label: typeof film.label === 'string' && film.label.trim() ? film.label.trim() : undefined,
+    transcript: typeof film.transcript === 'string' && film.transcript.trim() ? film.transcript.trim() : undefined,
+  }
+}
+
+function videoSrc(videoId: string, site: SiteRenderContext): { src: string; mime: string } {
+  const clip = site.media[videoId]
+  const webm = clip?.mime === 'video/webm'
+  return { src: `/media/${videoId}.${webm ? 'webm' : 'mp4'}`, mime: webm ? 'video/webm' : 'video/mp4' }
+}
+
+/** The film button and its dialog. Without hero.js the button is a plain link to the file, which every browser can play. */
+function videoFilmNodes(film: VideoFilm | undefined, blockId: string, site: SiteRenderContext, bag: Collector): VNode[] {
+  if (!film) return []
+  if (!site.media[film.video] && site.mediaComplete) return []
+  bag.media.add(film.video)
+  bag.needsHeroJs = true
+  const { src, mime } = videoSrc(film.video, site)
+  const label = film.label ?? 'Watch the film'
+  const dialogId = `film-${blockId}`
+  const paragraphs = (film.transcript ?? '').split(/\n\s*\n/).map((part) => part.trim()).filter(Boolean)
+  return [
+    h('a', { class: 'btn btn-film hero-film', href: src, 'data-film': dialogId }, [
+      heroSvg({ d: 'M8 5l12 7-12 7z', fill: 'currentColor' }),
+      h('span', label),
+    ]),
+    h('dialog', { class: 'hero-film-dialog', id: dialogId, 'aria-label': label }, [
+      h('div', { class: 'hero-film-box' }, [
+        h('button', { type: 'button', class: 'hero-film-close', 'aria-label': 'Close the film' }, [
+          heroSvg({ d: 'M6 6l12 12M18 6 6 18', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round' }),
+        ]),
+        h('video', { class: 'hero-film-video', controls: true, playsinline: true, preload: 'none' }, [h('source', { src, type: mime })]),
+        paragraphs.length ? h('details', { class: 'hero-film-transcript' }, [h('summary', 'Transcript'), ...paragraphs.map((part) => h('p', part))]) : null,
+      ]),
+    ]),
+  ]
+}
+
 function renderVideoHeroSection(
   heading: unknown,
   subheading: unknown,
@@ -459,12 +509,15 @@ function renderVideoHeroSection(
   firstHero: boolean,
   reserve: VNode | null = null,
   sizeClass = '',
+  extras: { blockId?: string; film?: VideoFilm } = {},
 ): VNode {
   if (videoId && (site.media[videoId] || !site.mediaComplete)) bag.media.add(videoId)
   const clip = videoId ? site.media[videoId] : undefined
   const playVideo = !!videoId && (!!clip || !site.mediaComplete)
   const ext = clip?.mime === 'video/webm' ? 'webm' : 'mp4'
   const mime = clip?.mime === 'video/webm' ? 'video/webm' : 'video/mp4'
+  if (playVideo) bag.needsHeroJs = true
+  const filmNodes = videoFilmNodes(extras.film, extras.blockId ?? 'hero', site, bag)
   return h('section', { class: (reserve ? 'hero hero-lead' : 'hero') + sizeClass, 'aria-label': String(heading ?? '') }, [
     ...(reserve ? [reserve] : []),
     pictureVNode(poster, site, bag, { slot: { width: 1280, height: 720 }, eager: firstHero, class: 'hero-media', sizes: HERO_SIZES }),
@@ -476,9 +529,27 @@ function renderVideoHeroSection(
     h('div', { class: 'hero-inner' }, [
       h('h1', String(heading ?? '')),
       subheading ? h('p', String(subheading)) : null,
-      linkButton(cta as { label: string; href: string } | undefined, bag),
+      filmNodes.length
+        ? h('div', { class: 'hero-actions' }, [linkButton(cta as { label: string; href: string } | undefined, bag), filmNodes[0]!])
+        : linkButton(cta as { label: string; href: string } | undefined, bag),
     ]),
+    ...filmNodes.slice(1),
+    playVideo
+      ? h('button', { type: 'button', class: 'hero-video-toggle', 'aria-pressed': 'false', 'aria-label': 'Pause the background video', hidden: true }, [
+          heroSvg({ d: 'M8 5v14M16 5v14', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round' }, 'ico-pause'),
+          heroSvg({ d: 'M8 5l12 7-12 7z', fill: 'currentColor' }, 'ico-play'),
+        ])
+      : null,
   ])
+}
+
+/** A single-clip video hero (VideoHero, or Hero in video mode without a working carousel). It gets the pause button and its CSS. */
+function videoHeroPlays(block: StoredBlock): boolean {
+  const p = block.props as Record<string, unknown>
+  if (block.type === 'VideoHero') return typeof p.video === 'string' && !!p.video
+  if (block.type !== 'Hero') return false
+  if (p.mode === 'video') return typeof p.video === 'string' && !!p.video
+  return p.mode === 'video-carousel' && !heroCarouselActive(block) && typeof p.video === 'string' && !!p.video
 }
 
 function slideText(value: unknown): string {
@@ -675,7 +746,10 @@ function renderBlock(block: StoredBlock, site: SiteRenderContext, bag: Collector
       ])
     }
     case 'VideoHero':
-      return renderVideoHeroSection(p.heading, p.subheading, p.poster as ImageRef | undefined, typeof p.video === 'string' ? p.video : '', p.cta, site, bag, firstHero, reserve)
+      return renderVideoHeroSection(p.heading, p.subheading, p.poster as ImageRef | undefined, typeof p.video === 'string' ? p.video : '', p.cta, site, bag, firstHero, reserve, '', {
+        blockId: block.id,
+        film: videoFilmOf(p.film),
+      })
     case 'RichText':
       return wrapSection([h('div', { class: 'prose' }, renderRichText(p.content as RichTextDoc, bag))], p)
     case 'TextAndImage': {
@@ -1886,6 +1960,7 @@ export async function renderPageHtml(input: {
   const bag = newCollector(input.site, input.now ?? new Date())
   const { doc, site } = input
   const carouselCss = doc.blocks.some((block) => heroCarouselActive(block as StoredBlock)) ? HERO_CAROUSEL_CSS : ''
+  const videoHeroCss = doc.blocks.some((block) => videoHeroPlays(block as StoredBlock)) ? HERO_VIDEO_CSS : ''
   const thermometerCss = doc.blocks.some((block) => block.type === 'MatchThermometer') ? THERMOMETER_CSS : ''
   const pickerCss = doc.blocks.some((block) => block.type === 'ImpactTiers' && block.props.layout === 'picker') ? PICKER_CSS : ''
   const donateCss = doc.blocks.some((block) => block.type === 'DonationEmbed') ? DONATE_PREVIEW_CSS : ''
@@ -1900,7 +1975,7 @@ export async function renderPageHtml(input: {
   )
   const body = await renderToString(app)
   // Built after the body so the photos actually drawn decide the focal-point rules.
-  const css = (site.themeCss ?? THEME_CSS) + shellOptionCss(site) + carouselCss + thermometerCss + pickerCss + donateCss + rhythmCss + emitThemeCss(site.brand) + heroSizeCss + emitSiteCss(site.brand) + pluginCss + doc.blocks.map((block) => emitSectionCss(block as StoredBlock, site)).join('') + focalCss(bag)
+  const css = (site.themeCss ?? THEME_CSS) + shellOptionCss(site) + carouselCss + videoHeroCss + thermometerCss + pickerCss + donateCss + rhythmCss + emitThemeCss(site.brand) + heroSizeCss + emitSiteCss(site.brand) + pluginCss + doc.blocks.map((block) => emitSectionCss(block as StoredBlock, site)).join('') + focalCss(bag)
   if (css.toLowerCase().includes('</')) throw new CssRejected(1, 1, 'The generated CSS was rejected.')
   if (Buffer.byteLength(css, 'utf8') > STYLE_MAX_BYTES) throw new CssRejected(1, 1, `This page CSS is over the ${STYLE_MAX_BYTES.toLocaleString('en-GB')} byte limit.`)
   const csp = buildCsp(bag, site.tracking, css)

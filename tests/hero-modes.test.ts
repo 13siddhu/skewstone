@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { Hero, SAMPLE_MEDIA_ID, SAMPLE_VIDEO_ID, VideoHero } from '../shared/blocks/library'
 import { emptyPageDoc } from '../shared/page'
-import { HERO_CAROUSEL_CSS, THEME_CSS } from '../shared/theme-css'
+import { HERO_CAROUSEL_CSS, HERO_VIDEO_CSS, THEME_CSS } from '../shared/theme-css'
 import { HERO_JS, renderPageHtml, styleHash } from '../server/services/render'
 import { HERO_MODE_CASES, SECTION_CASES, SECTION_RENDER } from './fixtures/sections-default/cases'
 
@@ -52,7 +52,9 @@ describe('hero modes', () => {
     expect(heroSection(old.html)).toBe(heroSection(all.html))
   })
 
-  it('keeps an old video hero identical to the item 5 body markup', async () => {
+  // Changed on purpose (3 Dec 2026): a looping clip longer than five seconds needs a pause control (WCAG 2.2.2), so
+  // a video hero now carries a hidden pause button, its CSS and hero.js. Everything else is the item 5 markup.
+  it('keeps the item 5 video hero markup, plus a hidden pause button and hero.js', async () => {
     const expected = readFileSync(join(fixtureDir, 'videohero-one.html'), 'utf8')
     const rendered = await renderPageHtml({
       ...SECTION_RENDER,
@@ -60,9 +62,45 @@ describe('hero modes', () => {
       site,
     })
     expect(item5Markup(rendered.html)).toBe(expected)
-    expect(rendered.html).toContain('<style>' + THEME_CSS + '</style>')
+    expect(rendered.html).toContain('<style>' + THEME_CSS + HERO_VIDEO_CSS)
     expect(bodyOf(rendered.html)).not.toContain('hero-carousel')
-    expect(rendered.html).not.toContain('/hero.js')
+    expect(rendered.html).toContain('<script src="/hero.js" defer></script>')
+    expect(rendered.html).toMatch(/<button type="button" class="hero-video-toggle" aria-pressed="false" aria-label="Pause the background video" hidden>/)
+    expect(bodyOf(rendered.html)).not.toContain('hero-film')
+  })
+
+  it('adds the full film as a link to the file and a dialog with controls and a transcript, never autoplayed', async () => {
+    const film = { video: 'med_00000000000000000000000003', label: 'Watch the 40-second film', transcript: 'First line.\n\nSecond <line>.' }
+    const rendered = await renderPageHtml({
+      ...SECTION_RENDER,
+      doc: heroDoc('b_videohero', { ...(VideoHero.sample as Record<string, unknown>), film }, 'VideoHero'),
+      site: { ...site, media: { ...site.media, [film.video]: { ...site.media[SAMPLE_VIDEO_ID]!, id: film.video } } },
+    })
+    const body = bodyOf(rendered.html)
+    expect(body).toContain('<div class="hero-actions"><a class="btn" href="#donate">Donate now</a><a class="btn btn-film hero-film" href="/media/med_00000000000000000000000003.mp4" data-film="film-b_videohero">')
+    expect(body).toContain('<dialog class="hero-film-dialog" id="film-b_videohero" aria-label="Watch the 40-second film">')
+    expect(body).toMatch(/<video class="hero-film-video" controls playsinline preload="none"><source src="\/media\/med_00000000000000000000000003.mp4" type="video\/mp4"><\/video>/)
+    expect(body).not.toMatch(/hero-film-video[^>]*autoplay/)
+    expect(body).toContain('<details class="hero-film-transcript"><summary>Transcript</summary><p>First line.</p><p>Second &lt;line&gt;.</p></details>')
+    expect(rendered.deps.media).toContain('med_00000000000000000000000003')
+  })
+
+  it('leaves the film out when its file is not in a complete media library', async () => {
+    const film = { video: 'med_00000000000000000000000009' }
+    const rendered = await renderPageHtml({
+      ...SECTION_RENDER,
+      doc: heroDoc('b_videohero', { ...(VideoHero.sample as Record<string, unknown>), film }, 'VideoHero'),
+      site: { ...site, mediaComplete: true, media: { ...site.media } },
+    })
+    expect(bodyOf(rendered.html)).not.toContain('hero-film')
+  })
+
+  it('validates the film: a library video, a short label, an optional transcript', () => {
+    const base = VideoHero.sample as Record<string, unknown>
+    expect(VideoHero.props.safeParse({ ...base, film: { video: SAMPLE_VIDEO_ID } }).success).toBe(true)
+    expect(VideoHero.props.safeParse({ ...base, film: { video: 'not-a-media-id' } }).success).toBe(false)
+    expect(VideoHero.props.safeParse({ ...base, film: { video: SAMPLE_VIDEO_ID, label: 'x'.repeat(61) } }).success).toBe(false)
+    expect(VideoHero.props.safeParse({ ...base, film: { video: SAMPLE_VIDEO_ID, autoplay: true } }).success).toBe(false)
   })
 
   it('renders hero video mode like a video hero, and a short carousel as that single mode', async () => {
@@ -88,7 +126,7 @@ describe('hero modes', () => {
       site,
     })
     expect(item5Markup(shortVideo.html)).toBe(videoHero)
-    expect(shortVideo.html).not.toContain('/hero.js')
+    expect(shortVideo.html).toContain('/hero.js')
   })
 
   it('renders a real carousel with hidden icon controls, the hero script, and carousel CSS', async () => {

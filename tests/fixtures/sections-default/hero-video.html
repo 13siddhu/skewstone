@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'sha256-55Fd5wptsaNDxf2P0JRze+3e3fzhHI+/pn25zxAHajM='; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src 'none'; base-uri 'self'; form-action 'self'; object-src 'none'; frame-ancestors 'none';">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'sha256-BmrRKFGci1myRwnARfVYdlxSWvmIVaC/JYVonHHrl8g='; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src 'none'; base-uri 'self'; form-action 'self'; object-src 'none'; frame-ancestors 'none';">
   <title>Sections | Example charity</title>
   
   
@@ -264,13 +264,36 @@ details[open] > summary .nav-chev { transform:rotate(180deg);}
 .trust-note { font-size:.8rem;color:var(--muted);}
 .trust-badge { max-width:8.5rem;}
 .trust-badge iframe { max-width:100%;height:auto;}
+
+.hero-video-toggle { position:absolute;z-index:2;right:max(1rem, env(safe-area-inset-right));bottom:max(1rem, env(safe-area-inset-bottom));width:48px;height:48px;padding:0;border:1px solid color-mix(in srgb, var(--paper) 30%, transparent);border-radius:50%;background:color-mix(in srgb, var(--ink) 45%, transparent);color:var(--paper);display:grid;place-items:center;cursor:pointer;backdrop-filter:blur(8px);}
+.hero-video-toggle[hidden] { display:none;}
+.hero-video-toggle:is(:hover, :focus-visible) { background:color-mix(in srgb, var(--ink) 65%, transparent);}
+.hero-video-toggle:focus-visible { outline:2px solid var(--paper);outline-offset:3px;}
+.hero-video-toggle svg { width:22px;height:22px;display:block;}
+.hero-video-toggle .ico-play, .hero-video-toggle[aria-pressed="true"] .ico-pause { display:none;}
+.hero-video-toggle[aria-pressed="true"] .ico-play { display:block;}
+.hero-actions { display:flex;flex-wrap:wrap;gap:.75rem;align-items:center;}
+.btn-film { display:inline-flex;align-items:center;gap:.5rem;background:color-mix(in srgb, var(--ink) 40%, transparent);color:#fff;border:1px solid color-mix(in srgb, #fff 55%, transparent);}
+.btn-film:hover { background:color-mix(in srgb, var(--ink) 60%, transparent);}
+.btn-film svg { width:18px;height:18px;}
+.hero-film-dialog { width:min(100% - 2rem, 960px);max-height:calc(100dvh - 2rem);padding:0;border:0;border-radius:var(--radius, 12px);background:var(--ink);color:var(--paper);}
+.hero-film-dialog::backdrop { background:rgb(0 0 0 / .72);}
+.hero-film-box { position:relative;padding:3.25rem 1rem 1rem;}
+.hero-film-video { display:block;width:100%;aspect-ratio:16 / 9;background:#000;border-radius:8px;}
+.hero-film-close { position:absolute;top:.5rem;right:.5rem;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:transparent;color:inherit;display:grid;place-items:center;cursor:pointer;}
+.hero-film-close:is(:hover, :focus-visible) { background:color-mix(in srgb, var(--paper) 18%, transparent);}
+.hero-film-close svg { width:22px;height:22px;}
+.hero-film-transcript { margin-top:.75rem;font-size:.95rem;}
+.hero-film-transcript summary { cursor:pointer;font-weight:600;}
+.hero-film-transcript p { margin:.5rem 0 0;max-width:60em;}
 </style>
   <link rel="preload" as="image" href="/media/med_00000000000000000000000001-640.avif" type="image/avif" media="(max-width: 640px)">
   <link rel="preload" as="image" href="/media/med_00000000000000000000000001-1280.avif" type="image/avif" media="(min-width: 641px)">
 </head>
 <body>
-  <div><a class="skip" href="#main">Skip to content</a><!----><header class="site-header"><div class="site-header-inner"><a class="site-title" href="/">Example charity</a><!----><!----></div></header><main id="main"><section class="hero" aria-label="Keep them warm this winter"><picture class="hero-media"><source type="image/avif" srcset="/media/med_00000000000000000000000001-320.avif 320w, /media/med_00000000000000000000000001-640.avif 640w, /media/med_00000000000000000000000001-960.avif 960w, /media/med_00000000000000000000000001-1280.avif 1280w" sizes="100vw"><source type="image/webp" srcset="/media/med_00000000000000000000000001-320.webp 320w, /media/med_00000000000000000000000001-640.webp 640w, /media/med_00000000000000000000000001-960.webp 960w, /media/med_00000000000000000000000001-1280.webp 1280w" sizes="100vw"><img src="/media/med_00000000000000000000000001-1280.webp" alt="A rescued puppy wrapped in a blanket" width="1280" height="720" loading="eager" decoding="async" fetchpriority="high"></picture><video class="hero-video" autoplay muted loop playsinline preload="none" aria-hidden="true"><source src="/media/med_00000000000000000000000002.mp4" type="video/mp4" media="(min-width: 641px)"></video><div class="hero-inner"><h1>Keep them warm this winter</h1><p>Your gift pays for blankets, food and treatment.</p><a class="btn" href="#donate">Donate now</a></div></section></main><footer class="site-footer"><div class="site-footer-inner"><!----><!----><!----><!----><!----></div></footer></div>
+  <div><a class="skip" href="#main">Skip to content</a><!----><header class="site-header"><div class="site-header-inner"><a class="site-title" href="/">Example charity</a><!----><!----></div></header><main id="main"><section class="hero" aria-label="Keep them warm this winter"><picture class="hero-media"><source type="image/avif" srcset="/media/med_00000000000000000000000001-320.avif 320w, /media/med_00000000000000000000000001-640.avif 640w, /media/med_00000000000000000000000001-960.avif 960w, /media/med_00000000000000000000000001-1280.avif 1280w" sizes="100vw"><source type="image/webp" srcset="/media/med_00000000000000000000000001-320.webp 320w, /media/med_00000000000000000000000001-640.webp 640w, /media/med_00000000000000000000000001-960.webp 960w, /media/med_00000000000000000000000001-1280.webp 1280w" sizes="100vw"><img src="/media/med_00000000000000000000000001-1280.webp" alt="A rescued puppy wrapped in a blanket" width="1280" height="720" loading="eager" decoding="async" fetchpriority="high"></picture><video class="hero-video" autoplay muted loop playsinline preload="none" aria-hidden="true"><source src="/media/med_00000000000000000000000002.mp4" type="video/mp4" media="(min-width: 641px)"></video><div class="hero-inner"><h1>Keep them warm this winter</h1><p>Your gift pays for blankets, food and treatment.</p><a class="btn" href="#donate">Donate now</a></div><button type="button" class="hero-video-toggle" aria-pressed="false" aria-label="Pause the background video" hidden><svg class="ico-pause" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><path d="M8 5v14M16 5v14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path></svg><svg class="ico-play" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><path d="M8 5l12 7-12 7z" fill="currentColor"></path></svg></button></section></main><footer class="site-footer"><div class="site-footer-inner"><!----><!----><!----><!----><!----></div></footer></div>
   
   
+  <script src="/hero.js" defer></script>
 </body>
 </html>

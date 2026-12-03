@@ -44,6 +44,15 @@ const heroSlide = z
   })
   .strict()
 
+/** The full film behind a video hero: opened by the visitor, with controls and a transcript. */
+const videoFilm = z
+  .object({
+    video: mediaId,
+    label: text({ max: 60 }),
+    transcript: text({ max: 4000 }),
+  })
+  .strict()
+
 export const Hero = defineBlock({
   type: 'Hero',
   version: 1,
@@ -118,7 +127,7 @@ export const VideoHero = defineBlock({
     useWhen: 'A muted video and a poster frame are already in the library.',
     pairsWith: ['CallToAction', 'DonationEmbed'],
     avoidWhen: 'There is no video, or a still hero will do.',
-    fields: 'heading, subheading, poster image, video id, optional cta. This is the single clip. Several clips belong on Hero.',
+    fields: 'heading, subheading, poster image, video id, optional cta. This is the single clip. Several clips belong on Hero. Optional film: a longer cut with sound (film.video), a button label (film.label) and a transcript (film.transcript); visitors open it with a button, it never plays by itself.',
     good: {
       note: 'A short muted clip already in the library, with a still poster and the same clear ask as a still hero.',
       props: { heading: 'Keep them warm this winter', subheading: 'Your gift pays for blankets, food and treatment.', poster: sampleImage, video: SAMPLE_VIDEO_ID, cta: { label: 'Donate now', href: '#donate' } },
@@ -136,6 +145,8 @@ export const VideoHero = defineBlock({
       video: mediaId,
       cta: linkRef.optional(),
       tone: tone.default('primary'),
+      /** A longer cut with sound, opened by a button (never autoplayed), with a transcript. */
+      film: videoFilm.optional(),
     })
     .strict(),
   imageSlots: { poster: { width: 1280, height: 720 } },

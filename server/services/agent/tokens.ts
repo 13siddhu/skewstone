@@ -7,6 +7,7 @@ import { z } from 'zod'
 import { normaliseRules, type AgentRule } from '../../../shared/agent/rules'
 import { newId } from '../../../shared/ids'
 import { actorOf, can } from '../../../shared/roles'
+import { resolveActor } from '../multisite/principal'
 import { agentTokens, sites, users } from '../../db/schema'
 import { audit } from '../audit'
 import { sha256 } from '../auth'
@@ -294,5 +295,7 @@ export function authenticateAgent(ctx: ServiceCtx, secret: string | null, ip: st
   if (!owner || owner.status !== 'active') throw new AppError('unauthenticated', INVALID)
   const last = token.lastUsedAt ? Date.parse(token.lastUsedAt) : 0
   if (ctx.now().getTime() - last > 60_000 || token.lastUsedIp !== ip) ctx.db.update(agentTokens).set({ lastUsedAt: iso(ctx), lastUsedIp: ip }).where(eq(agentTokens.id, token.id)).run()
-  return { token, actor: { ...actorOf(owner), agent: { tokenId: token.id, tokenName: token.name } } }
+  const ownerActor = resolveActor(ctx, owner)
+  if (!ownerActor) throw new AppError('unauthenticated', INVALID)
+  return { token, actor: { ...ownerActor, agent: { tokenId: token.id, tokenName: token.name } } }
 }

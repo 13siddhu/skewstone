@@ -7,6 +7,7 @@ import { audit } from './audit'
 import { createUser, revokeAllSessions } from './auth'
 import type { ActingAs, ServiceCtx } from './context'
 import { AppError, forbidden, notFound } from './errors'
+import { notifyUsersChanged } from './multisite/principal'
 
 export interface UserPatch {
   role?: Role
@@ -32,6 +33,7 @@ export function inviteUser(ctx: ServiceCtx, actor: ActingAs, input: { email: str
   const created = createUser(ctx, { ...input, isOperator })
   audit(ctx, actor, 'user.invited', { type: 'user', id: created.user.id }, { role: created.user.role, isOperator: created.user.isOperator })
   if (isOperator) audit(ctx, actor, 'user.operator_granted', { type: 'user', id: created.user.id }, { via: 'invite' })
+  notifyUsersChanged(ctx)
   return created
 }
 
@@ -50,4 +52,5 @@ export function updateUser(ctx: ServiceCtx, actor: ActingAs, id: string, patch: 
   if (patch.status === 'deactivated') revokeAllSessions(ctx, id)
   audit(ctx, actor, 'user.updated', { type: 'user', id }, patch as Record<string, unknown>)
   if (changesOperator) audit(ctx, actor, patch.isOperator ? 'user.operator_granted' : 'user.operator_cleared', { type: 'user', id }, { via: 'update' })
+  notifyUsersChanged(ctx)
 }

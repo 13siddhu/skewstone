@@ -76,6 +76,7 @@ Phase 1 of [ADR 0021](decisions/0021-multisite.md) copies the single site into a
 - Run it by hand, any time, with `npm run install-db -- --site <sitebuilder.db> --install <install.db>`. It prints what changed. A second run with nothing changed in the site prints all zeros.
 - Roll back by unsetting the variable. Deleting `install.db` is safe in phase 1.
 - Back up `install.db` with the site database once phase 2 makes it the authority. Until then it can be rebuilt from the site database.
+- **Roles from install.db (stage 3, [ADR 0025](decisions/0025-multisite-delivery-plan.md)).** With `SITEBUILDER_ROLES_FROM_INSTALL=1` as well, a person's role on the site comes from `install.db`: an active identity with an active membership, or the platform operator flag (every site, no membership needed). Changes to people in the builder are mirrored into `install.db` straight away. If the mirror fails it is logged and the last mirrored roles stay in force. Roll back by unsetting the variable. Sessions and passwords are still checked in the site database.
 
 ## Upgrades
 

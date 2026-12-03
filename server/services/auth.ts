@@ -9,6 +9,7 @@ import { enqueueJob } from './jobs'
 import { demoMode } from './demo-mode'
 import { AppError } from './errors'
 import { inTx, iso, type ServiceCtx } from './context'
+import { notifyUsersChanged } from './multisite/principal'
 
 // Passwords: scrypt from Node's crypto, no native add-on.
 const SCRYPT = { N: 16384, r: 8, p: 1, keylen: 64 }
@@ -93,11 +94,13 @@ function useAuthToken(ctx: ServiceCtx, raw: string, purpose: 'invite' | 'reset')
 export function acceptInvite(ctx: ServiceCtx, raw: string, name: string, password: string): User {
   const check = passwordSchema.safeParse(password)
   if (!check.success) throw new AppError('validation_failed', check.error.issues[0]!.message, [{ path: 'password', message: check.error.issues[0]!.message }])
-  return inTx(ctx, () => {
+  const accepted = inTx(ctx, () => {
     const token = useAuthToken(ctx, raw, 'invite')
     ctx.db.update(users).set({ name: name.trim(), status: 'active', passwordHash: hashPassword(password) }).where(eq(users.id, token.userId)).run()
     return ctx.db.select().from(users).where(eq(users.id, token.userId)).get()!
   })
+  notifyUsersChanged(ctx)
+  return accepted
 }
 
 /**
@@ -117,6 +120,7 @@ export function resetPassword(ctx: ServiceCtx, raw: string, password: string): v
     ctx.db.update(users).set({ passwordHash: hashPassword(password) }).where(eq(users.id, token.userId)).run()
     revokeAllSessions(ctx, token.userId)
   })
+  notifyUsersChanged(ctx)
 }
 
 /** Returns the user on success. Always does the same amount of hashing work. */

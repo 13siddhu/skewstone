@@ -1,11 +1,11 @@
 // For /api/v1: CSRF origin check on writes, then resolve the session cookie to an actor.
 // See docs/14-api.md#conventions and docs/15-security.md#the-builder.
 import { getCookie, getRequestHeader, getRequestURL, setResponseStatus } from 'h3'
-import { actorOf } from '../../shared/roles'
 import { getSessionUser } from '../services/auth'
 import { currentSandbox } from '../services/demo-sandbox'
 import { demoMode } from '../services/demo-mode'
 import { AppError } from '../services/errors'
+import { resolveActor } from '../services/multisite/principal'
 import { SESSION_COOKIE } from '../utils/api'
 import { useServiceCtx } from '../utils/state'
 
@@ -29,8 +29,10 @@ export default defineEventHandler((event) => {
   // public route, including /api/v1/demo/status, which the login page needs to show the Turnstile check.
   if (demoMode() && !currentSandbox()) return
   try {
-    const user = getSessionUser(useServiceCtx(event), token)
-    if (user) event.context.actor = actorOf(user)
+    const ctx = useServiceCtx(event)
+    const user = getSessionUser(ctx, token)
+    const actor = user ? resolveActor(ctx, user) : null
+    if (actor) event.context.actor = actor
   } catch (error) {
     if (error instanceof AppError) {
       setResponseStatus(event, error.status)

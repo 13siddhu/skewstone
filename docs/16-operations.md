@@ -98,7 +98,7 @@ One install can hold several sites: a SQLite file per site plus one small shared
 
 **Run the copy by hand.** `npm run install-db -- --site <sitebuilder.db> --install <install.db>` prints what changed. A second run with nothing changed prints all zeros.
 
-**Not built yet** (planned in ADR 0025): a create-site screen, inviting a brand-new person onto a site, the edge config regenerating itself, a Domains screen with Cloudflare for SaaS, moving skewstone.com in as a second site (stage 7), and retiring the demo's process-wide sandboxes (stage 8). The System page still shows site #1's database path, and rollback of a site does not restore which plugin versions were enabled.
+**Not built yet** (planned in ADR 0025): a create-site screen, inviting a brand-new person onto a site, the edge config regenerating itself, a Domains screen with Cloudflare for SaaS, moving skewstone.com in as a second site (stage 7), and retiring the demo's process-wide sandboxes (stage 8). Rolling a site back does not restore which plugin versions were enabled.
 
 ## Upgrades
 

@@ -8,6 +8,8 @@ import { createUser, revokeAllSessions } from './auth'
 import type { ActingAs, ServiceCtx } from './context'
 import { AppError, forbidden, notFound } from './errors'
 import { notifyUsersChanged } from './multisite/principal'
+import { updateMembership } from './multisite/sites'
+import { useMultisite } from './multisite/state'
 
 export interface UserPatch {
   role?: Role
@@ -48,8 +50,16 @@ export function updateUser(ctx: ServiceCtx, actor: ActingAs, id: string, patch: 
     throw new AppError('invalid_state', "You can't remove your own admin access. Ask another admin.")
   }
   checkOperatorOnly(patch.role ?? user.role, patch.isOperator ?? user.isOperator)
+  // Multisite: on any site but #1, access comes from install.db, so the change is made there first (the site row mirrors it).
+  const ms = useMultisite()
+  if (ms && ctx.siteId !== ms.legacySiteId) {
+    if (changesOperator) throw new AppError('invalid_state', 'Operators are set on site #1.')
+    if (patch.role === NO_CONTENT_ROLE) throw new AppError('validation_failed', 'Pick a site role.', [{ path: 'role', message: 'Pick a site role.' }])
+    updateMembership(ms.install, ctx.siteId, id, { role: patch.role as Exclude<Role, 'none'> | undefined, status: patch.status }, ctx.now())
+  }
   ctx.db.update(users).set(patch).where(eq(users.id, id)).run()
-  if (patch.status === 'deactivated') revokeAllSessions(ctx, id)
+  // On another site, deactivating removes this site's access only, so the person stays signed in to their other sites.
+  if (patch.status === 'deactivated' && !(ms && ctx.siteId !== ms.legacySiteId)) revokeAllSessions(ctx, id)
   audit(ctx, actor, 'user.updated', { type: 'user', id }, patch as Record<string, unknown>)
   if (changesOperator) audit(ctx, actor, patch.isOperator ? 'user.operator_granted' : 'user.operator_cleared', { type: 'user', id }, { via: 'update' })
   notifyUsersChanged(ctx)

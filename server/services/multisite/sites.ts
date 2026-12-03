@@ -79,6 +79,22 @@ export function addMember(install: Database.Database, pool: SitePool, siteId: st
   ensurePerson(rt.ctx(now), { id: person.id, email: person.email, name: person.name, role, isOperator: person.platform_operator === 1, status: person.status })
 }
 
+/**
+ * A role change or (de)activation made on a site's Users screen, written where access is decided: the person's
+ * membership on that site in install.db. Deactivating here removes access to this site only; the account and other
+ * sites are untouched. An operator without a membership gets one when given a role.
+ */
+export function updateMembership(install: Database.Database, siteId: string, identityId: string, patch: { role?: Exclude<Role, 'none'>; status?: 'active' | 'deactivated' }, now = new Date()): void {
+  const row = install.prepare('SELECT role, status FROM memberships WHERE identity_id = ? AND site_id = ?').get(identityId, siteId) as { role: string; status: string } | undefined
+  const status = patch.status === 'deactivated' ? 'removed' : patch.status === 'active' ? 'active' : undefined
+  if (!row) {
+    if (!patch.role) throw new AppError('invalid_state', 'This person has no role on this site yet. Give them one first.')
+    install.prepare("INSERT INTO memberships (identity_id, site_id, role, status, invited_by, created_at) VALUES (?, ?, ?, ?, NULL, ?)").run(identityId, siteId, patch.role, status ?? 'active', iso(() => now))
+    return
+  }
+  install.prepare('UPDATE memberships SET role = ?, status = ? WHERE identity_id = ? AND site_id = ?').run(patch.role ?? row.role, status ?? row.status, identityId, siteId)
+}
+
 /** Remove a membership on one site only. Other sites and the identity are untouched. */
 export function removeMember(install: Database.Database, siteId: string, identityId: string): void {
   install.prepare("UPDATE memberships SET status = 'removed' WHERE identity_id = ? AND site_id = ?").run(identityId, siteId)

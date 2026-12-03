@@ -54,7 +54,7 @@ unreachable.
 - CT 118: no change expected (confirm before going live).
 
 ## 5. Smoke test after go-live
-Sign in once, create a site as a platform operator (`POST /api/v1/sites`; there is no create-site screen yet), switch to it with the site
+Sign in once, create a site as a platform operator (Settings, Sites, or `POST /api/v1/sites`), switch to it with the site
 switcher, add a page, publish, check `<data>/sites/<id>/current`, and check that a member of the first site only gets a 404 at
 `/api/v1/s/<slug>/pages`. Then issue an AI token for yourself on the new site (Your account, AI access) and check its MCP address,
 `/agent/s/<slug>/mcp`, answers, and that the same token gets `401` on the first site's `/agent/mcp`.

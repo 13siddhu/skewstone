@@ -14,12 +14,12 @@ One Skewstone install can hold more than one site. It is off by default; whoever
 - **Site switcher.** If you belong to more than one site, the site name at the top of the left menu is a drop-down. Choosing another site reloads the builder on that site.
 - **Everything is per site.** Pages, media, brand, settings, plugins (and which version of each), published files, backups and AI tokens all belong to one site.
 - **AI tokens.** A token is made on a site, for a person, and works on that site's AI address, `/agent/s/<slug>/mcp` (the first site keeps `/agent/mcp`). On any other site it gets `401`. See [Connect an AI by MCP](/guide/connect-ai).
-- **Platform operators** can open every site without being a member of it, and can create sites. What they do is recorded in the audit log.
+- **Create a site.** A platform operator opens **Settings, Sites**, types a name (and optionally an address name, used in `/s/<slug>` and the built-in hostname) and chooses Create site. They become the first admin and can open it in the builder straight away. The same call is `POST /api/v1/sites`.
+- **Invites.** On each site, **Settings, Users** is where you invite people. If they already have an account, they can sign in and open that site at once. If they are new, and you are on a site other than the first, you are shown a one-time link (`/invite#token=…`) to send them: it works once, for 7 days, and they set a name and password on that page. (The first site still sends the invite by email.) The token is stored hashed and is not shown again.
+- **Platform operators** can open every site without being a member of it, and can create sites. What they do is recorded in the audit log. Operators are made on the first site.
 
 ## Not available yet
 
-- A screen for creating a site. A platform operator creates one through the API (`POST /api/v1/sites` with a name and an optional address).
-- Inviting a brand-new person straight onto a site.
-- A screen for custom domains. For now an operator generates the server's edge file after each site or domain change.
+- A screen for custom domains (Cloudflare for SaaS). Built-in addresses such as `<slug>.example.org` already work when the wildcard DNS and edge config are in place.
 
-These are planned. Nothing else on this page depends on them.
+That is planned. Nothing else on this page depends on it.

@@ -40,12 +40,12 @@ Each stage is done when its acceptance tests pass and `npm test`, `npm run typec
 | 2 `SiteRuntime` and explicit context | Built | PR #51 |
 | 3 Roles by membership | Built, behind `SITEBUILDER_ROLES_FROM_INSTALL` | PR #52 |
 | 4 Per-site plugins | Built | PR #53 |
-| 5 Front door | Built in manual mode: `scripts/edge-config.ts` writes `sites.conf`; run it after each site or domain change | PR #54 |
-| 6 Second site and the switcher | Built, behind `SITEBUILDER_MULTISITE`: provisioning (`POST /api/v1/sites`), one sign-in, `/s/<slug>`, `/api/v1/s/<slug>`, `/agent/s/<slug>`, the switcher, worker and backups per site | PRs #55 and #56 |
+| 5 Front door | Built: `scripts/edge-config.ts` writes `sites.conf`; the builder then keeps it in step (PRs #67 and #68; off with `SITEBUILDER_EDGE_SYNC=0`) | PRs #54, #67, #68 |
+| 6 Second site and the switcher | Built, behind `SITEBUILDER_MULTISITE`: provisioning, Settings → Sites, one sign-in, `/s/<slug>`, `/api/v1/s/<slug>`, `/agent/s/<slug>`, the switcher, worker and backups per site, and invites (a one-time link on sites other than the first) | PRs #55, #56, #65, #66 |
 | 7 skewstone.com moves in | Planned | |
 | 8 Domains UI, demo as a site, contract | Planned | |
 
-The internal install on CT 119 is live on stage 6 (3 Dec 2026), with the wildcard `*.skewstone.com` record and tunnel rule in place; see [how-to/multisite-go-live.md](../how-to/multisite-go-live.md). Still missing from stage 6: a create-site screen (sites are created with the API), inviting a brand-new person onto a site, and the edge config regenerating on its own. The "Context" section below is how things stood when this record was written.
+The internal install on CT 119 is live on stage 6 (3 Dec 2026), with the wildcard `*.skewstone.com` record and tunnel rule in place; see [how-to/multisite-go-live.md](../how-to/multisite-go-live.md). Stage 6 also has the create-site screen (PR #65) and invites onto a site (PR #66). Still missing: a Domains screen (stage 8). The "Context" section below is how things stood when this record was written.
 
 Stages 4 and 5 can run in parallel once stage 3 lands. Total is about the same as the scoping estimate (6 to 11 weeks); what changes is that skewstone.com is in after stage 7 rather than after everything.
 

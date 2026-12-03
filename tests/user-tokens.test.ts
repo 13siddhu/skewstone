@@ -61,7 +61,7 @@ describe('AI tokens that belong to a person', () => {
 
   it('the setup line points at this site', () => {
     expect(mcpUrl('https://b.example', '/users')).toBe('https://b.example/agent/mcp')
-    expect(mcpUrl('https://b.example', '/s/harbour/account')).toBe('https://b.example/s/harbour/agent/mcp')
+    expect(mcpUrl('https://b.example', '/s/harbour/account')).toBe('https://b.example/agent/s/harbour/mcp')
     expect(claudeSnippet('https://b.example/agent/mcp', 'sbt_x')).toContain('Bearer sbt_x')
   })
 })

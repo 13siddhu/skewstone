@@ -29,7 +29,9 @@ unreachable.
    `/s/` block alone (preview links use that prefix, on the preview host only). The builder host must keep overwriting
    `x-skewstone-surface` (it does today). The shipped template still answers 404 on `/s/`, so an install that turns
    multisite on has to make this change itself. CT 119 does it with a small idempotent patch that its deploy script runs after copying the template.
-2. Generate the edge config, and again after **every** site or domain change (nothing runs it for you yet):
+2. Create `<data>/edge` and generate the edge config once. After that the builder keeps it in step with install.db
+   (at start, every 10 seconds and straight after a site is created; off with `SITEBUILDER_EDGE_SYNC=0`), and the nginx
+   entrypoint reloads after `nginx -t` passes. To run it by hand:
    `docker compose exec builder npx tsx scripts/edge-config.ts --install /var/lib/sitebuilder/data/install.db --out /var/lib/sitebuilder/data/edge --sites-root /var/lib/sitebuilder/sites`
 3. Compose nginx volumes: add `${SITEBUILDER_DATA_DIR}/sites:/var/lib/sitebuilder/sites:ro` and
    `${SITEBUILDER_DATA_DIR}/edge:/etc/nginx/sites-edge:ro`.

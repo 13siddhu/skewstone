@@ -3,6 +3,7 @@ import { setResponseStatus } from 'h3'
 import { z } from 'zod'
 import { AppError } from '../../../services/errors'
 import { provisionSite } from '../../../services/multisite/sites'
+import { syncEdgeConfig } from '../../../services/multisite/edge-sync'
 import { useMultisite } from '../../../services/multisite/state'
 import { defineApi, parseBody, requireActor } from '../../../utils/api'
 
@@ -15,6 +16,7 @@ export default defineApi(async (event) => {
   if (!ms) throw new AppError('not_set_up', 'Multisite is not switched on for this builder.')
   const body = await parseBody(event, schema)
   const created = provisionSite(ms.install, ms.pool, ms.dataRoot, { name: body.name, slug: body.slug, adminIdentityId: actor.id, rootDomain: ms.rootDomain })
+  syncEdgeConfig(ms)
   setResponseStatus(event, 201)
   return created
 })

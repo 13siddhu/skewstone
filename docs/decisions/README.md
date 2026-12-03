@@ -28,3 +28,4 @@ Short records of decisions that are locked in. Each has a status, the context, t
 | [0022](0022-preview-links.md) | Preview links: read-only draft links on a separate host, pinned, people only, off by default | Accepted |
 | [0023](0023-demo-agent-door.md) | A private agent door on the public demo: tailnet only, sandbox-scoped, capped tokens | Accepted |
 | [0024](0024-skewstone-com-own-install.md) | skewstone.com runs as its own install on the same host until multisite can host a second site | Accepted |
+| [0025](0025-multisite-delivery-plan.md) | Multisite delivery plan: eight stages, smallest first; skewstone.com moves in at stage 7 | Proposed |

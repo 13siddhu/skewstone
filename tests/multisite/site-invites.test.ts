@@ -9,6 +9,8 @@ import { enableRolesFromInstall, notifyUsersChanged, principalOnSite, setPrincip
 import { provisionSite } from '../../server/services/multisite/sites'
 import { setMultisite } from '../../server/services/multisite/state'
 import { inviteAndNotify } from '../../server/services/site-admin'
+import { updateUser } from '../../server/services/users'
+import { createInstallSession, installSessionIdentity } from '../../server/services/multisite/install-sessions'
 import { SitePool } from '../../server/services/site-pool'
 import { SiteRuntime } from '../../server/services/site-runtime'
 import { setDbHandle } from '../../server/utils/state'
@@ -89,5 +91,22 @@ describe('inviting people onto another site', () => {
     expect(() => inviteAndNotify(b.ctx, b.admin, { email: 'op@example.org', name: 'Op', role: 'editor', isOperator: true })).toThrow()
     notifyUsersChanged(f.ctx)
     expect(install.prepare('SELECT role FROM memberships WHERE identity_id = ? AND site_id = ?').get(r.user.id, b.siteId)).toEqual({ role: 'editor' })
+  })
+
+  it('role changes and deactivation on that site change real access there only', () => {
+    const b = siteB()
+    inviteAndNotify(b.ctx, b.admin, { email: f.people.editor.email, name: 'x', role: 'editor' })
+    const id = f.people.editor.id
+    const session = createInstallSession(install, id).token
+    updateUser(b.ctx, b.admin, id, { role: 'publisher' })
+    expect(principalOnSite(install, id, b.siteId)?.role).toBe('publisher')
+    expect(principalOnSite(install, id, f.ctx.siteId)?.role).toBe('editor')
+    updateUser(b.ctx, b.admin, id, { status: 'deactivated' })
+    expect(principalOnSite(install, id, b.siteId)).toBeNull()
+    expect(principalOnSite(install, id, f.ctx.siteId)?.role).toBe('editor')
+    expect(installSessionIdentity(install, session)?.id).toBe(id)
+    updateUser(b.ctx, b.admin, id, { status: 'active' })
+    expect(principalOnSite(install, id, b.siteId)?.role).toBe('publisher')
+    expect(() => updateUser(b.ctx, b.admin, id, { isOperator: true })).toThrow(/site #1/)
   })
 })

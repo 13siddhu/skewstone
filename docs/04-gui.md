@@ -421,3 +421,15 @@ The builder itself meets **WCAG 2.2 AA**: everything works by keyboard, focus is
 - Editor base: build our own, decided in [ADR 0014](decisions/0014-first-party-vue-editor.md).
 - Exact section toolbar actions beyond move, duplicate and remove.
 - Builder UI translation (for example Hindi for staff in India): wanted, and when?
+
+## AI access (tokens belong to people)
+
+An AI token acts as one person, with that person's role on the site: an editor's token can do what the editor can, and
+nothing more. A token stops when its person is deactivated, loses the site, or the token is revoked. Admins open **AI
+access** next to anyone on Settings → Users to issue, regenerate (new secret, old one stops at once) or revoke a token;
+everyone can do the same for themselves on **Your account** (click your name in the left rail). The secret is stored
+hashed and shown once, with the Claude Code setup line for this site's MCP address. Issue, regenerate and revoke are
+audited. Settings → Agents keeps the activity and changes, labelled "token (person)".
+
+Tokens made before this change already had an owner (the person they act as, by default whoever made them), so they
+needed no migration and keep working.

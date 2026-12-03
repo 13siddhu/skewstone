@@ -3,6 +3,7 @@ import { api, ApiError } from '../../utils/api'
 import { timeAgo } from '../../utils/format'
 import { ROLES, type Role } from '#shared/roles'
 import SettingsNav from '../../components/settings/SettingsNav.vue'
+import AiAccess from '../../components/users/AiAccess.vue'
 
 definePageMeta({ layout: 'builder' })
 
@@ -87,6 +88,7 @@ async function setStatus(item: UserItem, status: 'active' | 'deactivated') {
 }
 
 onMounted(load)
+const aiFor = ref<UserItem | null>(null)
 </script>
 
 <template>
@@ -144,6 +146,7 @@ onMounted(load)
           </FwbTableCell>
           <FwbTableCell>{{ item.lastLoginAt ? timeAgo(item.lastLoginAt) : 'Never' }}</FwbTableCell>
           <FwbTableCell>
+            <FwbButton color="light" size="sm" class="mr-2" data-testid="ai-access-open" @click="aiFor = aiFor?.id === item.id ? null : item">AI access</FwbButton>
             <FwbButton
               v-if="item.status === 'active' && item.id !== me?.id"
               color="light"
@@ -157,5 +160,9 @@ onMounted(load)
         </FwbTableRow>
       </FwbTableBody>
     </FwbTable>
+    <section v-if="aiFor" class="mt-6 rounded-lg border border-gray-200 p-4 dark:border-gray-700">
+      <h2 class="m-0 mb-2 text-lg font-semibold text-gray-900 dark:text-gray-100">AI access: {{ aiFor.name }}</h2>
+      <AiAccess :key="aiFor.id" :user-id="aiFor.id" :user-name="aiFor.name" />
+    </section>
   </div>
 </template>

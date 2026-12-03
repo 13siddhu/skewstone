@@ -32,6 +32,7 @@
     "demo:sweep": "tsx scripts/demo-sweep.ts",
     "install-site": "tsx scripts/install.ts",
     "install-db": "tsx scripts/install-db.ts",
+    "edge-config": "tsx scripts/edge-config.ts",
     "fonts": "tsx scripts/fonts-gen.ts"
   },
   "dependencies": {

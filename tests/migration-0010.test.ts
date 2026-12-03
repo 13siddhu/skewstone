@@ -34,7 +34,7 @@ describe('migration 0010 role ladder', () => {
     insertUser(sqlite, 'usr_admin', 'admin', 'active')
     insertUser(sqlite, 'usr_host', 'none', 'active', 1)
 
-    expect(runMigrations(sqlite, all)).toEqual([FILE])
+    expect(runMigrations(sqlite, all.filter((m) => m.name <= FILE))).toEqual([FILE])
 
     const roles = Object.fromEntries((sqlite.prepare('SELECT id, role, is_operator AS op FROM users ORDER BY id').all() as { id: string; role: string; op: number }[]).map((u) => [u.id, `${u.role}${u.op ? '+operator' : ''}`]))
     expect(roles).toEqual({
@@ -47,6 +47,6 @@ describe('migration 0010 role ladder', () => {
       usr_invited_editor: 'editor',
     })
     expect(sqlite.prepare("SELECT COUNT(*) AS n FROM users WHERE role = 'approver'").get()).toEqual({ n: 0 })
-    expect(runMigrations(sqlite, all)).toEqual([])
+    expect(runMigrations(sqlite, all.filter((m) => m.name <= FILE))).toEqual([])
   })
 })

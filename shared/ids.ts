@@ -34,6 +34,7 @@ export const ID_PREFIXES = {
   plugin: 'plg',
   pluginFile: 'plf',
   pluginProposal: 'prp',
+  previewLink: 'pvl',
 } as const
 
 export type IdKind = keyof typeof ID_PREFIXES

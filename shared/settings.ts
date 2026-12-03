@@ -43,6 +43,8 @@ export const siteSettingsSchema = z
       })
       .strict()
       .default({ paused: false, webhook: { url: null, events: ['published', 'blocked', 'token_paused'] } }),
+    /** Read-only preview links for people with no sign-in (G12). Off until an admin turns it on; SITEBUILDER_PREVIEW_LINKS=0 overrides. */
+    previewLinks: z.object({ enabled: z.boolean().default(false) }).strict().default({ enabled: false }),
     seo: z.object({ defaultSocialImage: z.string().max(64).nullable().default(null), allowIndexing: z.boolean().default(true), robotsTxt: z.string().max(8000).nullable().default(null) }).strict().default({ defaultSocialImage: null, allowIndexing: true, robotsTxt: null }),
     ai: z
       .object({
@@ -94,6 +96,7 @@ export const settingsPatchSchema = z
     workflow: z.object({ selfApproval: z.boolean().optional() }).strict().optional(),
     allowedEmbedProviders: z.array(z.enum(EMBED_PROVIDER_KEYS)).optional(),
     tracking: trackingSchema.partial().optional(),
+    previewLinks: z.object({ enabled: z.boolean() }).strict().optional(),
     seo: z.object({ defaultSocialImage: z.string().max(64).nullable(), allowIndexing: z.boolean(), robotsTxt: z.string().max(8000).nullable() }).partial().strict().optional(),
     ai: z
       .object({

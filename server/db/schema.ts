@@ -613,3 +613,42 @@ export const pluginProposals = sqliteTable(
     uniqueIndex('plugin_proposals_one_pending').on(t.siteId, t.pluginId).where(sql`${t.status} = 'pending'`),
   ],
 )
+
+export const PREVIEW_LINK_SUBJECTS = ['page', 'change'] as const
+export type PreviewLinkSubject = (typeof PREVIEW_LINK_SUBJECTS)[number]
+
+/** One pinned draft version a preview link shows. Version rows never change, so the link shows exactly what was shared. */
+export interface PreviewLinkPin {
+  type: 'page' | 'site_part'
+  id: string
+  versionId: string
+  /** What was live when the link was made. If this moves, the draft has gone live (or been undone) and the link ends. */
+  publishedVersionId: string | null
+}
+
+/**
+ * A read-only link to pinned drafts, for someone with no builder sign-in (G12, docs/15-security.md#preview-links).
+ * Only the SHA-256 of the secret is stored; the link itself is shown once.
+ */
+export const previewLinks = sqliteTable(
+  'preview_links',
+  {
+    id: id(),
+    siteId: siteId(),
+    secretHash: text('secret_hash').notNull(),
+    /** First characters of the secret, so people can tell links apart. Not enough to open one. */
+    prefix: text('prefix').notNull(),
+    subjectType: text('subject_type', { enum: PREVIEW_LINK_SUBJECTS }).notNull(),
+    subjectId: text('subject_id').notNull(),
+    pinned: json<PreviewLinkPin[]>('pinned').notNull(),
+    label: text('label'),
+    createdBy: text('created_by').notNull().references(() => users.id),
+    createdAt: createdAt(),
+    expiresAt: text('expires_at').notNull(),
+    revokedAt: text('revoked_at'),
+    revokedBy: text('revoked_by'),
+    lastViewedAt: text('last_viewed_at'),
+    viewCount: integer('view_count').notNull().default(0),
+  },
+  (t) => [uniqueIndex('preview_links_secret_hash').on(t.secretHash), index('preview_links_subject').on(t.siteId, t.subjectType, t.subjectId)],
+)

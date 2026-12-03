@@ -44,6 +44,8 @@ const ACTIONS = {
   'media.delete': 'editor',
   /** The publish log (who published what). */
   'review.read': 'editor',
+  /** Make a read-only preview link to a page draft for someone with no sign-in (G12). Whoever can edit the page. */
+  'preview.share': 'publisher',
   'sitePart.edit': 'editor',
   'embed.read': 'publisher',
   'embed.manage': 'editor',

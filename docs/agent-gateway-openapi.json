@@ -5397,6 +5397,18 @@
                         },
                         "additionalProperties": false
                       },
+                      "previewLinks": {
+                        "type": "object",
+                        "properties": {
+                          "enabled": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "enabled"
+                        ],
+                        "additionalProperties": false
+                      },
                       "seo": {
                         "type": "object",
                         "properties": {

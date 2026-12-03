@@ -9,6 +9,19 @@ export default defineNuxtConfig({
   compatibilityDate: '2025-07-15',
   devtools: { enabled: true },
   modules: ['./modules/flowbite-vue.ts'],
+  hooks: {
+    // Multisite stage 6 (ADR 0021 Q1): every builder page also answers at /s/<slug>/…, for another site.
+    'pages:extend'(pages) {
+      type Page = (typeof pages)[number]
+      const prefix = (page: Page, top: boolean): Page => ({
+        ...page,
+        path: top ? `/s/:site${page.path === '/' ? '' : page.path}` : page.path,
+        name: page.name ? `site-${page.name}` : undefined,
+        children: page.children?.map((c) => prefix(c, false)),
+      })
+      for (const page of [...pages]) if (page.path !== '/login') pages.push(prefix(page, true))
+    },
+  },
   css: ['~/assets/css/main.css'],
   app: {
     head: {
@@ -34,6 +47,8 @@ export default defineNuxtConfig({
     '/brand/**': { ssr: false },
     '/templates/**': { ssr: false },
     '/settings/**': { ssr: false },
+    // Multisite stage 6: another site's builder, at /s/<slug>/… (the same pages, under a prefix).
+    '/s/**': { ssr: false },
   },
   runtimeConfig: {
     version: JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version as string,

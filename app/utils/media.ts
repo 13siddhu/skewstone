@@ -1,4 +1,5 @@
 import { ref } from 'vue'
+import { apiBase } from './site-scope'
 
 export interface MediaItem {
   id: string
@@ -38,7 +39,7 @@ export interface MediaDetails {
 }
 
 export function mediaFileUrl(id: string, name: string) {
-  return `/api/v1/media/${id}/files/${encodeURIComponent(name)}`
+  return `${apiBase()}/media/${id}/files/${encodeURIComponent(name)}`
 }
 
 /** Bumped when a crop is approved, so canvas images ask the server again. */
@@ -52,5 +53,5 @@ export function canvasImageUrl(id: string, width: number, ratio?: string | null)
   const q = new URLSearchParams({ w: String(width) })
   if (ratio) q.set('ratio', ratio)
   if (mediaVersion.value) q.set('v', String(mediaVersion.value))
-  return `/api/v1/media/${encodeURIComponent(id)}/view?${q.toString()}`
+  return `${apiBase()}/media/${encodeURIComponent(id)}/view?${q.toString()}`
 }

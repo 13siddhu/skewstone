@@ -15,6 +15,7 @@ import { openInstallDb, syncInstallFromSite } from '../../server/services/multis
 import { enableRolesFromInstall, setPrincipalSource, setSessionsRevokedListener, setUsersChangedListener } from '../../server/services/multisite/principal'
 import { addMember, provisionSite, sitesFor, sweepStuckProvisioning } from '../../server/services/multisite/sites'
 import { setMultisite } from '../../server/services/multisite/state'
+import { routeSiteRequest } from '../../server/services/multisite/route'
 import { revokeInstallSessionsFor } from '../../server/services/multisite/install-sessions'
 import { rebuildPublishedSite } from '../../server/services/publish'
 import { createFileReleaseWriter, readCurrentReleaseId } from '../../server/services/release'
@@ -74,6 +75,7 @@ function request(path: string, opts: { token?: string; method?: string; origin?:
   if (opts.origin) headers.origin = opts.origin
   const res = { statusCode: 200 } as ServerResponse
   const event = createEvent({ headers, url: path, method: opts.method ?? 'GET', socket: {} } as unknown as IncomingMessage, res)
+  routeSiteRequest(event)
   const body = siteMw(event) ?? authMw(event)
   return { event, body, status: res.statusCode, site: (event.context.site as SiteRuntime | undefined)?.siteId, actor: event.context.actor as { role: string } | undefined }
 }
@@ -129,6 +131,15 @@ describe('one sign-in across sites (gates 4 and 11)', () => {
     expect(hidden.actor).toBeUndefined()
     expect(request('/api/v1/s/harbour/pages').status).toBe(404)
     expect(request('/api/v1/s/nowhere/pages', { token }).status).toBe(404)
+  })
+
+  it('serves the builder app for /s/<slug> pages, but leaves preview-host /s/ links to the preview route', () => {
+    expect(request('/s/harbour/pages').event.path).toBe('/pages')
+    const res = { statusCode: 200 } as ServerResponse
+    const preview = createEvent({ headers: { 'x-skewstone-surface': 'preview' }, url: '/s/abc123', method: 'GET', socket: {} } as unknown as IncomingMessage, res)
+    routeSiteRequest(preview)
+    siteMw(preview)
+    expect(preview.path).toBe('/s/abc123')
   })
 
   it('writes under /api/v1/s/<slug> need the builder Origin', () => {

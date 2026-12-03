@@ -1,4 +1,6 @@
-// Browser client for /api/v1. The session cookie is sent automatically; the browser sets Origin on writes.
+import { apiBase } from './site-scope'
+
+// Browser client for /api/v1 (or /api/v1/s/<slug> when the builder is showing another site). The session cookie is sent automatically; the browser sets Origin on writes.
 export class ApiError extends Error {
   constructor(
     readonly status: number,
@@ -13,7 +15,7 @@ export class ApiError extends Error {
 
 export async function api<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
   const method = init.method ?? 'GET'
-  const res = await fetch(`/api/v1${path}`, {
+  const res = await fetch(`${apiBase(path)}${path}`, {
     method,
     credentials: 'include',
     headers: {
@@ -33,7 +35,7 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
 export async function apiUpload<T>(path: string, file: File): Promise<T> {
   const form = new FormData()
   form.append('file', file)
-  const res = await fetch(`/api/v1${path}`, {
+  const res = await fetch(`${apiBase(path)}${path}`, {
     method: 'POST',
     credentials: 'include',
     headers: { Accept: 'application/json' },

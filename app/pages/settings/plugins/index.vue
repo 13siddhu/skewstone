@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { api, ApiError } from '../../../utils/api'
+import { apiBase } from '../../../utils/site-scope'
 import SettingsNav from '../../../components/settings/SettingsNav.vue'
 import { pluginActions } from '../../../utils/plugin-actions'
 
@@ -188,7 +189,7 @@ async function addPlugin() {
     const form = new FormData()
     form.append('archive', archiveFile.value)
     if (signatureFile.value) form.append('signature', signatureFile.value)
-    const res = await fetch('/api/v1/plugins', { method: 'POST', credentials: 'include', headers: { Accept: 'application/json' }, body: form })
+    const res = await fetch(`${apiBase('/plugins')}/plugins`, { method: 'POST', credentials: 'include', headers: { Accept: 'application/json' }, body: form })
     const data = (await res.json().catch(() => ({}))) as Record<string, unknown>
     if (!res.ok) {
       const err = (data.error ?? {}) as Record<string, unknown>

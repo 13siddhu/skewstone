@@ -1,9 +1,13 @@
+import { ApiError } from '../utils/api'
+
 export default defineNuxtRouteMiddleware(async (to) => {
   const { user, loaded, load } = useSession()
   if (!loaded.value) {
     try {
       await load()
-    } catch {
+    } catch (error) {
+      // Not a member of the site in the address (multisite): go to the sites you can open.
+      if (error instanceof ApiError && error.status === 404 && typeof to.params.site === 'string') return navigateTo('/pages', { external: true })
       if (to.path !== '/login') return navigateTo({ path: '/login', query: { next: to.fullPath } })
       return
     }

@@ -577,7 +577,7 @@ export const ADMIN_OPERATIONS: Operation[] = [
     }).strict(),
     run: (ctx, agent, input) => saveComponentSettings(ctx, actorOf(agent), input.type, { css: input.css, defaults: input.defaults }),
     summary: 'Style a section type site-wide, or set its defaults for new sections.',
-    what: 'As Settings, Section types. CSS is checked and scoped to the type. Defaults must pass its schema; existing sections keep their props.',
+    what: 'As the Sections screen. CSS is checked and scoped to the type. Defaults must pass its schema; existing sections keep their props.',
     use: 'Restyle all sections of a type.', not: 'One section (set_block_css).', effect: 'LIVE when CSS changes: public pages are rebuilt.', returns: 'Saved `css`, `defaults`, `rebuilding`.',
     example: { type: 'Quote', css: 'blockquote { font-style: italic; }', reason: 'The owner asked for italic quotes.' },
   }),

@@ -117,7 +117,7 @@ The editor canvas prefixes that same sheet with `.sb-canvas` (`app/utils/theme-c
 
 ## Section types
 
-Settings, Section types (editor and up; agents: `set_component_style`, and `list_components` shows `site_css` and `site_defaults`) keeps two things per section type, core or plugin, in `component_settings` in the site database:
+Sections in the main menu (`/sections`; the old Settings address redirects there; editor and up; agents: `set_component_style`, and `list_components` shows `site_css` and `site_defaults`) keeps two things per section type, core or plugin, in `component_settings` in the site database:
 
 - **CSS** for every section of that type, checked like custom CSS (4,096 bytes per type; a page carries at most 8,192 bytes of it). Core types are scoped to `[data-sb-type="Quote"]`; that attribute is drawn only when the type has CSS, so other pages stay byte-identical. Plugin types use their `data-sb-plugin` hook. The editor shows a live preview. Saving re-renders the live site. Each release pins the CSS (`componentCss` in the manifest), and a site rollback puts it back.
 - **Defaults**: props laid over the type's sample when a section is added (the page editor and agent `add_component` and `create_page`). They must name the type's fields and pass its schema. Existing sections keep their props.

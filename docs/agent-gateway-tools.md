@@ -2205,7 +2205,7 @@ Group: design. Kind: manage. REST: `POST /agent/v1/manage/components/style`.
 ### Description sent to the AI
 
 ```text
-Style a section type site-wide, or set its defaults for new sections. As Settings, Section types. CSS is checked and scoped to the type. Defaults must pass its schema; existing sections keep their props.
+Style a section type site-wide, or set its defaults for new sections. As the Sections screen. CSS is checked and scoped to the type. Defaults must pass its schema; existing sections keep their props.
 Use when: Restyle all sections of a type.
 Not when: One section (set_block_css).
 Effect: LIVE when CSS changes: public pages are rebuilt.

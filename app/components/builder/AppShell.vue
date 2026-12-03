@@ -74,6 +74,7 @@ const groups = computed(() => {
       items: [
         { to: '/pages', label: 'Pages', icon: 'pages', show: can(actor, 'page.read') },
         { to: '/site-parts', label: 'Site parts', icon: 'parts', show: can(actor, 'sitePart.edit') },
+        { to: '/sections', label: 'Sections', icon: 'list', show: can(actor, 'template.edit') },
         { to: '/media', label: 'Media', icon: 'media', show: can(actor, 'media.upload') },
         { to: '/forms', label: 'Forms and embeds', icon: 'forms', show: can(actor, 'embed.manage') },
       ],

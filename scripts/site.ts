@@ -2,6 +2,9 @@
 // Multisite stage 7 (ADR 0025): site tools for an install with install.db.
 //
 //   npx tsx scripts/site.ts import --from <dir> --slug <slug> [--name <name>] [--source-key-file <file>]
+//   npx tsx scripts/site.ts create --template riverside --slug <slug> --admin-email <email> [--name <name>] [--admin-url <url>]
+//
+// `create` makes a new site from a site template (stage 8). The first admin must already have an account here.
 //
 // <dir> is a COPY of a standalone install's data: data/sitebuilder.db (or sitebuilder.db), media/ and site/. Never point
 // it at a live directory. This install's paths and key come from the usual env (SITEBUILDER_INSTALL_DB,
@@ -14,6 +17,7 @@ import { loadMigrationsFromDir } from '../server/db/migrations-fs'
 import { secretKeyFromEnv } from '../server/services/auth'
 import { importSite } from '../server/services/multisite/import'
 import { openInstallDb } from '../server/services/multisite/phase1'
+import { provisionFromTemplate } from '../server/services/multisite/site-templates'
 import { SitePool } from '../server/services/site-pool'
 
 function arg(flag: string): string | undefined {
@@ -25,6 +29,27 @@ const [cmd] = process.argv.slice(2)
 const from = arg('--from')
 const slug = arg('--slug')
 const installPath = process.env.SITEBUILDER_INSTALL_DB
+if (cmd === 'create') {
+  const template = arg('--template')
+  const email = arg('--admin-email')?.trim().toLowerCase()
+  if (!template || !slug || !email || !installPath) {
+    console.log('Usage: SITEBUILDER_INSTALL_DB=… npx tsx scripts/site.ts create --template riverside --slug <slug> --admin-email <email> [--name <name>] [--admin-url <url>]')
+    process.exit(1)
+  }
+  const dataRoot = process.env.SITEBUILDER_SITES_DATA_ROOT ?? dirname(installPath)
+  const install = openInstallDb(installPath)
+  const pool = new SitePool({ cap: 4, dataRoot, migrations: loadMigrationsFromDir, legacy: () => null })
+  try {
+    const who = install.prepare("SELECT id FROM identities WHERE lower(email) = ? AND status = 'active'").get(email) as { id: string } | undefined
+    if (!who) throw new Error('No active account with that email on this install.')
+    const r = await provisionFromTemplate(install, pool, dataRoot, { template, slug, name: arg('--name'), adminIdentityId: who.id, rootDomain: process.env.SITEBUILDER_SITES_ROOT_DOMAIN ?? null, adminUrl: arg('--admin-url') })
+    console.log(JSON.stringify(r))
+  } finally {
+    pool.closeAll()
+    install.close()
+  }
+  process.exit(0)
+}
 if (cmd !== 'import' || !from || !slug || !installPath) {
   console.log('Usage: SITEBUILDER_INSTALL_DB=… npx tsx scripts/site.ts import --from <copy dir> --slug <slug> [--name <name>] [--source-key-file <file>]')
   process.exit(cmd === 'import' ? 1 : 0)

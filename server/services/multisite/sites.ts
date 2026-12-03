@@ -28,6 +28,8 @@ export interface ProvisionInput {
   /** The identity that becomes the first admin (must exist in install.db). */
   adminIdentityId: string
   rootDomain?: string | null
+  /** Seed the starter page types (default). A site template that brings its own page types turns this off. */
+  starterTemplates?: boolean
 }
 
 function iso(now: () => Date): string {
@@ -118,7 +120,7 @@ export function provisionSite(install: Database.Database, pool: SitePool, dataRo
     const ctx = rt.ctx(now)
     createSite(ctx, { id: siteId, name: input.name.trim() })
     addMember(install, pool, siteId, admin.id, 'admin', { now })
-    for (const [key, rules] of Object.entries(STARTER_TEMPLATES)) createTemplate(ctx, key, rules, admin.id)
+    if (input.starterTemplates !== false) for (const [key, rules] of Object.entries(STARTER_TEMPLATES)) createTemplate(ctx, key, rules, admin.id)
     const version = (rt.handle.sqlite.prepare('SELECT name FROM __migrations ORDER BY name DESC LIMIT 1').get() as { name: string } | undefined)?.name
     if (version) install.prepare(`INSERT OR REPLACE INTO schema_versions (site_id, schema_version, migrated_at) VALUES (?, ?, ?)`).run(siteId, version, iso(now))
     if (input.rootDomain) ensureBuiltinDomain(install, siteId, { rootDomain: input.rootDomain, now })
@@ -131,7 +133,7 @@ export function provisionSite(install: Database.Database, pool: SitePool, dataRo
   }
 }
 
-function discardSite(install: Database.Database, pool: SitePool, dataRoot: string, siteId: string, slug: string, now: () => Date): void {
+export function discardSite(install: Database.Database, pool: SitePool, dataRoot: string, siteId: string, slug: string, now: () => Date): void {
   pool.close(siteId)
   const dir = v2SitePaths(dataRoot, siteId).root
   if (existsSync(dir)) rmSync(dir, { recursive: true, force: true })

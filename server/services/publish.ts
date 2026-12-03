@@ -3,8 +3,8 @@
 import { and, desc, eq, isNotNull, ne } from 'drizzle-orm'
 import { newId } from '../../shared/ids'
 import { can } from '../../shared/roles'
-import { brandPacks, pages, plugins, redirects, releases, reviews, siteParts, sites, templates, versions, type ReleaseManifest } from '../db/schema'
-import { effectiveBundleId } from './plugins/load'
+import { brandPacks, pages, pluginSettings, plugins, redirects, releases, reviews, siteParts, sites, templates, versions, type PinnedPluginSettings, type ReleaseManifest } from '../db/schema'
+import { applyPluginRegistry, effectiveBundleId } from './plugins/load'
 import { aliasesFromRedirects, collectLinkedPageIds, pageIdByPath, pathAliases } from '../../shared/internal-links'
 import { migratePageDoc } from '../../shared/page'
 import { migrateSitePartDoc } from '../../shared/site-parts'
@@ -158,7 +158,8 @@ export function createPublishHandler(writer: ReleaseWriter = noopReleaseWriter):
       stampTemplates(ctx, manifest, review?.targetType === 'template' ? { id: review.targetId, versionId: review.versionId } : undefined)
       stampLinkedPageIds(ctx, manifest, previousManifest)
       // Compare only pluginBundleId. Absence means no plugins. Do not compare bundleId (historical value 'dev').
-      if (syncPluginBundleId(ctx, manifest)) {
+      const bundleChanged = syncPluginBundleId(ctx, manifest)
+      if (stampPluginSettings(ctx, manifest) || bundleChanged) {
         changedPageIds = uniqueIds([...changedPageIds, ...Object.keys(manifest.pages)])
         purgeTags = ['shell']
       }
@@ -304,7 +305,8 @@ export async function rollbackSite(ctx: ServiceCtx, actor: ActingAs, targetRelea
 
   await writer.switchCurrent(target.id)
 
-  return inTx(ctx, () => {
+  let pluginsChanged = false
+  const result = inTx(ctx, () => {
     const id = newId('release', ctx.now().getTime())
     if (prev) ctx.db.update(releases).set({ state: 'superseded' }).where(eq(releases.id, prev.id)).run()
     ctx.db
@@ -356,11 +358,15 @@ export async function rollbackSite(ctx: ServiceCtx, actor: ActingAs, targetRelea
         ctx.db.update(templates).set({ publishedVersionId: versionId, label, workflowState: state, updatedAt: iso(ctx) }).where(eq(templates.id, row.id)).run()
       }
     }
+    if (target.manifest.pluginSettings) pluginsChanged = restorePluginSettings(ctx, actor, target.manifest.pluginSettings)
     audit(ctx, actor, 'site.rolled_back', { type: 'release', id: target.id }, { newReleaseId: id, reason })
     enqueueJob(ctx, 'purge_cache', { tags: ['shell'] })
     notify(ctx, usersWithRoles(ctx, ['admin']), 'emergency_rollback', `The site was rolled back by an admin: ${reason}`, { type: 'release', id })
     return { releaseId: id }
   })
+  // The release folder already has the pinned CSS; reload the runtimes so the next publish renders with it too.
+  if (pluginsChanged) await applyPluginRegistry(ctx)
+  return result
 }
 
 /** Pages that have a live version, for sitemaps and checks. */
@@ -397,6 +403,46 @@ export function syncPluginBundleId(ctx: ServiceCtx, manifest: ReleaseManifest): 
   return prev !== next
 }
 
+/**
+ * Pin each enabled plugin's site settings and CSS on the release, like brandVersionId, so a rollback can put them back.
+ * Returns true when they differ from the previous release's pin; then every page is re-rendered so the release matches
+ * its pin. A previous release without a pin (made before this field) counts as unchanged.
+ */
+export function stampPluginSettings(ctx: ServiceCtx, manifest: ReleaseManifest): boolean {
+  const enabled = ctx.db
+    .select({ pluginId: plugins.pluginId })
+    .from(plugins)
+    .where(and(eq(plugins.siteId, ctx.siteId), eq(plugins.status, 'enabled')))
+    .all()
+    .map((row) => row.pluginId)
+    .sort()
+  const saved = new Map(ctx.db.select().from(pluginSettings).where(eq(pluginSettings.siteId, ctx.siteId)).all().map((row) => [row.pluginId, row]))
+  const next: Record<string, PinnedPluginSettings> = {}
+  for (const pluginId of enabled) {
+    const row = saved.get(pluginId)
+    const doc = row?.doc && typeof row.doc === 'object' && !Array.isArray(row.doc) ? row.doc : {}
+    next[pluginId] = { doc, css: row?.css || null }
+  }
+  const prev = manifest.pluginSettings
+  manifest.pluginSettings = next
+  return prev !== undefined && JSON.stringify(prev) !== JSON.stringify(next)
+}
+
+/** Put plugin_settings back to a release's pin. Plugins the pin does not name keep their settings. Inside a transaction. */
+function restorePluginSettings(ctx: ServiceCtx, actor: ActingAs, pin: Record<string, PinnedPluginSettings>): boolean {
+  let changed = false
+  for (const [pluginId, want] of Object.entries(pin)) {
+    const where = and(eq(pluginSettings.siteId, ctx.siteId), eq(pluginSettings.pluginId, pluginId))
+    const row = ctx.db.select().from(pluginSettings).where(where).get()
+    const doc = row?.doc && typeof row.doc === 'object' && !Array.isArray(row.doc) ? row.doc : {}
+    if (JSON.stringify(doc) === JSON.stringify(want.doc) && (row?.css || null) === want.css) continue
+    changed = true
+    if (row) ctx.db.update(pluginSettings).set({ doc: want.doc, css: want.css, updatedAt: iso(ctx), updatedBy: actor.id }).where(where).run()
+    else ctx.db.insert(pluginSettings).values({ siteId: ctx.siteId, pluginId, doc: want.doc, css: want.css, updatedAt: iso(ctx), updatedBy: actor.id }).run()
+  }
+  return changed
+}
+
 /** Rebuild every live page into a new release. Used after restore, and later for "re-render the whole site". */
 export async function rebuildPublishedSite(ctx: ServiceCtx, writer: ReleaseWriter, actor: ActingAs | 'system' = 'system') {
   const prev = currentRelease(ctx)
@@ -417,6 +463,7 @@ export async function rebuildPublishedSite(ctx: ServiceCtx, writer: ReleaseWrite
   stampTemplates(ctx, manifest)
   stampLinkedPageIds(ctx, manifest, prev?.manifest)
   syncPluginBundleId(ctx, manifest)
+  stampPluginSettings(ctx, manifest)
   const releaseId = newId('release', ctx.now().getTime())
   const changedPageIds = Object.keys(manifest.pages)
   const createdBy = actor === 'system' ? 'system' : actor.id

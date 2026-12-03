@@ -30,6 +30,8 @@ Computed fields are a closed set: `percent`, `svg-scale`, `money`, `add`, `subtr
 
 Plugin CSS is checked by the same sanitiser as site CSS. No `@import`, no `url(` except a site media path or a small data image, no `expression`, no `javascript:`. Class and element selectors are scoped to the block when the page is drawn. The page keeps an 8,192 byte reserve for plugin CSS. See [11-theming.md](https://github.com/unkn0wn1/skewstone/blob/main/docs/11-theming.md).
 
+Each release pins every enabled plugin's site settings and CSS (`pluginSettings` in the release manifest), like the brand version. If they changed since the last release, the next publish re-renders every page. A site rollback puts them back as they were in that release; releases from before the pin leave them alone.
+
 ## Migrations
 
 A migration is a list of `rename`, `delete` and `set` steps, keyed by block type and old version. It is required only when `v` is greater than 1. The official packages are version 1 and have none. A downgrade is refused.

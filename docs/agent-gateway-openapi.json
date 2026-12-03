@@ -8078,6 +8078,231 @@
         ]
       }
     },
+    "/manage/plugins/scaffold": {
+      "post": {
+        "operationId": "scaffold_plugin",
+        "summary": "Start a new plugin: returns the files of a minimal, valid package.",
+        "description": "Start a new plugin: returns the files of a minimal, valid package. Same files as npx create-skewstone-plugin. Saves nothing.\nUse when: No installed or repository plugin does what is wanted.\nNot when: One already does.\nEffect: Nothing changes. Safe to call at any time.\nWho: Read-only tokens too.\nReturns: `files` (path to text). Edit, validate_plugin, then install_plugin.\nExample: {\"plugin_id\":\"acme-note\",\"block\":\"Note\",\"category\":\"Text\"}",
+        "tags": [
+          "Read"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`files` (path to text). Edit, validate_plugin, then install_plugin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        },
+        "x-example-input": {
+          "plugin_id": "acme-note",
+          "block": "Note",
+          "category": "Text"
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "plugin_id": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9-]{1,31}$",
+                    "description": "New package id: a letter, then lowercase letters, numbers or hyphens.",
+                    "examples": [
+                      "acme-note"
+                    ]
+                  },
+                  "name": {
+                    "description": "Display name.",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 60
+                  },
+                  "block": {
+                    "description": "Block type, capitalised. Default Note.",
+                    "type": "string",
+                    "pattern": "^[A-Z][A-Za-z0-9]{0,39}$"
+                  },
+                  "label": {
+                    "description": "Add-panel label.",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40
+                  },
+                  "category": {
+                    "description": "Add-panel category. Default Text.",
+                    "type": "string",
+                    "enum": [
+                      "Headers",
+                      "Text",
+                      "Media",
+                      "Lists",
+                      "Calls to action",
+                      "Embeds"
+                    ]
+                  },
+                  "heading": {
+                    "description": "Optional Add-panel heading of its own.",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 24
+                  },
+                  "description": {
+                    "description": "One line for people and agents.",
+                    "type": "string",
+                    "maxLength": 200
+                  }
+                },
+                "required": [
+                  "plugin_id"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "plugin_id": "acme-note",
+                "block": "Note",
+                "category": "Text"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/manage/plugins/validate": {
+      "post": {
+        "operationId": "validate_plugin",
+        "summary": "Check plugin files without installing them.",
+        "description": "Check plugin files without installing them. The checks and test render install runs. Saves nothing; never signs.\nUse when: After scaffold_plugin or an edit.\nNot when: Installing now (install_plugin checks too).\nEffect: Nothing changes. Safe to call at any time.\nWho: Read-only tokens too.\nReturns: `ok`, then `issues` or `pluginId`, `version`, `blocks`.\nExample: {\"files\":{\"plugin.json\":\"{\\\"id\\\":\\\"acme-note\\\"}\",\"note.html\":\"<p>Hi</p>\"}}",
+        "tags": [
+          "Read"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`ok`, then `issues` or `pluginId`, `version`, `blocks`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        },
+        "x-example-input": {
+          "files": {
+            "plugin.json": "{\"id\":\"acme-note\"}",
+            "note.html": "<p>Hi</p>"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "files": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 120
+                    },
+                    "additionalProperties": {
+                      "type": "string",
+                      "maxLength": 524288
+                    },
+                    "description": "Text files for one plugin, keyed by path inside the package. Only .json, .html, .css, .svg. At most 32 files and 512 KiB. Include plugin.json.",
+                    "examples": [
+                      {
+                        "plugin.json": "{\"id\":\"acme-note\"}",
+                        "note.html": "<section>Hello</section>"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "files"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "files": {
+                  "plugin.json": "{\"id\":\"acme-note\"}",
+                  "note.html": "<p>Hi</p>"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/manage/plugins/install": {
       "post": {
         "operationId": "install_plugin",

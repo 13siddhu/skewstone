@@ -1,0 +1,30 @@
+{
+  "name": "create-skewstone-plugin",
+  "version": "0.1.0",
+  "description": "Scaffold, check and pack a Skewstone plugin (declarative blocks). Never signs.",
+  "license": "MIT",
+  "author": "Spencer Hardy <spence.hardy@gmail.com>",
+  "type": "module",
+  "bin": {
+    "create-skewstone-plugin": "dist/cli.mjs"
+  },
+  "files": [
+    "dist/cli.mjs",
+    "dist/cli.mjs.LEGAL.txt",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/unkn0wn1/skewstone.git",
+    "directory": "packages/create-skewstone-plugin"
+  },
+  "keywords": ["skewstone", "plugin", "scaffold", "create"],
+  "scripts": {
+    "build": "node build.mjs",
+    "prepublishOnly": "node build.mjs"
+  }
+}

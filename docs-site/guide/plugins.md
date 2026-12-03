@@ -16,6 +16,8 @@ The product name is Skewstone. The repository, the package format and the signat
 
 A block has a capitalised `type`, a version `v` starting at 1, a label, a category, a props schema, a template path, an example that matches the props, and an optional CSS path. `money: true` marks a block that shows an amount, so the block is labelled as one that shows an amount (nothing treats it differently for agents). `agent.writable`, `agentNever` and a short `describe` (200 characters at most) are the author's advice to an agent. They are shown to it as a hint ("not enforced, just good practice") and never refuse anything: an agent token has exactly its owner's access to plugin blocks.
 
+A block may also set `heading`, its own Add-panel heading (letters, numbers, spaces, `&` or `-`, up to 24 characters). `category` is still one of the six, and is used wherever headings are not shown. `heading` needs core 0.1.1, so a package that uses it must set `sitebuilder` to a range that leaves 0.1.0 out, such as `>=0.1.1 <0.2.0`. Validation refuses it otherwise, because an older core rejects the unknown key. In the page editor, headings fold open and closed. The built-in ones come first (Headers, Text, Media, Lists, Calls to action, Embeds), then plugin headings A to Z.
+
 The stored type is `plugin-id/BlockType`. The official gift package is `gift-tiers` with block type `Tiers`, stored as `gift-tiers/Tiers`. That is a new plugin. It is not the core Gift picker.
 
 ## Templates
@@ -31,6 +33,10 @@ Plugin CSS is checked by the same sanitiser as site CSS. No `@import`, no `url(`
 ## Migrations
 
 A migration is a list of `rename`, `delete` and `set` steps, keyed by block type and old version. It is required only when `v` is greater than 1. The official packages are version 1 and have none. A downgrade is refused.
+
+## Start a plugin
+
+`npm run create-plugin -- <dir> --block Note --category Text` (or, once published, `npx create-skewstone-plugin <dir>`) writes a minimal package: `plugin.json`, a template, CSS and a README. `npm run plugin-check -- <dir> --pack out.tgz` runs the manifest, template and CSS checks and packs the archive; the full test render runs at install. Agents use `scaffold_plugin` and `validate_plugin` (the same scaffold and checks, plus the install test render). Neither signs: the result installs as Self-installed.
 
 ## Pack and sign
 

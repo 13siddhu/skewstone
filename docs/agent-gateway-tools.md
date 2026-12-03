@@ -137,6 +137,8 @@ MCP `tools/list` shows the content group by default, plus `load_tools` (full des
 | [`make_page_type_live`](#make_page_type_live) | design | manage | `POST /agent/v1/manage/page-types/publish` | Publish a page type draft. |
 | [`list_plugins`](#list_plugins) | plugins | read | `GET /agent/v1/manage/plugins` | List installed plugins, their trust label, settings, site CSS and any waiting proposals. |
 | [`list_plugin_repository`](#list_plugin_repository) | plugins | read | `GET /agent/v1/manage/plugins/repository` | List the plugins offered by the official plugin repository. |
+| [`scaffold_plugin`](#scaffold_plugin) | plugins | read | `POST /agent/v1/manage/plugins/scaffold` | Start a new plugin: returns the files of a minimal, valid package. |
+| [`validate_plugin`](#validate_plugin) | plugins | read | `POST /agent/v1/manage/plugins/validate` | Check plugin files without installing them. |
 | [`install_plugin`](#install_plugin) | plugins | manage | `POST /agent/v1/manage/plugins/install` | Install a declarative plugin from text files, as a self-installed plugin. |
 | [`install_plugin_from_repository`](#install_plugin_from_repository) | plugins | manage | `POST /agent/v1/manage/plugins/install-from-repository` | Install a plugin from the signed plugin repository. |
 | [`set_plugin_enabled`](#set_plugin_enabled) | plugins | manage | `POST /agent/v1/manage/plugins/enabled` | Turn a plugin on or off. |
@@ -1973,6 +1975,60 @@ Effect: Nothing changes. Safe to call at any time.
 Who: Read-only tokens too.
 Returns: `repo`, `plugins`.
 Example: {}
+```
+
+## scaffold_plugin
+
+**Start a new plugin: returns the files of a minimal, valid package.**
+
+Group: plugins. Kind: read. REST: `POST /agent/v1/manage/plugins/scaffold`.
+
+### Inputs
+
+| Field | Type | Required | Meaning |
+| --- | --- | --- | --- |
+| `plugin_id` | string | yes | New package id: a letter, then lowercase letters, numbers or hyphens. |
+| `name` | string (max 60 chars) | no | Display name. |
+| `block` | string | no | Block type, capitalised. Default Note. |
+| `label` | string (max 40 chars) | no | Add-panel label. |
+| `category` | one of "Headers", "Text", "Media", "Lists", "Calls to action", "Embeds" | no | Add-panel category. Default Text. |
+| `heading` | string (max 24 chars) | no | Optional Add-panel heading of its own. |
+| `description` | string (max 200 chars) | no | One line for people and agents. |
+
+### Description sent to the AI
+
+```text
+Start a new plugin: returns the files of a minimal, valid package. Same files as npx create-skewstone-plugin. Saves nothing.
+Use when: No installed or repository plugin does what is wanted.
+Not when: One already does.
+Effect: Nothing changes. Safe to call at any time.
+Who: Read-only tokens too.
+Returns: `files` (path to text). Edit, validate_plugin, then install_plugin.
+Example: {"plugin_id":"acme-note","block":"Note","category":"Text"}
+```
+
+## validate_plugin
+
+**Check plugin files without installing them.**
+
+Group: plugins. Kind: read. REST: `POST /agent/v1/manage/plugins/validate`.
+
+### Inputs
+
+| Field | Type | Required | Meaning |
+| --- | --- | --- | --- |
+| `files` | object | yes | Text files for one plugin, keyed by path inside the package. Only .json, .html, .css, .svg. At most 32 files and 512 KiB. Include plugin.json. |
+
+### Description sent to the AI
+
+```text
+Check plugin files without installing them. The checks and test render install runs. Saves nothing; never signs.
+Use when: After scaffold_plugin or an edit.
+Not when: Installing now (install_plugin checks too).
+Effect: Nothing changes. Safe to call at any time.
+Who: Read-only tokens too.
+Returns: `ok`, then `issues` or `pluginId`, `version`, `blocks`.
+Example: {"files":{"plugin.json":"{\"id\":\"acme-note\"}","note.html":"<p>Hi</p>"}}
 ```
 
 ## install_plugin

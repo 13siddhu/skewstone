@@ -4,7 +4,7 @@ title: Tools
 
 # Agent tools
 
-Generated from `docs/agent-gateway-tools.md`. This reference lists **97** tools. The count is produced by the generator.
+Generated from `docs/agent-gateway-tools.md`. This reference lists **99** tools. The count is produced by the generator.
 
 | Tool | Kind | REST | What it does |
 | --- | --- | --- | --- |
@@ -74,6 +74,8 @@ Generated from `docs/agent-gateway-tools.md`. This reference lists **97** tools.
 | `make_page_type_live` | design | manage | `POST /agent/v1/manage/page-types/publish` | Publish a page type draft. |
 | `list_plugins` | plugins | read | `GET /agent/v1/manage/plugins` | List installed plugins, their trust label, settings, site CSS and any waiting proposals. |
 | `list_plugin_repository` | plugins | read | `GET /agent/v1/manage/plugins/repository` | List the plugins offered by the official plugin repository. |
+| `scaffold_plugin` | plugins | read | `POST /agent/v1/manage/plugins/scaffold` | Start a new plugin: returns the files of a minimal, valid package. |
+| `validate_plugin` | plugins | read | `POST /agent/v1/manage/plugins/validate` | Check plugin files without installing them. |
 | `install_plugin` | plugins | manage | `POST /agent/v1/manage/plugins/install` | Install a declarative plugin from text files, as a self-installed plugin. |
 | `install_plugin_from_repository` | plugins | manage | `POST /agent/v1/manage/plugins/install-from-repository` | Install a plugin from the signed plugin repository. |
 | `set_plugin_enabled` | plugins | manage | `POST /agent/v1/manage/plugins/enabled` | Turn a plugin on or off. |

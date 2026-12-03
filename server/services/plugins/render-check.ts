@@ -4,7 +4,8 @@ import { sanitizeCss } from '../../../shared/css/sanitize'
 import { emptyPageDoc } from '../../../shared/page'
 import type { PluginBlock, PluginManifest } from '../../../shared/plugins/manifest'
 import { compileObjectSchema } from '../../../shared/plugins/schema-subset'
-import { compileTemplate, TemplateRejected, type TemplateSetting } from '../../../shared/plugins/template'
+import { compileTemplate, TemplateRejected } from '../../../shared/plugins/template'
+import { settingInfo } from '../../../shared/plugins/check'
 import type { SiteRenderContext } from '../render'
 import { renderPageHtml } from '../render'
 import type { PluginBlockRuntime } from './runtime'
@@ -41,25 +42,6 @@ function decodeUtf8(bytes: Buffer): string | null {
 
 function fileBytes(files: RenderCheckInput['files'], path: string): Buffer | null {
   return files.find((file) => file.path === path)?.bytes ?? null
-}
-
-function settingInfo(manifest: PluginManifest): { values: Record<string, unknown>; kinds: TemplateSetting[] } {
-  const values: Record<string, unknown> = {}
-  const kinds: TemplateSetting[] = []
-  if (!manifest.settings) return { values, kinds }
-  const compiled = compileObjectSchema(manifest.settings, { path: 'settings', mode: 'settings' })
-  for (const field of compiled.settingsFields) {
-    if (field.hasDefault) values[field.key] = field.defaultValue
-  }
-  const rawFields = manifest.settings && typeof manifest.settings === 'object' ? (manifest.settings as { fields?: unknown }).fields : undefined
-  if (rawFields && typeof rawFields === 'object') {
-    for (const [name, field] of Object.entries(rawFields)) {
-      if (!field || typeof field !== 'object') continue
-      const type = (field as { type?: unknown }).type
-      if (type === 'string' || type === 'number' || type === 'boolean' || type === 'enum') kinds.push({ name, type })
-    }
-  }
-  return { values, kinds }
 }
 
 function checkFailure(error: unknown, templatePath: string, cssPath: string | undefined): RenderCheckResult {

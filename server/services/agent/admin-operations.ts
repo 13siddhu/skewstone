@@ -25,7 +25,9 @@ import { editBrand, getBrand, listBrandVersions } from '../brand'
 import { publishBrand, publishTemplate } from '../publish-now'
 import { createTemplateDraft, editTemplate, getTemplate, listTemplates } from '../templates'
 import { approvePlugin, disablePlugin, enablePlugin, listPlugins, rejectPluginProposal, removePluginData, savePluginCss, savePluginSettings, uninstallPlugin } from '../plugins/lifecycle'
-import { installPluginArchive } from '../plugins/install'
+import { installPluginArchive, preparePluginArchive } from '../plugins/install'
+import { checkPluginFiles } from '../../../shared/plugins/check'
+import { SCAFFOLD_CATEGORIES, scaffoldPlugin } from '../../../shared/plugins/scaffold'
 import { installFromRepository, listRepository, RepoError } from '../plugins/repository'
 import { packFiles } from '../plugins/pack-files'
 import { createRedirect, deleteRedirect, listRedirects } from '../redirects'
@@ -479,6 +481,46 @@ export const ADMIN_OPERATIONS: Operation[] = [
     run: async (_ctx, agent, input) => { need(agent, 'plugin.install', 'install plugins'); try { return await listRepository(input.repo_url) } catch (e) { return wantsRepo(e) } },
     summary: 'List the plugins offered by the official plugin repository.', what: 'Fetches the signed repository index and lists plugins and versions you can install.',
     use: 'The person asks what plugins are available.', not: 'You have a package of your own files (install_plugin).', returns: '`repo`, `plugins`.', example: {},
+  }),
+  m({
+    name: 'scaffold_plugin', action: 'manage_plugins', read: true, method: 'POST', path: '/manage/plugins/scaffold',
+    input: z.object({
+      plugin_id: z.string().regex(/^[a-z][a-z0-9-]{1,31}$/).meta({ description: 'New package id: a letter, then lowercase letters, numbers or hyphens.', examples: ['acme-note'] }),
+      name: z.string().trim().min(1).max(60).optional().meta({ description: 'Display name.' }),
+      block: z.string().regex(/^[A-Z][A-Za-z0-9]{0,39}$/).optional().meta({ description: 'Block type, capitalised. Default Note.' }),
+      label: z.string().trim().min(1).max(40).optional().meta({ description: 'Add-panel label.' }),
+      category: z.enum(SCAFFOLD_CATEGORIES).optional().meta({ description: 'Add-panel category. Default Text.' }),
+      heading: z.string().trim().min(1).max(24).optional().meta({ description: 'Optional Add-panel heading of its own.' }),
+      description: z.string().trim().max(200).optional().meta({ description: 'One line for people and agents.' }),
+    }).strict(),
+    run: (_ctx, agent, input) => {
+      need(agent, 'plugin.install', 'make plugins')
+      return { files: scaffoldPlugin({ id: input.plugin_id, name: input.name, block: input.block, label: input.label, category: input.category, heading: input.heading, description: input.description }) }
+    },
+    summary: 'Start a new plugin: returns the files of a minimal, valid package.',
+    what: 'Same files as npx create-skewstone-plugin. Saves nothing.',
+    use: 'No installed or repository plugin does what is wanted.', not: 'One already does.',
+    returns: '`files` (path to text). Edit, validate_plugin, then install_plugin.', example: { plugin_id: 'acme-note', block: 'Note', category: 'Text' },
+  }),
+  m({
+    name: 'validate_plugin', action: 'manage_plugins', read: true, method: 'POST', path: '/manage/plugins/validate', input: z.object({ files: I.installPlugin.shape.files }).strict(),
+    run: async (_ctx, agent, input) => {
+      need(agent, 'plugin.install', 'make plugins')
+      const files = Object.fromEntries(Object.entries(input.files).filter(([path]) => path !== 'README.md'))
+      const checked = checkPluginFiles(files)
+      if (!checked.ok) return { ok: false, issues: checked.issues }
+      try {
+        const prepared = await preparePluginArchive(packFiles(files), null)
+        return { ok: true, pluginId: prepared.manifest.id, version: prepared.manifest.version, blocks: prepared.manifest.blocks.map((b) => `${prepared.manifest.id}/${b.type}`), trust: 'self' }
+      } catch (error) {
+        if (error instanceof AppError) return { ok: false, issues: error.fields?.length ? error.fields : [{ path: '', message: error.message }] }
+        throw error
+      }
+    },
+    summary: 'Check plugin files without installing them.',
+    what: 'The checks and test render install runs. Saves nothing; never signs.',
+    use: 'After scaffold_plugin or an edit.', not: 'Installing now (install_plugin checks too).',
+    returns: '`ok`, then `issues` or `pluginId`, `version`, `blocks`.', example: { files: { 'plugin.json': '{"id":"acme-note"}', 'note.html': '<p>Hi</p>' } },
   }),
   m({
     name: 'install_plugin', action: 'manage_plugins', path: '/manage/plugins/install', input: I.installPlugin,

@@ -1,6 +1,8 @@
 // Admin reads and writes that used to live inside API route handlers. They live here so that the builder's routes, the
 // builder assistant and the agent gateway all reach the same code and the same `can` check (ADR 0005, amended 2 Dec
 // 2026: full equality of tools). Nothing here returns a secret: secrets are write-only.
+import { inviteToSite } from './multisite/invites'
+import { useMultisite } from './multisite/state'
 import { and, desc, eq, sql } from 'drizzle-orm'
 import { can, type Action } from '../../shared/roles'
 import { auditEvents, notifications, users } from '../db/schema'
@@ -35,6 +37,14 @@ export function listUsers(ctx: ServiceCtx, actor: ActingAs) {
 /** Invite a person and queue their invite email. Only an operator may set the operator flag (the service says 403 otherwise). */
 export function inviteAndNotify(ctx: ServiceCtx, actor: ActingAs, input: { email: string; name: string; role: Role; isOperator?: boolean }) {
   requireRight(actor, 'users.manage')
+  // Multisite: on any site but #1, people live in install.db, so the invite does too (services/multisite/invites.ts).
+  // There is no per-site mail path for those yet, so the admin gets the one-time link to pass on.
+  const ms = useMultisite()
+  if (ms && ctx.siteId !== ms.legacySiteId) {
+    const r = inviteToSite(ms.install, ms.pool, ctx, actor, input)
+    const origin = process.env.SITEBUILDER_ORIGIN ?? ''
+    return { user: r.user, existing: r.existing, inviteUrl: r.inviteToken ? `${origin}/invite#token=${r.inviteToken}` : undefined }
+  }
   const { user } = inviteUser(ctx, actor, input)
   // No raw token in the job payload: the email job mints its own invite link when it sends.
   enqueueJob(ctx, 'send_email', { kind: 'invite', userId: user.id }, { createdBy: actor.id })

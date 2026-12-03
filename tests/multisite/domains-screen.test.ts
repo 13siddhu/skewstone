@@ -1,6 +1,8 @@
 // Multisite stage 8: the Domains screen in manual mode (no Cloudflare calls).
 import { join } from 'node:path'
+import { eq } from 'drizzle-orm'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { sites } from '../../server/db/schema'
 import { loadMigrationsFromDir } from '../../server/db/migrations-fs'
 import { changeSiteDomain, listSiteDomains } from '../../server/services/multisite/domain-admin'
 import { manualProvider } from '../../server/services/multisite/domain-provider'
@@ -60,6 +62,16 @@ describe('domains screen (manual mode)', () => {
     expect(live.domains.find((d) => d.id === id)).toMatchObject({ status: 'active', role: 'primary', records: [] })
     changeSiteDomain(b, admin, 'primary', { id: live.domains.find((d) => d.kind === 'builtin')!.id })
     expect(changeSiteDomain(b, admin, 'remove', { id }).domains.map((d) => d.hostname)).toEqual(['harbour.skewstone.com'])
+  })
+
+  it('canonical links follow the primary address: the built-in one at first, then the one chosen here', () => {
+    const b = siteB()
+    const primary = () => (b.db.select({ d: sites.primaryDomain }).from(sites).where(eq(sites.id, b.siteId)).get())!.d
+    expect(primary()).toBe('harbour.skewstone.com')
+    const id = changeSiteDomain(b, admin, 'add', { hostname: 'harbour.example' }).domains.find((d) => d.kind === 'custom')!.id
+    expect(primary()).toBe('harbour.skewstone.com')
+    changeSiteDomain(b, operator, 'confirm', { id })
+    expect(primary()).toBe('harbour.example')
   })
 
   it('site #1 is read-only here, and addresses under the built-in root are refused', () => {

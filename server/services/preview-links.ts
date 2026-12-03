@@ -32,6 +32,11 @@ export function previewLinksEnabled(ctx: ServiceCtx): boolean {
   return readSettings(site?.settings).previewLinks.enabled
 }
 
+/** For the builder: is the feature on, switched off on the server, and is the preview address set? */
+export function previewLinksStatus(ctx: ServiceCtx): { enabled: boolean; serverOff: boolean; configured: boolean } {
+  return { enabled: previewLinksEnabled(ctx), serverOff: process.env.SITEBUILDER_PREVIEW_LINKS === '0', configured: !!previewOrigin() }
+}
+
 /** Where links point, e.g. https://preview.example.org. A separate host from the builder (design D1). */
 export function previewOrigin(): string | null {
   const raw = (process.env.SITEBUILDER_PREVIEW_ORIGIN ?? '').trim().replace(/\/+$/, '')

@@ -117,6 +117,7 @@ onMounted(() => {
       <div class="mb-4 flex flex-wrap items-start justify-between gap-3">
         <p class="m-0 min-w-0 text-sm text-gray-600 dark:text-gray-400"><strong v-if="statusLead">{{ statusLead }}</strong>{{ statusLead ? ' ' : '' }}{{ summary }} By <strong>{{ data.change.tokenName }}</strong>, {{ when(data.change.createdAt) }}. <code>{{ data.change.id }}</code></p>
         <div class="flex flex-wrap gap-2">
+          <PreviewShareLinks v-if="data.change.status === 'open'" subject-type="change" :subject-id="data.change.id" :title="data.change.title" />
           <FwbButton v-if="data.undoable" color="red" @click="undoing = true">Undo this change</FwbButton>
         </div>
       </div>

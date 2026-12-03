@@ -67,6 +67,40 @@ The remit and task scoping are in [12-ai-harness.md](12-ai-harness.md). The secu
 - **SSRF guard:** only `http` and `https` on ports 80 and 443; the hostname is resolved and **every address is checked** against private, loopback, link-local, carrier-grade NAT, multicast and cloud metadata ranges (IPv4 and IPv6); the check repeats for **every redirect** (maximum 3); no cookies or credentials; 10-second timeout; 5 MB limit; HTML, CSS and JS only.
 - The session that studies a reference site gets **no write tools at all**. It can only describe what it found. Building the new section variant is a separate step that produces a code change for developer review ([ADR 0006](decisions/0006-site-layer.md)).
 
+## Preview links
+
+Read-only links to a draft for people without a builder sign-in ([ADR 0022](decisions/0022-preview-links.md)). Code:
+`server/services/preview-links.ts` (model and checks), `server/services/preview-share.ts` and `server/routes/s/` (the
+public side), and the preview server block in `deploy/nginx.conf.template`.
+
+- **Off by default.** Settings, Security, "Allow preview links" (admins). `SITEBUILDER_PREVIEW_LINKS=0` turns it off
+  whatever the setting says. It also needs `SITEBUILDER_PREVIEW_ORIGIN` (the address links use) and `PREVIEW_HOST`
+  (the nginx server name). The preview host must have **no** Cloudflare Access policy.
+- **Who:** whoever can edit the page (`preview.share`, publisher and up); agent changes, admins only. Agent tokens and
+  the assistant cannot make, list or end links.
+- **The secret:** 32 random bytes, base64url, shown once. Only its SHA-256 and an 8-character prefix are stored.
+- **Pinned:** the draft head is sealed when the link is made and the link stores the version ids. Later edits are not
+  shown; the banner says a newer draft exists.
+- **Ends:** after 1 to 30 days (7 by default); when the maker or an admin ends it, or an admin ends all; when the page
+  goes live (the link then says so and points at the live page), is binned, or the agent change is published,
+  discarded or undone; when the maker is deactivated or loses the right. Every request checks all of this again.
+- **Separate origin.** nginx passes only `/s/` on the preview host to the app, GET and HEAD only, with `Cookie`,
+  `Authorization` and `Cf-Access-Jwt-Assertion` removed, `Set-Cookie` hidden, and `X-Skewstone-Surface: preview` set.
+  The app answers `/s/` only with that mark, and Access is skipped only for those requests. The builder host refuses
+  `/s/` and clears the mark.
+- **What a link reaches:** the pinned pages drawn by the publish renderer, photos those pages use, hosted fonts, and our
+  header, hero and thermometer scripts. Not `embed.js`, analytics or any third-party script. Iframes and the donation
+  form become placeholders. Links to pages outside the share go to the live site in a new tab.
+- **Headers:** `Content-Security-Policy` with `default-src 'none'`, `script-src 'self'`, `connect-src 'none'`,
+  `frame-src 'none'`, `form-action 'none'`, `base-uri 'none'`, `frame-ancestors 'none'`; `Cache-Control: private,
+  no-store`; `Referrer-Policy: no-referrer`; `X-Robots-Tag: noindex, nofollow, noarchive`; `X-Frame-Options: DENY`;
+  `nosniff`. robots.txt on the preview host disallows everything.
+- **Failures look alike.** Unknown, malformed, revoked and expired links get the same 404 page. 300 requests a minute
+  per address in all; after 30 bad links in a minute an address is paused for the rest of the minute.
+- **Logs:** the preview host's access log writes `/s/<link>` instead of the secret. The audit log records
+  `preview_link.created`, `revoked`, `revoked_all` and `first_view`, never the secret and never a visitor address.
+  nginx's error log is not redacted; keep it at the default level.
+
 ## Privacy
 
 - Draft content is sent to the chosen AI provider. The Settings > AI screen says which provider and links to its data policy.

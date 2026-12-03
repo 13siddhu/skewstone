@@ -21,8 +21,10 @@ fi
 
 export PUBLIC_HOST="${PUBLIC_HOST:-_}"
 export BUILDER_HOST="${BUILDER_HOST:-builder.localhost}"
+# Preview links host (G12). Unset means a name nothing resolves to, so the block is inert.
+export PREVIEW_HOST="${PREVIEW_HOST:-preview.localhost}"
 # Only substitute our host variables, not nginx's $uri and friends.
-envsubst '${PUBLIC_HOST} ${BUILDER_HOST}' < "$TEMPLATE" > "$OUT"
+envsubst '${PUBLIC_HOST} ${BUILDER_HOST} ${PREVIEW_HOST}' < "$TEMPLATE" > "$OUT"
 
 # Stamp of the four maps nginx reads from the live release. A missing file is
 # its own stamp so `set -eu` does not end the watcher. `stat -c` is busybox.

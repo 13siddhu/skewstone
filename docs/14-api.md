@@ -111,6 +111,20 @@ Same pattern as pages: `GET /site-parts`, `GET /site-parts/:id`, `GET /site-part
 | `GET /redirects`, `POST /redirects`, `DELETE /redirects/:id` | Admin | Manage redirects |
 | `GET /jobs/:id` | Signed in (own jobs), Operator | Progress and result of a background job |
 
+### Preview links
+
+Read-only draft links for people without a sign-in ([ADR 0022](decisions/0022-preview-links.md), [security](15-security.md#preview-links)). People only: an agent token or the assistant gets `forbidden`.
+
+| Method and path | Who | Does |
+| --- | --- | --- |
+| `GET /preview-links/status` | Signed in | `{ enabled, serverOff, configured }` |
+| `GET /preview-links?subjectType=page\|change&subjectId=` | Page: publisher and up. Change: admin | The links made for that page or change, with state, views and who made them. Never the link itself |
+| `POST /preview-links` | Page: publisher and up. Change: admin | `{ subjectType, subjectId, days?: 1-30 (7), label? }`. Returns `{ link, url }`; `url` is shown only here. Needs the feature on and `SITEBUILDER_PREVIEW_ORIGIN` |
+| `DELETE /preview-links/:id` | The maker, or an admin | End one link now |
+| `POST /preview-links/revoke-all` | Admin | End every link: `{ revoked }` |
+
+The links themselves (`GET /s/<link>`, `/s/<link>/m/…`, `/a/…`, `/f/…`) are served only on the preview host, not under `/api`.
+
 ### AI
 
 | Method and path | Who | Does |
@@ -133,7 +147,7 @@ Tools run inside the server. They call the same services as the routes above, so
 
 | Method and path | Who | Does |
 | --- | --- | --- |
-| `GET /settings`, `PATCH /settings` | Admin | Site settings, including mail and the assistant (provider, model, monthly/session/request caps in pence) |
+| `GET /settings`, `PATCH /settings` | Admin | Site settings, including `previewLinks.enabled`, mail and the assistant (provider, model, monthly/session/request caps in pence) |
 | `POST /settings/ai/test` | Admin | One-shot connection test. Does not start a session or count against caps. Never returns the key |
 | `GET /settings/ai/models` | Admin | xAI chat models for the picker. Uses the site's xAI key or sign-in when one is set, otherwise a short curated list. Never returns the key |
 | `GET /settings/soul`, `PUT /settings/soul` | Admin | The assistant's personality. A stored null means the shipped default. PUT checks the 48,000 character limit after comments are removed. The raw text can be up to 200,000 characters |

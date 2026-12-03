@@ -22,6 +22,17 @@ describe('Cloudflare Access over HTTP', () => {
     expect((await fetch(`${server.baseUrl}/`)).status).toBe(403)
   })
 
+  it('lets preview-link requests marked by the preview host through, and nothing else', async () => {
+    const dead = `${server.baseUrl}/s/${'A'.repeat(43)}`
+    const marked = await fetch(dead, { headers: { 'x-skewstone-surface': 'preview' } })
+    expect(marked.status).toBe(404)
+    expect(await marked.text()).toContain('This preview link has ended')
+    expect(marked.headers.get('x-robots-tag')).toBe('noindex, nofollow, noarchive')
+    expect((await fetch(dead)).status).toBe(403)
+    expect((await fetch(`${server.baseUrl}/api/v1/pages`, { headers: { 'x-skewstone-surface': 'preview' } })).status).toBe(403)
+    expect((await fetch(`${server.baseUrl}/`, { headers: { 'x-skewstone-surface': 'preview' } })).status).toBe(403)
+  })
+
   it('refuses to start in production without Access settings', async () => {
     await expect(startServer({ SITEBUILDER_ALLOW_NO_ACCESS: '' }, { seed: false })).rejects.toThrow(/SITEBUILDER_ACCESS_TEAM_DOMAIN/)
   })

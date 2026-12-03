@@ -44,7 +44,7 @@ describe('nginx config', () => {
 
   it('trusts Cloudflare real IP on the builder only, then overwrites X-Forwarded-For', () => {
     const publicBlock = template.slice(0, template.indexOf('# Builder'))
-    const builderBlock = template.slice(template.indexOf('# Builder'))
+    const builderBlock = template.slice(template.indexOf('# Builder'), template.indexOf('# Preview links'))
     expect(publicBlock).not.toContain('cloudflare-real-ip')
     expect(publicBlock).not.toContain('X-Forwarded-For')
     expect(builderBlock).toContain('include /etc/nginx/cloudflare-real-ip.conf;')
@@ -92,7 +92,7 @@ describe('nginx config', () => {
     const referrer = 'add_header Referrer-Policy "strict-origin-when-cross-origin" always;'
     const pageCsp = 'add_header Content-Security-Policy $content_csp always;'
     const publicBlock = template.slice(0, template.indexOf('# Builder'))
-    const builderBlock = template.slice(template.indexOf('# Builder'))
+    const builderBlock = template.slice(template.indexOf('# Builder'), template.indexOf('# Preview links'))
     const serverHeaders = publicBlock.slice(0, publicBlock.indexOf('\n  location '))
     expect(serverHeaders).toContain(pageCsp)
     expect(serverHeaders).toContain(nosniff)
@@ -133,6 +133,28 @@ describe('nginx config', () => {
     expect(builderBlock).not.toContain('Referrer-Policy')
   })
 
+  it('passes only /s/ to the builder on the preview host, without credentials, and keeps the secret out of the log', () => {
+    const builderBlock = template.slice(template.indexOf('# Builder'), template.indexOf('# Preview links'))
+    const preview = template.slice(template.indexOf('# Preview links'))
+    expect(builderBlock).toContain('location ^~ /s/ {\n    access_log /dev/stdout preview_redacted;\n    return 404;\n  }')
+    expect(builderBlock).toContain('proxy_set_header X-Skewstone-Surface "";')
+    expect(preview).toContain('server_name ${PREVIEW_HOST};')
+    expect(preview.match(/proxy_pass /g)).toHaveLength(1)
+    expect(preview).toContain('if ($request_method !~ ^(GET|HEAD)$) {\n      return 405;\n    }')
+    expect(preview).not.toContain('limit_except')
+    // The log format comes before anything that uses it.
+    expect(template.indexOf('log_format preview_redacted')).toBeLessThan(template.indexOf('preview_redacted;'))
+    for (const line of ['proxy_set_header Cookie "";', 'proxy_set_header Authorization "";', 'proxy_set_header Cf-Access-Jwt-Assertion "";', 'proxy_set_header X-Skewstone-Surface preview;', 'proxy_hide_header Set-Cookie;', 'proxy_set_header X-Forwarded-For $remote_addr;']) {
+      expect(preview, line).toContain(line)
+    }
+    expect(preview).toContain('location / {\n    return 404;\n  }')
+    expect(preview).toContain('Disallow: /')
+    expect(preview).toContain('access_log /dev/stdout preview_redacted;')
+    expect(template).toContain('"/s/<link>$preview_rest"')
+    const entry = readFileSync(join(root, 'deploy/nginx-entrypoint.sh'), 'utf8')
+    expect(entry).toContain("envsubst '${PUBLIC_HOST} ${BUILDER_HOST} ${PREVIEW_HOST}'")
+  })
+
   it('does not give 404 or 410 an edge cache', () => {
     const body = edgeCacheMapBody()
     const line = (status: string) => body.split('\n').find((row) => new RegExp(`^\\s*${status}\\s`).test(row))
@@ -155,6 +177,7 @@ describe('nginx config', () => {
     let rendered = template
       .replaceAll('${PUBLIC_HOST}', 'public.example')
       .replaceAll('${BUILDER_HOST}', 'builder.example')
+      .replaceAll('${PREVIEW_HOST}', 'preview.example')
       .replaceAll('listen 80;', 'listen 127.0.0.1:18080;')
       // The compose service name only resolves inside Docker.
       .replaceAll('http://builder:3000', 'http://127.0.0.1:3000')

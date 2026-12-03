@@ -13,7 +13,7 @@ function headerValue(headers: Record<string, unknown>, name: string): string {
 
 function skipPath(path: string): boolean {
   const bare = path.split('?')[0] ?? ''
-  return bare === '/api' || bare.startsWith('/api/') || bare === '/agent' || bare.startsWith('/agent/')
+  return bare === '/api' || bare.startsWith('/api/') || bare === '/agent' || bare.startsWith('/agent/') || bare.startsWith('/s/')
 }
 
 async function readHtmlBody(body: unknown): Promise<string | null> {

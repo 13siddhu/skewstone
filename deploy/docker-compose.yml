@@ -32,6 +32,7 @@ services:
     environment:
       PUBLIC_HOST: ${PUBLIC_HOST:-_}
       BUILDER_HOST: ${BUILDER_HOST:-builder.localhost}
+      PREVIEW_HOST: ${PREVIEW_HOST:-preview.localhost}
     volumes:
       - ${SITEBUILDER_SITE_DIR}:/var/lib/sitebuilder/site:ro
       - ${SITEBUILDER_MEDIA_HOST_DIR}:/var/lib/sitebuilder/media:ro

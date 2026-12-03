@@ -6,6 +6,7 @@ import type { WorkflowState } from '#shared/workflow'
 import type { TemplateRules } from '#shared/templates'
 import type { PageMeta } from '#shared/ops'
 import { setPluginCatalog, type PluginCatalogBlock } from '../../utils/block-fields'
+import { can } from '#shared/roles'
 
 definePageMeta({ layout: 'builder' })
 
@@ -28,6 +29,9 @@ interface PagePayload {
 }
 
 const route = useRoute()
+const { user } = useSession()
+// Preview links (G12): whoever can edit the page. The API checks again.
+const canShare = computed(() => !!user.value && can({ role: user.value.role, isOperator: user.value.isOperator ?? false }, 'preview.share'))
 const editor = shallowRef<PageEditor | null>(null)
 const error = ref('')
 const catalogWarning = ref('')
@@ -97,6 +101,7 @@ onBeforeUnmount(() => {
       <FwbAlert v-if="catalogWarning" type="danger" class="m-6">{{ catalogWarning }}</FwbAlert>
       <EditorWorkspace :editor="editor" @submitted="load">
         <template #actions>
+          <PreviewShareLinks v-if="facts && canShare" subject-type="page" :subject-id="editor.pageId" :title="editor.title" />
           <EditorPageActions v-if="facts" :page-id="editor.pageId" :title="editor.title" :page="facts" @changed="load" />
         </template>
       </EditorWorkspace>

@@ -97,3 +97,20 @@ export function effectiveRole(user: Pick<Actor, 'role' | 'isOperator'>): Role {
 export function actorOf(user: { id: string; role: Role; isOperator: boolean }): Actor {
   return { id: user.id, role: effectiveRole(user), isOperator: user.isOperator }
 }
+
+/** A signed-in person across the install (ADR 0021): who they are and whether they hold the platform operator flag. */
+export interface Principal {
+  identityId: string
+  platformOperator: boolean
+}
+
+/**
+ * Multisite (ADR 0021, ADR 0025 stage 3): may this person do `action` on a site, given their membership there?
+ * A platform operator may do everything on every site with no membership. Anyone else needs an active membership,
+ * and its role is compared exactly as `can` does for one site.
+ */
+export function canOnSite(principal: Principal, membership: { role: Exclude<Role, 'none'> } | null, action: Action): boolean {
+  if (principal.platformOperator) return true
+  if (!membership) return false
+  return can({ role: membership.role, isOperator: false }, action)
+}

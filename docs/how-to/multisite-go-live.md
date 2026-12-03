@@ -43,6 +43,6 @@ unreachable.
 - CT 118: no change expected (confirm before going live).
 
 ## 5. Smoke test after go-live
-Sign in once, create a site (Settings → as a platform operator, `POST /api/v1/sites`), switch to it with the site
+Sign in once, create a site as a platform operator (`POST /api/v1/sites`; there is no create-site screen yet), switch to it with the site
 switcher, add a page, publish, check `<data>/sites/<id>/current`, and check that a member of site #1 only gets a 404 at
 `/api/v1/s/<slug>/pages`.

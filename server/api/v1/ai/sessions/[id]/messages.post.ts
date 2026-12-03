@@ -10,7 +10,7 @@ const schema = z.object({ text: z.string().trim().min(1).max(8000) })
 
 export default defineEventHandler(async (event) => {
   try {
-    const ctx = useServiceCtx()
+    const ctx = useServiceCtx(event)
     const actor = requireActor(event)
     const session = getAiSession(ctx, actor, param(event, 'id'))
     const { text } = await parseBody(event, schema)

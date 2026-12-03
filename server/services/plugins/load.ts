@@ -8,9 +8,9 @@ import { blockDefinitions, parseManifest } from '../../../shared/plugins/manifes
 import { BUNDLE_ID } from '../../../shared/theme-css'
 import type { Db } from '../../db/client'
 import { pluginFiles, pluginSettings, plugins } from '../../db/schema'
-import { getOnlySite } from '../site'
 import type { ServiceCtx } from '../context'
 import { setBlockRegistry } from '../../utils/state'
+import { legacySiteId } from '../site-runtime'
 import { testRenderPlugin } from './render-check'
 import { clearPluginRuntimes, replacePluginRuntimes, type PluginBlockRuntime } from './runtime'
 import { currentSandbox, type Sandbox } from '../demo-sandbox'
@@ -150,11 +150,11 @@ export async function applyPluginRegistry(ctx: ServiceCtx): Promise<BlockRegistr
 
 /** Boot hook. No site yet: leave the core registry in place and drop plugin runtimes. */
 export async function bootPlugins(db: Db, now: Date = new Date()): Promise<void> {
-  const site = getOnlySite(db)
-  if (!site) {
+  const siteId = legacySiteId(db)
+  if (!siteId) {
     clearPluginRuntimes()
     setBlockRegistry(createDefaultRegistry())
     return
   }
-  setBlockRegistry(await syncEnabledPlugins(db, site.id, now))
+  setBlockRegistry(await syncEnabledPlugins(db, siteId, now))
 }

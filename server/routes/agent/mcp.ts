@@ -18,7 +18,7 @@ export default defineEventHandler(async (event) => {
   }
   try {
     checkOrigin(event)
-    const ctx = useServiceCtx()
+    const ctx = useServiceCtx(event)
     const agent = signIn(event, ctx)
     const body = await readBody(event).catch(() => undefined)
     if (body === undefined) {

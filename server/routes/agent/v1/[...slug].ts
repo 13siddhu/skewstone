@@ -18,7 +18,7 @@ export default defineEventHandler(async (event) => {
       return buildOpenApi()
     }
     checkOrigin(event)
-    const ctx = useServiceCtx()
+    const ctx = useServiceCtx(event)
     const agent = signIn(event, ctx)
     const route = matchRoute(event.method, path)
     if (route === 'wrong-method') {

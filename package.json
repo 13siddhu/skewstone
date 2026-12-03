@@ -1,6 +1,6 @@
 {
   "name": "sitebuilder",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Skewstone is an AI-assisted site builder for organisations that want a fast website they own.",
   "license": "MIT",
   "type": "module",

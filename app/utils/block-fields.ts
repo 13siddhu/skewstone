@@ -59,6 +59,8 @@ export interface PluginCatalogBlock {
   type: string
   label: string
   category: BlockDefinition['category']
+  /** A plugin's own Add-panel heading, if it declared one. */
+  group?: string
   trust: 'Official' | 'Self-installed'
   /** Props version stored on the block when the editor adds it. The server checks the real schema. */
   version: number
@@ -71,6 +73,8 @@ export interface CatalogItem {
   type: string
   label: string
   category: BlockDefinition['category']
+  /** Add-panel heading: a plugin's own, or the category. */
+  group?: string
   headingProps?: string[]
   sample: Record<string, unknown>
   plugin?: boolean
@@ -297,11 +301,31 @@ export function blockCatalog(): CatalogItem[] {
     type: block.type,
     label: block.label,
     category: block.category,
+    group: block.group,
     sample: block.sample,
     plugin: true as const,
     trust: block.trust,
   }))
   return [...core, ...plugins]
+}
+
+/** The six built-in Add-panel headings, in panel order. Plugin headings follow, A to Z. */
+export const CORE_GROUPS = ['Headers', 'Text', 'Media', 'Lists', 'Calls to action', 'Embeds'] as const
+
+/** Group catalog items under their Add-panel headings: the built-in order first, then plugin headings A to Z. */
+export function groupCatalog<T extends { category: string; group?: string }>(items: T[]): [string, T[]][] {
+  const groups = new Map<string, T[]>()
+  for (const item of items) {
+    const key = item.group ?? item.category
+    const list = groups.get(key) ?? []
+    list.push(item)
+    groups.set(key, list)
+  }
+  const rank = (key: string) => {
+    const i = (CORE_GROUPS as readonly string[]).indexOf(key)
+    return i < 0 ? CORE_GROUPS.length : i
+  }
+  return [...groups.entries()].sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b))
 }
 
 export function blockLabel(type: string): string {

@@ -25,10 +25,12 @@ network such as a tailnet, the client must run on a machine on that network; see
 
 ## 2. Make a token
 
-In the builder: **Settings, Agents, New token**. Name it after the client ("Claude Code, Spencer's laptop"), pick
-the **drafts** preset and an expiry. The secret (`sbt_...`) is shown once; copy it.
+In the builder, click your name in the left rail to open **Your account**, then under **AI access** choose **Issue a
+token**. The secret (`sbt_...`) is shown once, as a ready-made `claude mcp add` line; copy it. (An admin can also make a
+token for you from Settings, Users, AI access. Rules, limits and an expiry are on Settings, Agents.)
 
-A token acts as you, with exactly your access. It cannot do more than you can, and deny rules can narrow it.
+A token acts as you, with your role on this site. It cannot do more than you can, and deny rules can narrow it. Only a
+hash is stored, so if you lose the secret you regenerate the token rather than read it again.
 
 ## 3. Connect the client
 
@@ -36,6 +38,9 @@ A token acts as you, with exactly your access. It cannot do more than you can, a
 claude mcp add --transport http skewstone https://<builder>/agent/mcp \
   --header "Authorization: Bearer sbt_..."
 ```
+
+If you used the line from Your account you can skip this command: it is the same one. (On a second site of a multisite
+install the address is `/agent/s/<slug>/mcp`, and the token must have been made on that site.)
 
 Start a chat and ask: *"What can you do on this site?"* The AI calls `get_site` first and tells you the site name,
 your role and what the token may do.

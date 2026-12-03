@@ -51,7 +51,12 @@ rebuilds renditions and re-renders the site. See [16-operations.md, Backups and 
 
 ## Several installs on one host
 
-Until multisite reaches its second-site phase ([ADR 0021](../decisions/0021-multisite.md)), a second site is a
-second Compose project on the same host: its own directory, `.env` (own secret key), database, media and published
-tree, on its own loopback port, routed by the host's nginx. skewstone.com runs this way
-([ADR 0024](../decisions/0024-skewstone-com-own-install.md)).
+A second site can be a second Compose project on the same host: its own directory, `.env` (own secret key),
+database, media and published tree, on its own loopback port, routed by the host's nginx. skewstone.com runs this way
+until multisite hosts it ([ADR 0024](../decisions/0024-skewstone-com-own-install.md)).
+
+Multisite is built through stage 6 ([ADR 0025](../decisions/0025-multisite-delivery-plan.md)) and live on the internal
+install: one builder, one `install.db` and a `sites/<id>/` folder per site. Deploying is the same as for any install,
+but also back up `install.db` and `sites/`. If a deploy changes `deploy/nginx.conf.template`, recreate the nginx
+container (it renders the template only at start), and keep your multisite changes to that template
+([how-to/multisite-go-live.md](multisite-go-live.md)). A code rollback needs no extra step; the flags stay in `.env`.

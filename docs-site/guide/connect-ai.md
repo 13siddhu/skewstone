@@ -13,9 +13,15 @@ Set `SITEBUILDER_AGENT_GATEWAY=1` on the builder and restart. Until then the rou
 
 ## 2. Make a token
 
-In the builder, open **Settings, Agents** and make a token. Pick the **drafts** preset to let it do what you can do,
-or a narrower preset. The secret starts `sbt_` and is shown once. The token acts as you: it can never do more than
-your own role allows.
+A token belongs to a person. In the builder, click your name in the left rail to open **Your account**, and under
+**AI access** choose **Issue a token**. An admin can do the same for anyone from **Settings, Users, AI access**, for
+example when a colleague asks to use their own AI with the site.
+
+The secret starts `sbt_` and is shown **once**, as a ready-made `claude mcp add` line for this site. Only a hash is
+stored, so if it is lost you regenerate the token (the old secret stops working at once) rather than read it again. You
+can also revoke it there. The token acts as its person, with their role on the site: it can never do more than that
+role allows, and it stops if they are deactivated. **Settings, Agents** shows what each token has done, and is where an
+admin sets rules, limits and an expiry, or pauses a token.
 
 ## 3. Connect your client
 
@@ -31,6 +37,10 @@ Cursor and other clients configured by JSON:
 ```json
 { "mcpServers": { "skewstone": { "url": "https://builder.example.org/agent/mcp", "headers": { "Authorization": "Bearer sbt_..." } } } }
 ```
+
+If your install has several sites, each site has its own address and its own tokens. The first site is `/agent/mcp`;
+another site is `/agent/s/<slug>/mcp`. A token made on one site gets `401` on another. The setup line in the builder
+already has the right address for the site you are on.
 
 Web connectors (ChatGPT, claude.ai, Grok) run in the provider's cloud. They need the builder's `/agent/` path to be
 reachable from the internet and a screen that can send an `Authorization` header; OAuth is not offered yet. A

@@ -23,6 +23,7 @@ export default defineConfig({
           { text: 'Editing overview', link: '/guide/editing' },
           { text: 'Review and publish', link: '/guide/review-and-publish' },
           { text: 'Plugins', link: '/guide/plugins' },
+          { text: 'Several sites', link: '/guide/multisite' },
           { text: 'Hosting and install', link: '/guide/hosting' },
         ],
       },

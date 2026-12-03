@@ -7,9 +7,13 @@
 ## Before you start
 
 - `SITEBUILDER_AGENT_GATEWAY=1` on the builder (the routes answer `404` without it).
-- A token from **Settings, Agents** (or `npm run agent-token -- create --name ... --preset drafts`). It starts
-  `sbt_`, is shown once, and acts as the person who made it.
-- The MCP address: `https://<builder host>/agent/mcp`. REST is at `/agent/v1`.
+- A token for yourself from **Your account** (click your name in the left rail, AI access, Issue a token). An admin can
+  make one for you from **Settings, Users, AI access**. You can also use `npm run agent-token -- create --name ... --preset drafts`.
+  It starts `sbt_`, acts as its person with their role on this site, and is shown **once** (only a hash is stored, so a
+  lost one is regenerated, not recovered).
+- The MCP address: `https://<builder host>/agent/mcp`. REST is at `/agent/v1`. On a multisite install, a site other than
+  the first has its own address, `https://<builder host>/agent/s/<slug>/mcp` (REST `/agent/s/<slug>/v1`), and needs a
+  token made on that site; a token from another site gets `401`. The setup line in the builder shows the right one.
 
 ## Claude Code
 
@@ -71,5 +75,5 @@ the header.
 
 ## Revoke or pause
 
-Settings, Agents, or `npm run agent-token -- revoke agt_...`. `npm run agent-token -- pause-all` stops every token
+Revoke or regenerate on Your account or Settings, Users, AI access (Settings, Agents shows the activity and has the rules and pause controls), or `npm run agent-token -- revoke agt_...`. `npm run agent-token -- pause-all` stops every token
 at once (`resume-all` undoes it).

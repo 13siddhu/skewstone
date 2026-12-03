@@ -4,7 +4,7 @@
 
 ## Conventions
 
-- Base path **`/api/v1`**. JSON in and out, UTF-8.
+- Base path **`/api/v1`**. JSON in and out, UTF-8. On a multisite install ([16-operations.md](16-operations.md#multisite)) every route except sign-in, sign-out, invite, password and the site list is also under **`/api/v1/s/<slug>/`** for another site (for example `/api/v1/s/harbour/pages`); `/api/v1` alone is the first site. A site the person is not a member of answers 404.
 - **Auth:** a session cookie (`sb_session`, `HttpOnly`, `Secure`, `SameSite=Strict`). No tokens in local storage.
 - **CSRF:** cookies are `SameSite=Strict`, and every request that changes something must have an `Origin` header matching the builder's own origin.
 - **Validation:** every body and query is checked with Zod before any work is done.
@@ -54,6 +54,12 @@ One shape for every error, written so the GUI can show `message` to a person as 
 | `GET /users` | Admin | List users |
 | `POST /users` | Admin | Invite a user with a role (sends an email). `isOperator: true`, or the role `none` (an operator with no site role), needs an operator: anyone else gets 403 |
 | `PATCH /users/:id` | Admin | Change role or status. Setting or clearing `isOperator`, or setting the role `none`, needs an operator: anyone else gets 403, including on their own account |
+| `GET /users/:id/tokens` | Admin, or the person | A person's AI tokens that are not revoked (metadata only, never a secret) |
+| `POST /users/:id/tokens` | Admin, or the person for themselves | Issue an AI token that acts as that person. Body `{ name?, access?: "read" \| "draft" }`. The secret is in the reply once. A deactivated person gets none |
+| `POST /agent/tokens/:id/regenerate` | Admin, or the token's person | New secret for the same token; the old one stops at once. The secret is in the reply once |
+| `DELETE /agent/tokens/:id` | Admin, or the token's person | Revoke a token |
+| `GET /sites` | Signed in | The sites the person can switch to (all of them for a platform operator); empty without multisite |
+| `POST /sites` | Platform operator | Create a site: `{ name, slug? }`. The creator becomes its first admin. Answers `not_set_up` unless multisite is on |
 
 ### Pages
 
@@ -87,6 +93,8 @@ One shape for every error, written so the GUI can show `message` to a person as 
 ### Site parts, templates, brand
 
 Same pattern as pages: `GET /site-parts`, `GET /site-parts/:id`, `GET /site-parts/:id/versions`, `POST /site-parts/:id/ops`, `POST /site-parts/:id/publish` (and `/submit`, an alias; the right to edit a site part is the right to publish it: approvers and admins). Site parts are small, so their one operation is `{ op: 'replace', doc }` with the whole document, checked against the schema for its kind (`shared/site-parts.ts`). Menu links point at page ids, so they follow page moves; a link to a page that no longer exists blocks the edit, and a link to a page that is not live yet is a warning. A page a menu links to can't be binned until the link is removed. Templates and the brand pack follow the same shape under `/templates` and `/brand` (admins only). `GET /brand`, `POST /brand/ops` (`{ op: 'replace', doc }`), `POST /brand/publish` (and `/submit`) and `GET /brand/versions` edit the one brand pack for the site: colours, fonts, logo, active theme, and the menu look (`simple`, `centred`, `mega`, `hamburger`). The menu look changes how the header presents the same menu tree, and the static renderer reads it from the published brand pack (falling back to the header's own style).
+
+`GET /components` (Editor+) lists every section type, core or plugin, with the site's CSS and defaults for it. `PUT /components` (Editor+, `{ type, css?, defaults? }`; the type goes in the body because plugin types contain a slash) saves one type's CSS and/or defaults: CSS is checked like custom CSS and re-renders the live site, defaults only affect sections added later. This is what the **Sections** screen uses ([04-gui.md](04-gui.md#sections), [11-theming.md](11-theming.md#section-types)).
 
 ### Media and embeds
 

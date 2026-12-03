@@ -34,7 +34,7 @@ A migration is a list of `rename`, `delete` and `set` steps, keyed by block type
 
 ## Start a plugin
 
-`npm run create-plugin -- <dir> --block Note --category Text` (or, once published, `npx create-skewstone-plugin <dir>`) writes a minimal package: `plugin.json`, a template, CSS and a README. `npm run plugin-check -- <dir> --pack out.tgz` runs the manifest, template and CSS checks and packs the archive; the full test render runs at install. Agents use `scaffold_plugin` and `validate_plugin` (the same scaffold and checks, plus the install test render). Neither signs: the result installs as Self-installed.
+`npm run create-plugin -- <dir> --block Note --category Text` (or `npx create-skewstone-plugin <dir>`, which is on npm) writes a minimal package: `plugin.json`, a template, CSS and a README. `npm run plugin-check -- <dir> --pack out.tgz` runs the manifest, template and CSS checks and packs the archive; the full test render runs at install. Agents use `scaffold_plugin` and `validate_plugin` (the same scaffold and checks, plus the install test render). Neither signs: the result installs as Self-installed.
 
 ## Pack and sign
 

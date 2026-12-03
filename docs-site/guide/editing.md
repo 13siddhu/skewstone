@@ -10,6 +10,16 @@ The assistant does not write HTML or JavaScript. It assembles blocks the site al
 
 A new page starts from a page type. The page type says which blocks are allowed and which ones the page must include. Images come from the media library. The builder makes smaller copies when you upload, so the published page does not serve the original file.
 
+## Sections
+
+**Sections** is on the main menu (editors and up). It lists every section type, core and plugin, with a live preview in
+the middle and the type's **CSS** and **defaults** on the right. A button makes the preview full screen.
+
+- **CSS** styles every section of that type at once, and goes live for all of them when you save (the site is re-rendered).
+- **Defaults** are the starting values for sections of that type added later, by the editor or by an AI. Sections already on pages keep what they have.
+
+Both are checked on save, and both are kept with each release, so a site rollback puts them back too.
+
 Donation and payment forms are embeds from a provider you already use, such as Virtuous. Skewstone does not take payments itself.
 
 Next: [Review and publish](/guide/review-and-publish).

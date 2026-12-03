@@ -46,7 +46,7 @@ All of these live in `app/components/ui/` and are auto-imported as `Ui…`:
 ## Shell
 
 - **Desktop:** a fixed sidebar (15 rem). The site name sits on top with a "View live" link. Navigation comes next in
-  three groups: *Content* (Pages, Site parts, Media, Forms and embeds), *Review* (Approvals, with a count) and
+  three groups: *Content* (Pages, Site parts, Sections, Media, Forms and embeds), *Review* (Approvals, with a count) and
   *Design and setup* (Brand and Design, Page types, Settings). The person comes last, with initials, a light, dark or
   system switch, and Sign out.
 - **Editors** (page and site part) use the whole width. The sidebar folds to an icon rail so the canvas has room.

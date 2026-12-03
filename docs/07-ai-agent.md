@@ -8,7 +8,7 @@ The AI panel is **contextual, not global**. There is no floating chat on every s
 
 - **Publishers, editors and admins:** on **New page with the assistant** (an interview started from the Pages list), **New page**, and **Edit page**.
 - **Editors and up:** also on **Templates** (page types) and **Brand and Design**.
-- **Nobody:** Site parts, the Pages list itself (the list only has an entry point to the interview), Media, Forms and embeds, Publish history, Settings. Site parts (header, footer, menus) are edited by hand. See [ADR 0012](decisions/0012-ai-panel-screens-v1.md).
+- **Nobody:** Site parts, Sections, the Pages list itself (the list only has an entry point to the interview), Media, Forms and embeds, Publish history, Settings. Site parts (header, footer, menus) are edited by hand. See [ADR 0012](decisions/0012-ai-panel-screens-v1.md).
 
 Each screen starts a task, and each task type gets its own tool set bound to the one thing being edited, filtered by role. A page edit session only has the page builder tools for that page, so it physically cannot change menus, templates, the header or footer, the brand or other pages. Admins get every task type, but an admin's page edit is locked to that page too. The tool table below is the page builder set used on New page and Edit page. See [12-ai-harness.md](12-ai-harness.md#task-scoped-tools).
 

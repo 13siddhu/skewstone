@@ -130,7 +130,7 @@ Nuxt layers let the block library and renderer be reused by the public site buil
 
 - SQLite only in v1 ([ADR 0009](decisions/0009-sqlite-drizzle-and-jobs.md)).
 - Publishing uses a compiled render bundle and renders changed pages only ([ADR 0004](decisions/0004-incremental-publish.md)).
-- One site per install today, `site_id` everywhere ([ADR 0007](decisions/0007-single-site-install.md)); multisite is core and being built in phases ([ADR 0021](decisions/0021-multisite.md)).
+- One site per install by default, `site_id` everywhere ([ADR 0007](decisions/0007-single-site-install.md)). Multisite is core ([ADR 0021](decisions/0021-multisite.md)) and built through stage 6 of [ADR 0025](decisions/0025-multisite-delivery-plan.md), behind flags: a SQLite file per site, a shared `install.db` for people, roles per site and sessions, and one `SiteRuntime` per site (paths, database handle, block registry and plugins). Requests pick their site from the path (`/s/<slug>`, `/api/v1/s/<slug>`, `/agent/s/<slug>`) and the first site keeps the plain paths. See [16-operations.md](16-operations.md#multisite).
 - The builder runs on the same server as nginx, as a separate container, behind Cloudflare Access ([ADR 0007](decisions/0007-single-site-install.md)).
 
 ## Open questions

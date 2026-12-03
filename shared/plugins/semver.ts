@@ -8,7 +8,11 @@ export interface Semver {
   patch: number
 }
 
+// Set by the create-skewstone-plugin bundle (esbuild --define), where package.json is not the core's.
+declare const __SITEBUILDER_CORE_VERSION__: string | undefined
+
 function readCoreVersion(): string {
+  if (typeof __SITEBUILDER_CORE_VERSION__ === 'string' && parseSemver(__SITEBUILDER_CORE_VERSION__)) return __SITEBUILDER_CORE_VERSION__
   const candidates = [new URL('../../package.json', import.meta.url), join(process.cwd(), 'package.json')]
   for (const candidate of candidates) {
     try {

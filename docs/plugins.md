@@ -30,6 +30,10 @@ Plugin CSS is checked by the same sanitiser as site CSS. No `@import`, no `url(`
 
 A migration is a list of `rename`, `delete` and `set` steps, keyed by block type and old version. It is required only when `v` is greater than 1. The official packages are version 1 and have none. A downgrade is refused.
 
+## Start a plugin
+
+`npm run create-plugin -- <dir> --block Note --category Text` (or, once published, `npx create-skewstone-plugin <dir>`) writes a minimal package: `plugin.json`, a template, CSS and a README. `npm run plugin-check -- <dir> --pack out.tgz` runs the manifest, template and CSS checks and packs the archive; the full test render runs at install. Agents use `scaffold_plugin` and `validate_plugin` (the same scaffold and checks, plus the install test render). Neither signs: the result installs as Self-installed.
+
 ## Pack and sign
 
 From the repository root:

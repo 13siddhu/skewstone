@@ -4,7 +4,7 @@ title: API
 
 # Agent API
 
-Generated from `docs/agent-gateway-openapi.json`. This reference lists **97** operations. The count is produced by the generator.
+Generated from `docs/agent-gateway-openapi.json`. This reference lists **99** operations. The count is produced by the generator.
 
 | Method | Path | Summary |
 | --- | --- | --- |
@@ -74,6 +74,8 @@ Generated from `docs/agent-gateway-openapi.json`. This reference lists **97** op
 | `POST` | `/manage/page-types/publish` | Publish a page type draft. |
 | `GET` | `/manage/plugins` | List installed plugins, their trust label, settings, site CSS and any waiting proposals. |
 | `GET` | `/manage/plugins/repository` | List the plugins offered by the official plugin repository. |
+| `POST` | `/manage/plugins/scaffold` | Start a new plugin: returns the files of a minimal, valid package. |
+| `POST` | `/manage/plugins/validate` | Check plugin files without installing them. |
 | `POST` | `/manage/plugins/install` | Install a declarative plugin from text files, as a self-installed plugin. |
 | `POST` | `/manage/plugins/install-from-repository` | Install a plugin from the signed plugin repository. |
 | `POST` | `/manage/plugins/enabled` | Turn a plugin on or off. |

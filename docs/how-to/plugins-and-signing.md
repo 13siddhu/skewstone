@@ -5,7 +5,7 @@
 
 The rule that matters: **plugins are installed per site, and an update is a reinstall.** After every plugin
 release, remove the old version and install the new one on each site that uses it (and rebuild the demo's golden
-snapshot). There is no shared plugin library ([ADR 0021](../decisions/0021-multisite.md)).
+snapshot). There is no shared plugin library, and on a multisite install each site has its own copy and version ([ADR 0021](../decisions/0021-multisite.md)).
 
 ## You need
 

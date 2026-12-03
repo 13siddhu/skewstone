@@ -68,17 +68,37 @@ Outbound email is needed for invites, password resets and approvals, so it is pa
 - Alerts by email to operators: backup failed, disk over 85 per cent, a job failed after all retries, Cloudflare token rejected.
 - Structured JSON logs to stdout (Docker collects them). Errors carry a reference id that is also shown to the user.
 
-## Multisite install.db (phase 1, off by default)
+## Multisite
 
-Phase 1 of [ADR 0021](decisions/0021-multisite.md) copies the single site into a new, small `install.db`: people become identities (same ids) and memberships, the site becomes site #1 with `storage_ref = legacy`, the primary domain becomes its active primary domain, and sessions and open invite or reset tokens are copied by hash. The site database is opened read only and never changed. Nothing reads `install.db` until phase 2, so the single-site path stays the authority.
+One install can hold several sites: a SQLite file per site plus one small shared `install.db` for people, memberships, sessions, sites and domains ([ADR 0021](decisions/0021-multisite.md), delivered in stages by [ADR 0025](decisions/0025-multisite-delivery-plan.md)). It is **off by default**. Stages 1 to 6 are built; stages 7 and 8 and the items under "Not built yet" are planned. A fresh install runs one site exactly as before.
 
-- Turn it on with `SITEBUILDER_INSTALL_DB=/var/lib/sitebuilder/data/install.db`. The builder then re-copies at every start-up. A failure is logged (`install.db sync failed`) and the builder carries on.
-- Run it by hand, any time, with `npm run install-db -- --site <sitebuilder.db> --install <install.db>`. It prints what changed. A second run with nothing changed in the site prints all zeros.
-- Roll back by unsetting the variable. Deleting `install.db` is safe in phase 1.
-- Back up `install.db` with the site database once phase 2 makes it the authority. Until then it can be rebuilt from the site database.
-- **Roles from install.db (stage 3, [ADR 0025](decisions/0025-multisite-delivery-plan.md)).** With `SITEBUILDER_ROLES_FROM_INSTALL=1` as well, a person's role on the site comes from `install.db`: an active identity with an active membership, or the platform operator flag (every site, no membership needed). Changes to people in the builder are mirrored into `install.db` straight away. If the mirror fails it is logged and the last mirrored roles stay in force. Roll back by unsetting the variable. Sessions and passwords are still checked in the site database.
-- **Several sites (stage 6, [ADR 0025](decisions/0025-multisite-delivery-plan.md)).** With `SITEBUILDER_MULTISITE=1` as well, sign-in checks `install.db` identities and the session lives in `install.db`, so one sign-in works on every site the person belongs to, with their role there. A platform operator creates sites (`POST /api/v1/sites`); each new site gets `<data>/sites/<id>/` with its own `site.db`, media, releases and `current`. The builder reaches a site at `/s/<slug>`, its API at `/api/v1/s/<slug>/…` and its agent gateway at `/agent/s/<slug>/…`; someone who is not a member gets a 404. The worker drains every active site; one site failing does not stop the others. Backups of new sites go to `<SITEBUILDER_BACKUP_DIR>/<site id>/` (or the S3 prefix plus `/<site id>`); site #1 keeps its old location. Roll back by unsetting `SITEBUILDER_MULTISITE`: site #1 works as before (people sign in again), and new sites stay on disk, unreachable, until it is set again.
-- **Domains and the edge config (stage 5, manual mode).** `server/services/multisite/domains.ts` keeps each site's hostnames in `install.db` (built-in `<slug>.<root>`, custom domains `pending` until an operator confirms the DNS, one primary, the rest redirect). `npm run edge-config -- --install <install.db> --out <dir>` writes `sites.conf`: one nginx server block per v2 site with live domains, a 301 for redirect domains, and an empty 404 `default_server` for unknown hosts. It is **not** included by the shipped nginx config; site #1 keeps its `PUBLIC_HOST` block. Including it, and any DNS (for example the `*.skewstone.com` wildcard), are separate steps that need Spencer's OK.
+**Flags** (all in the builder's environment, see `deploy/env.example`; each step needs the ones above it):
+
+| Variable | Effect |
+| --- | --- |
+| `SITEBUILDER_INSTALL_DB=/var/lib/sitebuilder/data/install.db` | Create `install.db` and copy the existing site into it at every start-up (people become identities and memberships, the site becomes site #1 with `storage_ref = legacy`, so its files never move). The site database is opened read only. A failure is logged (`install.db sync failed`) and the builder carries on. |
+| `SITEBUILDER_ROLES_FROM_INSTALL=1` | A person's role on a site comes from `install.db`: an active identity with an active membership, or the platform operator flag (every site, no membership needed). Changes to people in the builder are mirrored into `install.db` straight away; if the mirror fails it is logged and the last mirrored roles stay in force. |
+| `SITEBUILDER_MULTISITE=1` | Sign-in checks `install.db` identities and the session lives there, so one sign-in works on every site the person belongs to, with their role there. Sites are reachable at `/s/<slug>`, `/api/v1/s/<slug>/…` and `/agent/s/<slug>/…`. People sign in again once when it is switched on. |
+| `SITEBUILDER_SITES_ROOT_DOMAIN=skewstone.com` | Optional. Gives each new site a built-in address `<slug>.<root>` (needs the wildcard DNS and edge config below). |
+| `SITEBUILDER_SITE_POOL_CAP=32` | How many site databases the builder keeps open. |
+
+**What you get**
+
+- **Sites.** A platform operator creates a site with `POST /api/v1/sites` (`{ "name", "slug"? }`; there is no create-site screen yet). Each new site gets `<data>/sites/<id>/` with its own `site.db`, media, releases and `current`, and the creator is its first admin. Someone who is not a member of a site gets a 404 there. Site #1 keeps its plain paths.
+- **Switcher.** Builder pages for another site are at `/s/<slug>/…`; the left rail has a site switcher for people in more than one site ([04-gui.md](04-gui.md#several-sites)).
+- **Worker and backups.** The worker drains every active site, and one site failing does not stop the others. Backups of new sites go to `<SITEBUILDER_BACKUP_DIR>/<site id>/` (or the S3 prefix plus `/<site id>`); site #1 keeps its old location.
+- **Plugins** are installed per site, so two sites can run different versions of a plugin ([plugins.md](plugins.md)).
+- **AI tokens** belong to a person and belong to one site; a token used on another site gets `401` ([agent-gateway.md](agent-gateway.md#make-a-token)).
+- **Domains and the edge config (manual mode).** `server/services/multisite/domains.ts` keeps each site's hostnames in `install.db` (built-in `<slug>.<root>`, custom domains `pending` until an operator confirms the DNS, one primary, the rest redirect). `npm run edge-config -- --install <install.db> --out <dir> --sites-root <dir>` writes `sites.conf`: one nginx server block per v2 site with live domains, a 301 for redirect domains, and an empty 404 `default_server` for unknown hosts. Nothing regenerates it for you: **run it again after every site or domain change**. The shipped nginx config does not include it; site #1 keeps its `PUBLIC_HOST` block.
+- **nginx variable room.** Edge sites add per-site map variables, and the default 64-byte hash bucket is too small ("could not build variables_hash" from `nginx -t`). The shipped `deploy/nginx.conf.template` sets `variables_hash_bucket_size 128;` and `variables_hash_max_size 4096;`. Keep both lines if you use your own nginx config.
+
+**Switching it on** is a staged, reversible job with its own checklist: [how-to/multisite-go-live.md](how-to/multisite-go-live.md).
+
+**Rolling back.** Unset `SITEBUILDER_MULTISITE` (and the flags above it if you want) and restart. Site #1 works as before (people sign in again), and new sites stay on disk, unreachable, until it is set again. While only site #1 exists, `install.db` can be rebuilt from the site database (people sign in again). Once other sites exist, back it up with the site databases, because it is then the authority for roles, sessions and sites.
+
+**Run the copy by hand.** `npm run install-db -- --site <sitebuilder.db> --install <install.db>` prints what changed. A second run with nothing changed prints all zeros.
+
+**Not built yet** (planned in ADR 0025): a create-site screen, inviting a brand-new person onto a site, the edge config regenerating itself, a Domains screen with Cloudflare for SaaS, moving skewstone.com in as a second site (stage 7), and retiring the demo's process-wide sandboxes (stage 8). The System page still shows site #1's database path, and rollback of a site does not restore which plugin versions were enabled.
 
 ## Upgrades
 

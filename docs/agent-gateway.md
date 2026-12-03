@@ -9,7 +9,7 @@ Let an AI assistant read this site and change it, safely. It can fix a phone num
 
 ## The short version
 
-1. The AI connects with a **token** you make. The token acts **as its owner**, with exactly the owner's access: whatever the owner can see and edit, the AI can draft and publish. No more, and (unless you add a deny rule) no less.
+1. The AI connects with a **token** made for a person (you, or an admin on your behalf, under Your account or Settings, Users). The token acts **as its owner**, with exactly the owner's access: whatever the owner can see and edit, the AI can draft and publish. No more, and (unless you add a deny rule) no less.
 2. Every edit it makes is saved as a **draft inside a change**. The live site does not move.
 3. It asks for a **preview**: exactly what differs.
 4. It then **publishes**. There is no approver, no review queue and no "ask a person" outcome. The API enforces access and nothing else.
@@ -47,7 +47,20 @@ Bypass switches off Cloudflare's Access logging for those requests. The protecti
 
 ## Make a token
 
-A token has an **owner** (an admin; the token acts as them), an **access level** (`read` or `draft`), **rules**, optional **expiry** and **IP allow-list**, and **rate limits**. The secret starts `sbt_`, is shown once, and is stored only as a hash. The allow-list is checked against the last `X-Forwarded-For` entry. The shipped nginx overwrites that header with `$remote_addr` after Cloudflare real-ip (`deploy/cloudflare-real-ip.conf`) and clears `CF-Connecting-IP`. The app does not read `CF-Connecting-IP`. Anyone who runs without that nginx must overwrite `X-Forwarded-For` the same way. Appending, or trusting `CF-Connecting-IP` in the app, is not what this build does.
+### Tokens belong to people
+
+Every token has an **owner**, a person, and acts as them with **their role on that site**, no more: an editor's token can do what the editor can, and a deactivated person's tokens stop working. Making one is a person's job, in the builder:
+
+- **Your account** (click your name in the left rail): issue, regenerate or revoke your own tokens.
+- **Settings, Users, AI access** next to a person (admins): issue, regenerate or revoke a token for anyone, for example when someone asks for access for their own AI.
+
+**Regenerate** gives the same token (name, access, rules, limits) a new secret and the old one stops at once; it also clears the "last used" mark. The secret is stored only as a hash, so it can never be shown again: it appears once, as a ready-made Claude Code setup line, and if it is lost the fix is to regenerate. Issue, regenerate and revoke are audit events (`agent.token.regenerated`, `agent.token.revoked`, and so on). Settings, Agents still shows the activity and the changes, each labelled "token (person)", and its Tokens tab is where rules, limits, expiry and pausing are set (its Make a token button makes one for you, with all the options). A token cannot issue or regenerate tokens, because the secret would reach the AI.
+
+On a multisite install a token lives in one site's database. Use it on that site's address (below); on any other site it gets `401`, which does not reveal whether the site exists.
+
+### Token details
+
+A token has an **owner** (a person; the token acts as them), an **access level** (`read` or `draft`), **rules**, optional **expiry** and **IP allow-list**, and **rate limits**. The secret starts `sbt_`, is shown once, and is stored only as a hash. The allow-list is checked against the last `X-Forwarded-For` entry. The shipped nginx overwrites that header with `$remote_addr` after Cloudflare real-ip (`deploy/cloudflare-real-ip.conf`) and clears `CF-Connecting-IP`. The app does not read `CF-Connecting-IP`. Anyone who runs without that nginx must overwrite `X-Forwarded-For` the same way. Appending, or trusting `CF-Connecting-IP` in the app, is not what this build does.
 
 From the command line, on the server:
 
@@ -62,7 +75,7 @@ npm run agent-token -- pause-all     # the kill switch for every token
 npm run agent-token -- resume-all
 ```
 
-Or by the admin API (signed in as an admin, with the usual `Origin` header): `POST /api/v1/agent/tokens` with `{ "name", "access", "rules", "expiresAt", "ipAllow", "limits" }`. Tokens and rules are also on the Settings screen, under Agents (`app/pages/settings/agents/`).
+Or by the API (signed in, with the usual `Origin` header): `POST /api/v1/users/:id/tokens` issues a token for a person (an admin for anyone, a person for themselves; optional `name` and `access`), `POST /api/v1/agent/tokens/:id/regenerate` makes a new secret, `DELETE /api/v1/agent/tokens/:id` revokes. `POST /api/v1/agent/tokens` (admins) takes `{ "name", "access", "rules", "expiresAt", "ipAllow", "limits", "ownerUserId"? }` for the full set of options. Rules and limits are also on Settings, Agents (`app/pages/settings/agents/`).
 
 ### Presets
 
@@ -124,7 +137,7 @@ Each tool declares its action, so "take this link down" is `remove_link` even wh
 
 ## Connect a client
 
-The MCP address is `https://<host>/agent/mcp` and the token goes in an `Authorization: Bearer sbt_...` header.
+The MCP address is `https://<host>/agent/mcp` and the token goes in an `Authorization: Bearer sbt_...` header. On a multisite install, another site's address is `https://<host>/agent/s/<slug>/mcp` (REST: `/agent/s/<slug>/v1`); the first site keeps `/agent/mcp`. The setup line in the builder already has the right one for the site you are on.
 
 **Claude Code**
 
@@ -285,7 +298,7 @@ Some clients cut text shorter than this. Claude Code keeps 2,048 characters of e
 ## Safety model
 
 - **The server is the control, not the model.** Content the AI reads (a page, a message) can try to instruct it. It can still only do what its owner's access and its token's deny rules allow.
-- Tokens are hashed at rest, scoped, expiring if you set it, revocable, and tied to an address list if you set one. A token cannot manage tokens, users or settings. It may propose the AI personality, and a person approves that.
+- Tokens are hashed at rest (a lost secret is regenerated, not shown again), scoped, expiring if you set it, revocable, and tied to an address list if you set one. A token cannot manage tokens, users or settings. It may propose the AI personality, and a person approves that.
 - The gateway ignores cookies, so a signed-in browser cannot be used to reach it, and a token cannot be used to reach the builder.
 - Keep rules narrow. Put legal pages on the `drafts` preset unless you have decided otherwise. Prefer short expiry.
 - Nothing is closed to a token that its owner can do. A token has its owner's access, so keep the owner's role no higher than the job needs, and use deny rules and short expiries to narrow a token.
@@ -297,7 +310,7 @@ Some clients cut text shorter than this. Claude Code keeps 2,048 characters of e
 | --- | --- |
 | `404 not_found` on `/agent/...` | The gateway is off. Set `SITEBUILDER_AGENT_GATEWAY=1`. |
 | An Access sign-in page or `403 Sign in through Cloudflare Access first` | Access is blocking `/agent/`. See [Cloudflare Access](#cloudflare-access). |
-| `401 unauthenticated` | Token missing, wrong, expired or revoked. |
+| `401 unauthenticated` | Token missing, wrong, expired or revoked, or a token from one site used on another site's address. |
 | `403 agent_paused` | The token was paused (by an admin, or after 3 blocked attempts) or all agents are paused. |
 | `403 forbidden` | The token is read-only, or the call came from an address not on its list. |
 | `403 rule_denied` | A deny rule forbids it. See the message. |

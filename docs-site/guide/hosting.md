@@ -4,7 +4,7 @@ title: Hosting and install
 
 # Hosting and install
 
-One install runs one site. Production is a builder process (the API, the editor, and the job worker) and nginx for the published files. Docker Compose is the supported install. See `deploy/` in the repository.
+An install runs one site unless you switch multisite on (below). Production is a builder process (the API, the editor, and the job worker) and nginx for the published files. Docker Compose is the supported install. See `deploy/` in the repository.
 
 Cloudflare is required in front of the public site. The builder hostname is behind Cloudflare Access, except the public demo described below.
 
@@ -23,3 +23,16 @@ The Skewstone public hosts, when you use the bundle in `deploy/skewstone/`, are:
 The public demo is the builder with demo mode on. Each visitor gets a separate copy of the database, media, and published files. Marketing, docs, and the plugin files are ordinary static sites and do not run that process.
 
 Backups, restores, and the Access setup for a normal install are in `docs/16-operations.md` in the repository.
+
+## Several sites on one install
+
+Multisite is off by default. When it is on, one install holds many sites: each site has its own database, media and
+published files, and one sign-in works on all of them with a role on each. See [Several sites](/guide/multisite) for
+what that looks like in the builder. For the person running the server, the install needs:
+
+- the flags `SITEBUILDER_INSTALL_DB`, `SITEBUILDER_ROLES_FROM_INSTALL=1` and `SITEBUILDER_MULTISITE=1`, and optionally `SITEBUILDER_SITES_ROOT_DOMAIN` for built-in addresses such as `<slug>.example.org`;
+- nginx on the builder host passing `/s/<slug>/` to the builder, and a generated edge file (`npm run edge-config`, run again after every site or domain change) that gives each live hostname its own server block;
+- `variables_hash_bucket_size 128;` and `variables_hash_max_size 4096;` in nginx's `http` block (the shipped template has them), or `nginx -t` fails once the first extra site exists;
+- for built-in addresses behind a Cloudflare Tunnel, a proxied wildcard DNS record and a matching wildcard ingress rule.
+
+The checklist, with a rollback for every step, is `docs/how-to/multisite-go-live.md` in the repository.

@@ -25,7 +25,7 @@ There is **no global floating chat**. The AI panel only appears on specific scre
 | Pages > Edit page (page editor) | Publishers, editors, admins | Edit this page's blocks, copy, SEO text and alt text |
 | Templates | Admins | Suggest and adjust allowed and required blocks per template |
 | Brand, and Design (themes) | Admins | Suggest colours, fonts and token changes, compare themes |
-| Site parts (header, footer, menus), Pages list, Media, Forms and embeds, Publish history, Settings | Nobody | No AI panel. Site parts are edited by hand |
+| Site parts (header, footer, menus), Sections, Pages list, Media, Forms and embeds, Publish history, Settings | Nobody | No AI panel. Site parts are edited by hand |
 
 Rules:
 

@@ -1,6 +1,6 @@
 # 0021: Multisite is core: sites are first-class, one login, a role per site, plugins unique to each site
 
-- **Status:** Accepted (Spencer, 2 Dec 2026)
+- **Status:** Accepted (Spencer, 2 Dec 2026). Built in stages 1 to 6 of [ADR 0025](0025-multisite-delivery-plan.md#progress-updated-3-dec-2026) and live on the internal install; stages 7 and 8 are planned.
 - **Date:** 2026-12-02
 - **Supersedes in part:** [ADR 0007](0007-single-site-install.md) ("one site per install", the operator flag on a user row, and "the operator cannot edit or publish content"). The rest of 0007 (Docker Compose install, Cloudflare Access in front of the builder) stands.
 - **Touches:** [0003](0003-static-output.md) (static output), [0004](0004-incremental-publish.md) (publish), [0009](0009-sqlite-drizzle-and-jobs.md) (SQLite and jobs), [0018](0018-agent-gateway.md) (tokens), [0020](0020-plugins.md) (plugins), [0020 addendum](0020-addendum-public-demo.md) (demo sandboxes).

@@ -75,6 +75,10 @@ An admin can switch `current` back to any kept release. The database pointers ar
 
 One small VPS (for example OVH or Hetzner) is enough for most organisations: nginx, the builder, SQLite and media on local disk, automatic security updates, monitoring and off-site backups (database plus media originals). 2 vCPU and 4 GB of RAM is comfortable, because the speed checks run headless Chromium. Anyone running it can hand this to a hosting partner as a simple ops contract, using the Operator role ([ADR 0007](decisions/0007-single-site-install.md), [16-operations.md](16-operations.md)).
 
+## Several sites on one install
+
+With multisite on ([16-operations.md](16-operations.md#multisite)), the same builder, worker and nginx serve more than one site. The builder host proxies `/s/<slug>/` to the builder as well as `/`. Each site publishes into its own `<data>/sites/<id>/current`, and a generated `sites.conf` (from `npm run edge-config`) gives each live hostname its own nginx server block and an empty 404 for unknown hosts. Cache tags are per site (`<site id>:<tag>`), so one site's purge never clears another's. A built-in address `<slug>.<root>` needs a proxied wildcard DNS record (for example `*.skewstone.com`) and, behind a Cloudflare Tunnel, a matching wildcard ingress rule. nginx also needs `variables_hash_bucket_size 128` and `variables_hash_max_size 4096` once edge sites exist (the shipped template has them). The step-by-step list is [how-to/multisite-go-live.md](how-to/multisite-go-live.md).
+
 ## Decided
 
 - Purge by cache tag (available on all plans since April 2025).

@@ -1,6 +1,6 @@
 # Multisite: scoping
 
-**Status:** Draft for Spencer's review, 2 Dec 2026. Companion to [ADR 0021](decisions/0021-multisite.md). Docs only: no feature code has been written.
+**Status:** Scoping, written 2 Dec 2026, before any code. It is the planning list, not the current state: stages 1 to 6 of [ADR 0025](decisions/0025-multisite-delivery-plan.md#progress-updated-3-dec-2026) are now built, and what is switched on and how is in [16-operations.md](16-operations.md#multisite). Companion to [ADR 0021](decisions/0021-multisite.md).
 
 This is the working list: every module that has to change, the phases with rough sizes, the gate tests, and the docs that go stale. Paths are relative to the repository root and were checked against `test/kate-publisher-usecase` at `125b793`.
 
@@ -131,7 +131,7 @@ Total, roughly: **5 to 11 weeks of one engineer** if done in sequence (the sizes
 
 A proposed order for the first month: phase 0 (gate tests first), then phase 1, with the site-switcher spike in parallel.
 
-Delivery order: [ADR 0025](decisions/0025-multisite-delivery-plan.md) turns these phases into eight stages, smallest first. Progress: phase 1 (`install.db` and the identity copy) is built behind `SITEBUILDER_INSTALL_DB` on `feat/multisite-phase1`, with gate test 8 passing and the other gate tests listed as todo in `tests/multisite/gates-later.test.ts`. The phase 0 seam refactor has not started; phase 1 does not depend on it because nothing reads `install.db` until phase 2.
+Delivery order: [ADR 0025](decisions/0025-multisite-delivery-plan.md) turns these phases into eight stages, smallest first. Progress (3 Dec 2026): stages 1 to 6 are built and merged (the seam, `SiteRuntime`, roles by membership, per-site plugins, the front door in manual mode, and a second site with the switcher), and the internal install runs on them. Stages 7 and 8 are planned. Gate tests that need later stages are `it.todo` in `tests/multisite/gates-later.test.ts`.
 
 ### Provisioning a site (phase 5)
 

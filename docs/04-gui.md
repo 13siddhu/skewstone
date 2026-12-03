@@ -40,6 +40,7 @@ flowchart TD
   Login["Sign in"] --> Shell["Builder shell<br/>left nav + top bar<br/>(search, notifications, user menu)<br/>no global chat"]
   Shell --> Pages["Pages"]
   Shell --> Parts["Site parts"]
+  Shell --> Sections["Sections<br/>types, preview, CSS and defaults<br/>(editors and up)"]
   Shell --> Media["Media"]
   Shell --> Forms["Forms and embeds"]
   Shell --> Approvals["Publish history"]
@@ -69,29 +70,37 @@ flowchart TD
 | --- | --- | --- |
 | **Pages** | Pages list, page tree and addresses, new page, page editor, system pages such as 404, bin | Editors and up |
 | **Site parts** | Header, footer, menus. Later: reusable sections, site banner | Editors and up |
+| **Sections** | Every section type, core or plugin, in one screen: the list on the left, a live preview in the middle, and the type's CSS and defaults on the right, with a full-screen button for the preview. See [Sections](#sections) | Editors and up |
 | **Media** | Library, upload, processing status, alt text, crops, bin | Editors and up |
 | **Forms and embeds** | Registered donation forms (for example Virtuous) and other embeds by name. Only from domains on the allow-list in Settings > Security | Editors and up |
 | **Publish history** | A record of publishes and failures | Editors and up |
 | **Brand and Design** 🤖 | Brand pack, contrast checks, favicon from logo, optional logo for dark backgrounds, re-run wizard steps, Design tab for themes, and custom CSS for the whole site ([11-theming.md](11-theming.md)) | Editors and up |
 | **Page types** 🤖 | Allowed page types, allowed and required sections per type | Editors and up |
-| **Settings** | See below | Admins (System: operators) |
+| **Settings** | See below | Admins (Plugins: editors and up; System: operators) |
 
-**Settings sections:**
+**Settings sections** (the grid on Settings; each person sees the areas their role allows):
 
 | Section | Contents | Who |
 | --- | --- | --- |
 | General | Site name, primary domain, title pattern, favicon override | Admin |
-| SEO and redirects | Editable robots.txt (safe default; if indexing is off, `Disallow: /` always wins), default social image, redirects table | Admin |
+| Publishing (rules) | The publishing rule (anyone who can edit a thing can publish it, the assistant and agents too), releases, rollback and the audit log | Admin |
+| Integrations | Cloudflare zone and token; email (Google Workspace) | Admin or operator |
+| AI | Provider, model and key, caps, and a test call | Admin |
+| AI personality | How the assistant writes: tone, spelling, and what it must not invent | Admin |
 | Tracking and consent | Named integrations by id: GA4, Tag Manager, Plausible, Cookiebot ([ADR 0011](decisions/0011-named-tracking-integrations.md)) | Admin |
-| Users and roles | Invite, deactivate, roles (Publisher, Editor, Admin). The operator flag is set through the API by an operator only | Admin |
-| Integrations | AI provider, model and key; Cloudflare zone and token; email (Google Workspace) | Admin or operator |
-| AI | Agent profile, site memory, usage and cost, caps | Admin |
+| SEO and redirects | Editable robots.txt (safe default; if indexing is off, `Disallow: /` always wins), default social image, redirects table | Admin |
 | Security | Embed domain allow-list | Admin |
-| Publishing and activity | Releases, site rollback, audit log (including AI tool calls) | Admin |
-| Backups and export | Backup status, full export | Admin or operator |
-| System | Version, disk, jobs, health, upgrades | Operator |
+| Plugins | Install, turn on and remove plugins; a plugin's options and CSS ([plugins.md](plugins.md)) | Editor and up |
+| Agents | Four tabs: Tokens (every token with its rules, limits, expiry, pause and revoke, and a Make a token button that makes one for you with all the options), Changes (with undo), Activity and Alerts. Tokens for other people are made on Users, see [AI access](#ai-access-tokens-belong-to-people) | Admin |
+| Users | Invite people, change roles, deactivate; **AI access** beside each person. The operator flag is set through the API by an operator only | Admin |
+| Publishing (history) | Recent releases, activity and emergency rollback | Anyone who can read releases |
+| Backups | Stored backups and a button to make one now (a portable export is still to come) | Admin or operator |
+| System | Version, disk, queue and recent job failures | Operator |
 
-**Top bar:** site name, link to the live site, search (pages, media, sections; Ctrl or Cmd K), notifications bell, user menu (profile, password, notification settings, my assistant memory, sign out).
+Section types used to live under Settings. They are now on the main menu as **Sections**; the old
+`/settings/components` address redirects there, on the same site.
+
+**Top bar:** site name, link to the live site, search (pages, media, sections; Ctrl or Cmd K), notifications bell, user menu (profile, password, notification settings, my assistant memory, sign out). On the left rail, your name opens **Your account** (your own AI access). When the install has more than one site and you belong to several, the site name at the top of the rail is a **site switcher** (see [Several sites](#several-sites)).
 
 ### Builder shell wireframe
 
@@ -416,20 +425,38 @@ The builder itself meets **WCAG 2.2 AA**: everything works by keyboard, focus is
 - A page must have an address before it is published, by anyone, through any path (builder, API, assistant, agent). Any address will do, a placeholder included. There is no confirmation step.
 - **Operator** detail: full access to everything, content included (edit, publish, unpublish, delete, users, settings), plus System, backups, upgrades and integrations. It is god mode, so a hosting partner's support person can sign in and remove offending content on any site without needing a site role. Only an operator can set or clear the flag. What an operator does is written to the audit log with `operator: true` ([ADR 0007](decisions/0007-single-site-install.md), amended 2 December 2026).
 
+## Sections
+
+The **Sections** screen (`/sections`, editors and up) is where a site's look is set per section type. It has three panes:
+
+- **Left:** every section type, core and plugin.
+- **Middle:** a live preview of the selected type, redrawn a moment after typing stops. A button makes the preview full screen (the other two panes hide); the same button brings them back.
+- **Right:** the type's **CSS** (checked like custom CSS, scoped to that type) and its **defaults** (a JSON object laid over the type's sample when a section is added).
+
+Saving the CSS updates every section of that type and re-renders the live site. Defaults only fill sections added later; existing sections keep their props. What is stored, the size limits, and how releases pin it are in [11-theming.md](11-theming.md#section-types). Agents use `set_component_style` and `list_components`.
+
+## AI access (tokens belong to people)
+
+An AI token acts as one person, with that person's role on the site: an editor's token can do what the editor can, and
+nothing more. A token stops when its person is deactivated, loses the site, or the token is revoked.
+
+- **Admins** open **AI access** next to anyone on Settings, Users to issue, regenerate or revoke a token. Regenerate makes a new secret for the same token (name, access and rules stay) and the old secret stops at once.
+- **Everyone** can do the same for themselves on **Your account** (click your name in the left rail). An AI token cannot issue or regenerate tokens, because the secret would reach the AI.
+- The secret is stored **hashed**, so it cannot be shown again. It appears once, as a ready-made Claude Code setup line for this site's MCP address. If it is lost, regenerate it.
+- Issue, regenerate and revoke are audited. **Settings, Agents** keeps the activity and the changes, with each token labelled "token (person)", and its Tokens tab is where rules, limits, expiry and pausing are set.
+- On a multisite install a token belongs to one site: it is made on that site, acts with the person's role **there**, and the MCP address is `/agent/mcp` for the first site and `/agent/s/<slug>/mcp` for another. A token used on a different site gets `401`, which does not say whether that site exists.
+
+Tokens made before this change already had an owner (the person they act as, by default whoever made them), so they
+needed no migration and keep working.
+
+## Several sites
+
+With multisite on ([16-operations.md](16-operations.md#multisite), [ADR 0021](decisions/0021-multisite.md)), one install holds many sites and one sign-in works for all of them, with a role on each. The first site stays at the plain paths (`/pages`, `/settings`, ...). Every other site is the same builder under `/s/<slug>/` (for example `/s/harbour/pages`). The **site switcher** lists the sites you belong to (a platform operator sees all of them), reloads the builder on the other site (so nothing cached from one site shows on another). Someone who is not a member of a site gets a 404 there.
+
+Not built yet: a create-site screen (an operator creates a site with `POST /api/v1/sites` for now), inviting a brand-new person straight onto a site, and a Domains screen.
+
 ## Open questions
 
 - Editor base: build our own, decided in [ADR 0014](decisions/0014-first-party-vue-editor.md).
 - Exact section toolbar actions beyond move, duplicate and remove.
 - Builder UI translation (for example Hindi for staff in India): wanted, and when?
-
-## AI access (tokens belong to people)
-
-An AI token acts as one person, with that person's role on the site: an editor's token can do what the editor can, and
-nothing more. A token stops when its person is deactivated, loses the site, or the token is revoked. Admins open **AI
-access** next to anyone on Settings → Users to issue, regenerate (new secret, old one stops at once) or revoke a token;
-everyone can do the same for themselves on **Your account** (click your name in the left rail). The secret is stored
-hashed and shown once, with the Claude Code setup line for this site's MCP address. Issue, regenerate and revoke are
-audited. Settings → Agents keeps the activity and changes, labelled "token (person)".
-
-Tokens made before this change already had an owner (the person they act as, by default whoever made them), so they
-needed no migration and keep working.

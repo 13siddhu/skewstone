@@ -92,7 +92,8 @@ flowchart TD
 | Security | Embed domain allow-list | Admin |
 | Plugins | Install, turn on and remove plugins; a plugin's options and CSS ([plugins.md](plugins.md)) | Editor and up |
 | Agents | Four tabs: Tokens (every token with its rules, limits, expiry, pause and revoke, and a Make a token button that makes one for you with all the options), Changes (with undo), Activity and Alerts. Tokens for other people are made on Users, see [AI access](#ai-access-tokens-belong-to-people) | Admin |
-| Users | Invite people, change roles, deactivate; **AI access** beside each person. The operator flag is set through the API by an operator only | Admin |
+| Users | Invite people, change roles, deactivate; **AI access** beside each person. On a site other than the first, a brand-new person gets a one-time link (7 days) instead of an email. The operator flag is set through the API by an operator only, on the first site | Admin |
+| Sites | Create a new site on this builder (name and optional address name). The creator becomes its first admin | Platform operator |
 | Publishing (history) | Recent releases, activity and emergency rollback | Anyone who can read releases |
 | Backups | Stored backups and a button to make one now (a portable export is still to come) | Admin or operator |
 | System | Version, disk, queue and recent job failures | Operator |
@@ -453,7 +454,9 @@ needed no migration and keep working.
 
 With multisite on ([16-operations.md](16-operations.md#multisite), [ADR 0021](decisions/0021-multisite.md)), one install holds many sites and one sign-in works for all of them, with a role on each. The first site stays at the plain paths (`/pages`, `/settings`, ...). Every other site is the same builder under `/s/<slug>/` (for example `/s/harbour/pages`). The **site switcher** lists the sites you belong to (a platform operator sees all of them), reloads the builder on the other site (so nothing cached from one site shows on another). Someone who is not a member of a site gets a 404 there.
 
-Not built yet: a create-site screen (an operator creates a site with `POST /api/v1/sites` for now), inviting a brand-new person straight onto a site, and a Domains screen.
+A platform operator creates a site from **Settings, Sites** (or `POST /api/v1/sites`): a name, an optional address name, and they become its first admin. Admins invite people from **Settings, Users**. On the first site the invite goes out by email. On any other site, a brand-new person gets a one-time link (`/invite#token=…`), shown once to the admin, valid for 7 days; someone who already has an account is added and can sign in and open that site at once. Operators are made on the first site.
+
+Not built yet: a Domains screen.
 
 ## Open questions
 

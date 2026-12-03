@@ -52,14 +52,14 @@ One shape for every error, written so the GUI can show `message` to a person as 
 | `POST /auth/password/reset-request` | Anyone | Always answers the same way, emails a link if the account exists |
 | `POST /auth/password/reset` | Reset token | New password, ends other sessions |
 | `GET /users` | Admin | List users |
-| `POST /users` | Admin | Invite a user with a role (sends an email). `isOperator: true`, or the role `none` (an operator with no site role), needs an operator: anyone else gets 403 |
+| `POST /users` | Admin | Invite a user with a role. On the first site this sends an email. On any other site, a brand-new person gets `inviteUrl` (a one-time `/invite#token=…` link, valid 7 days, shown once); someone who already has an account is added and can sign in. `isOperator: true`, or the role `none` (an operator with no site role), needs an operator and is only accepted on the first site: anyone else gets 403 |
 | `PATCH /users/:id` | Admin | Change role or status. Setting or clearing `isOperator`, or setting the role `none`, needs an operator: anyone else gets 403, including on their own account |
 | `GET /users/:id/tokens` | Admin, or the person | A person's AI tokens that are not revoked (metadata only, never a secret) |
 | `POST /users/:id/tokens` | Admin, or the person for themselves | Issue an AI token that acts as that person. Body `{ name?, access?: "read" \| "draft" }`. The secret is in the reply once. A deactivated person gets none |
 | `POST /agent/tokens/:id/regenerate` | Admin, or the token's person | New secret for the same token; the old one stops at once. The secret is in the reply once |
 | `DELETE /agent/tokens/:id` | Admin, or the token's person | Revoke a token |
 | `GET /sites` | Signed in | The sites the person can switch to (all of them for a platform operator); empty without multisite |
-| `POST /sites` | Platform operator | Create a site: `{ name, slug? }`. The creator becomes its first admin. Answers `not_set_up` unless multisite is on |
+| `POST /sites` | Platform operator | Create a site: `{ name, slug? }`. The creator becomes its first admin. This is also the Settings, Sites screen. Answers `not_set_up` unless multisite is on |
 
 ### Pages
 

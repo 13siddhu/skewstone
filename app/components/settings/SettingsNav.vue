@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import { can } from '#shared/roles'
-import { SETTINGS_AREAS } from '../../utils/settings-areas'
+import { visibleAreas } from '../../utils/settings-areas'
 
 const props = withDefaults(
   defineProps<{
@@ -12,7 +11,7 @@ const props = withDefaults(
 
 const route = useRoute()
 const { user } = useSession()
-const sections = computed(() => SETTINGS_AREAS.filter((s) => user.value && can(user.value, s.need)))
+const sections = computed(() => (user.value ? visibleAreas(user.value) : []))
 const active = (to: string) => route.path === to || route.path.startsWith(`${to}/`)
 </script>
 

@@ -63,7 +63,9 @@ export function siteRoot(): string {
   return (defaultRuntime?.paths ?? legacySitePaths(path)).root
 }
 
-export function setBlockRegistry(next: BlockRegistry) {
+/** Set a site's registry. Without a site id, or for the default site, it is also the process default (site #1). */
+export function setBlockRegistry(next: BlockRegistry, siteId?: string) {
+  if (siteId && defaultRuntime && siteId !== defaultRuntime.siteId) return
   registry = next
   if (defaultRuntime) defaultRuntime.registry = next
 }

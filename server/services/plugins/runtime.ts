@@ -18,23 +18,51 @@ export interface PluginBlockRuntime {
   render: CompiledTemplate
 }
 
+// Multisite stage 4 (ADR 0025): runtimes are kept per site, so site A's plugin blocks never appear on or clash with
+// site B's, and two versions of one plugin can be loaded at once. `current` is the default (legacy) site's map, read by
+// callers that do not say which site they mean.
+const bySite = new Map<string, Map<string, PluginBlockRuntime>>()
+let defaultSite: string | null = null
 let current = new Map<string, PluginBlockRuntime>()
 
-export function replacePluginRuntimes(blocks: readonly PluginBlockRuntime[]): void {
-  const next = new Map<string, PluginBlockRuntime>()
-  for (const block of blocks) next.set(block.storedType, block)
-  current = next
+/** Which site the site-less calls mean (site #1). Set at boot. */
+export function setDefaultPluginSite(siteId: string | null): void {
+  defaultSite = siteId
 }
 
-export function clearPluginRuntimes(): void {
+export function replacePluginRuntimes(blocks: readonly PluginBlockRuntime[], siteId?: string): void {
+  const next = new Map<string, PluginBlockRuntime>()
+  for (const block of blocks) next.set(block.storedType, block)
+  if (siteId) bySite.set(siteId, next)
+  if (!siteId || defaultSite === null || siteId === defaultSite) current = next
+}
+
+export function clearPluginRuntimes(siteId?: string): void {
+  if (siteId) {
+    bySite.delete(siteId)
+    if (siteId !== defaultSite && defaultSite !== null) return
+  } else {
+    bySite.clear()
+  }
   current = new Map()
 }
 
-export function getPluginRuntime(storedType: string): PluginBlockRuntime | undefined {
+export function getPluginRuntime(storedType: string, siteId?: string): PluginBlockRuntime | undefined {
   // In demo mode each visitor's plugins live in their own sandbox database, not in the process map.
   const sandbox = currentSandbox()
   if (sandbox) return sandbox.plugins?.runtimes.get(storedType)
+  if (siteId) {
+    const site = bySite.get(siteId)
+    if (site) return site.get(storedType)
+  }
   return current.get(storedType)
+}
+
+/** A site's plugin blocks for a render context, or undefined when that site has no loaded map (then the default applies). */
+export function pluginRuntimesFor(siteId: string): Record<string, PluginBlockRuntime> | undefined {
+  if (currentSandbox()) return undefined
+  const site = bySite.get(siteId)
+  return site ? Object.fromEntries(site) : undefined
 }
 
 export type { ComputedValue }

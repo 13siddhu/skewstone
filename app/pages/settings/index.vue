@@ -1,11 +1,10 @@
 <script setup lang="ts">
-import { can } from '#shared/roles'
-import { SETTINGS_AREAS } from '../../utils/settings-areas'
+import { visibleAreas } from '../../utils/settings-areas'
 
 definePageMeta({ layout: 'builder' })
 
 const { user } = useSession()
-const sections = computed(() => SETTINGS_AREAS.filter((s) => user.value && can(user.value, s.need)))
+const sections = computed(() => (user.value ? visibleAreas(user.value) : []))
 </script>
 
 <template>

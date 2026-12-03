@@ -24,6 +24,8 @@ COPY --from=build /app/scripts ./scripts
 # demo:golden and demo:sweep import the TypeScript sources. The product seed still runs on the host.
 COPY --from=build /app/server ./server
 COPY --from=build /app/shared ./shared
+# Official plugin sources, packed unsigned when a site template runs without SITEBUILDER_PLUGIN_REPO_DIR.
+COPY --from=build /app/plugins/official ./plugins/official
 USER node
 ENV NODE_ENV=production
 ENV NITRO_HOST=0.0.0.0

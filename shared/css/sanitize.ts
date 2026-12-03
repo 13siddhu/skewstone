@@ -2,13 +2,13 @@
 // prefixed when the scope is a section. Nothing in an error message is taken from the source.
 import { generate, parse, walk, type CssNode } from 'css-tree'
 import { CssRejected } from './errors'
-import { DATA_URL_MAX_CHARS, MAX_RULES, SECTION_CSS_MAX_BYTES, SECTION_ID, SITE_CSS_MAX_BYTES } from './limits'
+import { COMPONENT_CSS_MAX_BYTES, DATA_URL_MAX_CHARS, MAX_RULES, SECTION_CSS_MAX_BYTES, SECTION_ID, SITE_CSS_MAX_BYTES } from './limits'
 import { PLUGIN_CSS_MAX_BYTES } from '../plugins/limits'
 import { PLUGIN_STORED_TYPE, pluginTypeSlug } from '../plugins/html-allow'
 import { prefixSectionCss } from './prefix'
 
 export { CssRejected, cssIssueMessage } from './errors'
-export { DATA_URL_MAX_CHARS, MAX_RULES, PLUGIN_CSS_PAGE_MAX_BYTES, SECTION_CSS_MAX_BYTES, SITE_CSS_MAX_BYTES, STYLE_MAX_BYTES } from './limits'
+export { COMPONENT_CSS_MAX_BYTES, COMPONENT_CSS_PAGE_MAX_BYTES, DATA_URL_MAX_CHARS, MAX_RULES, PLUGIN_CSS_PAGE_MAX_BYTES, SECTION_CSS_MAX_BYTES, SITE_CSS_MAX_BYTES, STYLE_MAX_BYTES } from './limits'
 
 const ALLOWED_AT_RULES = new Set(['media', 'supports', 'container', 'keyframes'])
 
@@ -49,9 +49,15 @@ const SCAN_PATTERNS: { test: (flat: string) => boolean; message: string }[] = [
   { test: (flat) => /(^|[^a-z0-9-])behavior([^a-z0-9-]|$)/.test(flat), message: 'The behavior property is not allowed.' },
 ]
 
+/** A core block type name. Plugin types (with a slash) use the plugin scope. */
+export const CORE_BLOCK_TYPE = /^[A-Z][A-Za-z0-9]{0,39}$/
+
 export interface SanitizeOptions {
-  scope: 'section' | 'site' | 'plugin'
+  /** `type`: the site's CSS for one core section type, scoped to [data-sb-type]. */
+  scope: 'section' | 'site' | 'plugin' | 'type'
   sectionId?: string
+  /** Core block type, for example Quote. Required when emitting type CSS. */
+  blockType?: string
   /** Stored block type, for example hello-note/Note. Required when emitting plugin CSS. */
   pluginType?: string
   mode: 'check' | 'emit'
@@ -145,7 +151,7 @@ function utf8Bytes(source: string): number {
 }
 
 function assertBytes(source: string, scope: SanitizeOptions['scope']) {
-  const cap = scope === 'site' ? SITE_CSS_MAX_BYTES : scope === 'plugin' ? PLUGIN_CSS_MAX_BYTES : SECTION_CSS_MAX_BYTES
+  const cap = scope === 'site' ? SITE_CSS_MAX_BYTES : scope === 'plugin' ? PLUGIN_CSS_MAX_BYTES : scope === 'type' ? COMPONENT_CSS_MAX_BYTES : SECTION_CSS_MAX_BYTES
   if (utf8Bytes(source) > cap) {
     const shown = cap.toLocaleString('en-GB')
     throw new CssRejected(1, 1, `Custom CSS is limited to ${shown} bytes.`)
@@ -326,6 +332,11 @@ export function sanitizeCss(source: string, options: SanitizeOptions): string {
     }
     const slug = pluginTypeSlug(options.pluginType)
     prefixSectionCss(ast, slug, { attribute: 'data-sb-plugin', value: options.pluginType, keyframePrefix: slug })
+  }
+  if (options.scope === 'type') {
+    if (!options.blockType || !CORE_BLOCK_TYPE.test(options.blockType)) throw new CssRejected(1, 1, 'This block type is not valid.')
+    const slug = `sbt-${options.blockType.toLowerCase()}`
+    prefixSectionCss(ast, slug, { attribute: 'data-sb-type', value: options.blockType, keyframePrefix: slug })
   }
   return beltGenerated(generate(ast))
 }

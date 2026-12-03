@@ -115,6 +115,13 @@ The published style block is capped at 89,143 bytes, counted as UTF-8. Site CSS 
 
 The editor canvas prefixes that same sheet with `.sb-canvas` (`app/utils/theme-css.ts`). The scoper reads one line at a time. A rule keeps its `{` on the selector line. A line that starts with `@` is copied through, so the theme sheets contain no `@keyframes` (a keyframe would paint outside the canvas). Selector commas are split on that line, so a selector must not hide a comma inside `:is()`. Commas inside `color-mix()` stay in the declaration, after `{`. Carousel, thermometer, gift-picker, donation-preview and section-rhythm rules on the canvas use the same scoper, and only when the page has that feature.
 
+## Section types
+
+Settings, Section types (editor and up; agents: `set_component_style`, and `list_components` shows `site_css` and `site_defaults`) keeps two things per section type, core or plugin, in `component_settings` in the site database:
+
+- **CSS** for every section of that type, checked like custom CSS (4,096 bytes per type; a page carries at most 8,192 bytes of it). Core types are scoped to `[data-sb-type="Quote"]`; that attribute is drawn only when the type has CSS, so other pages stay byte-identical. Plugin types use their `data-sb-plugin` hook. The editor shows a live preview. Saving re-renders the live site. Each release pins the CSS (`componentCss` in the manifest), and a site rollback puts it back.
+- **Defaults**: props laid over the type's sample when a section is added (the page editor and agent `add_component` and `create_page`). They must name the type's fields and pass its schema. Existing sections keep their props.
+
 ## Open questions
 
 - How are third-party themes reviewed if the project becomes open source?

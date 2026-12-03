@@ -87,6 +87,18 @@ export function setPluginCatalog(blocks: PluginCatalogBlock[]) {
   pluginCatalogState.value = blocks
 }
 
+const componentDefaultsState = ref<Record<string, Record<string, unknown>>>({})
+
+/** The site's default props per section type (GET /api/v1/plugins/catalog `defaults`). New sections only. */
+export function setComponentDefaults(defaults: Record<string, Record<string, unknown>> | undefined) {
+  componentDefaultsState.value = defaults ?? {}
+}
+
+/** Props for a newly added section: the type's sample, then the site's defaults for it. */
+export function newSectionProps(type: string, sample: Record<string, unknown>): Record<string, unknown> {
+  return { ...sample, ...(componentDefaultsState.value[type] ?? {}) }
+}
+
 function pluginByType(type: string): PluginCatalogBlock | undefined {
   return pluginCatalogState.value.find((block) => block.type === type)
 }

@@ -27,6 +27,7 @@ import { createTemplateDraft, editTemplate, getTemplate, listTemplates } from '.
 import { approvePlugin, disablePlugin, enablePlugin, listPlugins, rejectPluginProposal, removePluginData, savePluginCss, savePluginSettings, uninstallPlugin } from '../plugins/lifecycle'
 import { installPluginArchive, preparePluginArchive } from '../plugins/install'
 import { checkPluginFiles } from '../../../shared/plugins/check'
+import { saveComponentSettings } from '../components'
 import { SCAFFOLD_CATEGORIES, scaffoldPlugin } from '../../../shared/plugins/scaffold'
 import { installFromRepository, listRepository, RepoError } from '../plugins/repository'
 import { packFiles } from '../plugins/pack-files'
@@ -565,6 +566,20 @@ export const ADMIN_OPERATIONS: Operation[] = [
     summary: 'Save the site\'s own CSS for a plugin\'s blocks.', what: 'Validates and saves CSS kept on top of the package\'s own CSS, scoped to the plugin\'s blocks, as Settings, Plugins does. Editors and up (the same right as plugin settings). Public pages that use it are rebuilt.',
     use: 'The person asked to restyle a plugin section across the site.', not: 'You want CSS on one section of one page (set_block_css).', effect: 'LIVE. Public pages are rebuilt.', returns: 'The saved CSS.',
     example: { plugin_id: 'acme-note', css: '.note { padding: 2rem; }', reason: 'The owner asked for more space around the note.' },
+  }),
+  m({
+    name: 'set_component_style', action: 'manage_brand', path: '/manage/components/style',
+    input: z.object({
+      type: z.string().min(1).max(64).meta({ description: 'Section type from list_components, core or plugin.', examples: ['Quote'] }),
+      css: z.string().max(16384).optional().meta({ description: 'CSS for every section of this type. Empty clears it.' }),
+      defaults: z.record(z.string(), z.unknown()).optional().meta({ description: 'Default props for new sections of this type; {} clears.' }),
+      reason,
+    }).strict(),
+    run: (ctx, agent, input) => saveComponentSettings(ctx, actorOf(agent), input.type, { css: input.css, defaults: input.defaults }),
+    summary: 'Style a section type site-wide, or set its defaults for new sections.',
+    what: 'As Settings, Section types. CSS is checked and scoped to the type. Defaults must pass its schema; existing sections keep their props.',
+    use: 'Restyle all sections of a type.', not: 'One section (set_block_css).', effect: 'LIVE when CSS changes: public pages are rebuilt.', returns: 'Saved `css`, `defaults`, `rebuilding`.',
+    example: { type: 'Quote', css: 'blockquote { font-style: italic; }', reason: 'The owner asked for italic quotes.' },
   }),
   m({
     name: 'remove_plugin_data', action: 'manage_plugins', path: '/manage/plugins/remove-data', input: z.object({ plugin_id: I.pluginRef, confirm: z.string().meta({ description: 'The exact phrase "remove plugin data".' }), reason }).strict(),

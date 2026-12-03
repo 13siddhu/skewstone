@@ -7,7 +7,8 @@ import { eq } from 'drizzle-orm'
 import { cloneVNode, createSSRApp, defineComponent, h, type VNode } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { sanitizeBadgeHtml } from '../../shared/badge-html'
-import { CssRejected, PLUGIN_CSS_PAGE_MAX_BYTES, sanitizeCss, STYLE_MAX_BYTES } from '../../shared/css/sanitize'
+import { COMPONENT_CSS_PAGE_MAX_BYTES, CssRejected, PLUGIN_CSS_PAGE_MAX_BYTES, sanitizeCss, STYLE_MAX_BYTES } from '../../shared/css/sanitize'
+import { componentCss as componentCssFor } from '../../shared/css/component'
 import { formatMoney, hasEnded, progressPercent, endOfUtcDay } from '../../shared/amounts'
 import {
   ENDED_TEXT,
@@ -167,6 +168,8 @@ export interface SiteRenderContext {
   embeds: Record<string, EmbedCatalogEntry>
   /** When set, plugin blocks are drawn from this map and the process registry is left alone. */
   pluginBlocks?: Record<string, PluginBlockRuntime>
+  /** The site's CSS per section type (component_settings): the release's pin, or the saved CSS in a preview. */
+  componentCss?: Record<string, string>
 }
 
 interface Collector {
@@ -402,6 +405,27 @@ function emitSiteCss(brand: SiteRenderContext['brand']): string {
   const css = authoredCss(brand.customCss)
   if (!css) return ''
   return sanitizeCss(css, { scope: 'site', mode: 'emit' })
+}
+
+/** The data-sb-type hook on a core section, added only when the site has CSS for its type (byte-identical otherwise). */
+function withTypeCss(block: StoredBlock, site: SiteRenderContext, vnode: VNode): VNode {
+  if (block.type.includes('/') || !authoredCss(site.componentCss?.[block.type])) return vnode
+  const attrs = { 'data-sb-type': block.type }
+  if (vnode && typeof vnode.type === 'string') return cloneVNode(vnode, attrs)
+  return h('div', attrs, [vnode])
+}
+
+/** Each section type on the page once: the site's CSS for it, scoped to that type. */
+function emitComponentCss(doc: PageDoc, site: SiteRenderContext): string {
+  if (!site.componentCss) return ''
+  let css = ''
+  for (const type of new Set(doc.blocks.map((block) => block.type))) {
+    const text = authoredCss(site.componentCss[type])
+    if (!text || (type.includes('/') && !pluginBlockRuntime(site, type))) continue
+    css += componentCssFor(type, text, 'emit')
+  }
+  if (Buffer.byteLength(css, 'utf8') > COMPONENT_CSS_PAGE_MAX_BYTES) throw new CssRejected(1, 1, "This page's section-type CSS is over the limit.")
+  return css
 }
 
 /** The attribute is added only when this section has CSS, so pages without it stay byte-identical. */
@@ -707,7 +731,7 @@ function renderPluginBlock(block: StoredBlock, site: SiteRenderContext, bag: Col
     },
     hooks,
   )
-  if (!runtime.css && !runtime.siteCss) return vnode
+  if (!runtime.css && !runtime.siteCss && !authoredCss(site.componentCss?.[block.type])) return vnode
   if (vnode && typeof vnode.type === 'string') return cloneVNode(vnode, { 'data-sb-plugin': block.type })
   return h('div', { 'data-sb-plugin': block.type }, [vnode])
 }
@@ -1658,7 +1682,7 @@ function renderShell(doc: PageDoc, site: SiteRenderContext, bag: Collector): VNo
       const drawn = () => renderBlock(block as StoredBlock, site, bag, eager, reserve)
       const vnode = site.preview ? previewBlock(block as StoredBlock, () => drawn() ?? missingPluginNote()) : drawn()
       if (!vnode) return null
-      return withSectionCss(block as StoredBlock, vnode)
+      return withSectionCss(block as StoredBlock, withTypeCss(block as StoredBlock, site, vnode))
     }),
   )
   const framed = seeThrough ? h('div', { class: 'over-frame' }, [headerNode, mainNode]) : [headerNode, mainNode]
@@ -1965,7 +1989,7 @@ export async function renderPageHtml(input: {
   const pickerCss = doc.blocks.some((block) => block.type === 'ImpactTiers' && block.props.layout === 'picker') ? PICKER_CSS : ''
   const donateCss = doc.blocks.some((block) => block.type === 'DonationEmbed') ? DONATE_PREVIEW_CSS : ''
   const rhythmCss = doc.blocks.some((block) => block.props.background === 'card' || block.props.background === 'warm') ? RHYTHM_CSS : ''
-  const pluginCss = emitPluginCss(doc, site)
+  const pluginCss = emitPluginCss(doc, site) + emitComponentCss(doc, site)
   const heroSizeCss = doc.blocks.some((block) => block.type === 'Hero' && heroSizeClass(block.props as Record<string, unknown>)) ? HERO_SIZE_CSS : ''
   const app = createSSRApp(
     defineComponent({
@@ -2151,6 +2175,7 @@ export function loadSiteRenderContext(ctx: ServiceCtx, manifest: ReleaseManifest
     mediaComplete: true,
     embeds: embedCatalog,
     pluginBlocks: pluginRuntimesFor(ctx.siteId),
+    componentCss: manifest.componentCss ?? {},
   }
 }
 

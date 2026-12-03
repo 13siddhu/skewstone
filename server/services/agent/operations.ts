@@ -179,7 +179,7 @@ export const OPERATIONS: Operation[] = [
       dontUseWhen: ['You are only changing words or links: edit_text, remove_link and replace_link need no section knowledge.'],
       before: [],
       effect: READ_EFFECT,
-      returns: '`components[]` with `type`, `purpose`, `use_when`, `avoid_when`, `good_example_props`, `props_schema`. A plugin also has `trust` (Official or Self-installed). Its `purpose` is the package describe when there is no core guide. Summary: `type`, `label`, `category`, `purpose`, `trust`, `fields` (* = required).',
+      returns: '`components[]` with `type`, `purpose`, `use_when`, `avoid_when`, `good_example_props`, `props_schema`. A plugin also has `trust` (Official or Self-installed). `site_css`/`site_defaults` when the site set them (set_component_style). Its `purpose` is the package describe when there is no core guide. Summary: `type`, `label`, `category`, `purpose`, `trust`, `fields` (* = required).',
       example: { input: { detail: 'summary' }, note: 'A short list of every section type. Then { "types": ["Hero", "CardGrid"] } for their full props.' },
     },
   }),

@@ -145,6 +145,7 @@ MCP `tools/list` shows the content group by default, plus `load_tools` (full des
 | [`remove_plugin`](#remove_plugin) | plugins | manage | `POST /agent/v1/manage/plugins/remove` | Uninstall a plugin. Its stored settings are kept until removed. |
 | [`save_plugin_settings`](#save_plugin_settings) | plugins | manage | `POST /agent/v1/manage/plugins/settings` | Save a plugin's settings. |
 | [`set_plugin_css`](#set_plugin_css) | plugins | manage | `POST /agent/v1/manage/plugins/css` | Save the site's own CSS for a plugin's blocks. |
+| [`set_component_style`](#set_component_style) | design | manage | `POST /agent/v1/manage/components/style` | Style a section type site-wide, or set its defaults for new sections. |
 | [`remove_plugin_data`](#remove_plugin_data) | plugins | manage | `POST /agent/v1/manage/plugins/remove-data` | Delete the leftover data of an uninstalled plugin. |
 | [`decide_plugin`](#decide_plugin) | plugins | manage | `POST /agent/v1/manage/plugins/decide` | Approve or reject a waiting plugin: an old proposal, or a plugin that asks for outside origins. |
 | [`list_redirects`](#list_redirects) | site_ops | read | `GET /agent/v1/manage/redirects` | List the site's redirects. |
@@ -294,7 +295,7 @@ Use when: Before add_component, edit_component or create_page with sections. You
 Not when: You are only changing words or links: edit_text, remove_link and replace_link need no section knowledge.
 Effect: Nothing changes. Safe to call at any time.
 Who: Read-only tokens too.
-Returns: `components[]` with `type`, `purpose`, `use_when`, `avoid_when`, `good_example_props`, `props_schema`. A plugin also has `trust` (Official or Self-installed). Its `purpose` is the package describe when there is no core guide. Summary: `type`, `label`, `category`, `purpose`, `trust`, `fields` (* = required).
+Returns: `components[]` with `type`, `purpose`, `use_when`, `avoid_when`, `good_example_props`, `props_schema`. A plugin also has `trust` (Official or Self-installed). `site_css`/`site_defaults` when the site set them (set_component_style). Its `purpose` is the package describe when there is no core guide. Summary: `type`, `label`, `category`, `purpose`, `trust`, `fields` (* = required).
 Example: {"detail":"summary"}
 ```
 
@@ -2184,6 +2185,33 @@ Effect: LIVE. Public pages are rebuilt.
 Who: Draft tokens (not read-only). Needs the same right the owner has in the builder; only an owner deny rule for "manage_plugins" closes it.
 Returns: The saved CSS.
 Example: {"plugin_id":"acme-note","css":".note { padding: 2rem; }","reason":"The owner asked for more space around the note."}
+```
+
+## set_component_style
+
+**Style a section type site-wide, or set its defaults for new sections.**
+
+Group: design. Kind: manage. REST: `POST /agent/v1/manage/components/style`.
+
+### Inputs
+
+| Field | Type | Required | Meaning |
+| --- | --- | --- | --- |
+| `type` | string (max 64 chars) | yes | Section type from list_components, core or plugin. |
+| `css` | string (max 16384 chars) | no | CSS for every section of this type. Empty clears it. |
+| `defaults` | object | no | Default props for new sections of this type; {} clears. |
+| `reason` | string (max 500 chars) | yes | Who asked and what they asked, in one or two plain sentences of your own. Recorded in the audit log. Never put a secret or website text here. |
+
+### Description sent to the AI
+
+```text
+Style a section type site-wide, or set its defaults for new sections. As Settings, Section types. CSS is checked and scoped to the type. Defaults must pass its schema; existing sections keep their props.
+Use when: Restyle all sections of a type.
+Not when: One section (set_block_css).
+Effect: LIVE when CSS changes: public pages are rebuilt.
+Who: Draft tokens (not read-only). Needs the same right the owner has in the builder; only an owner deny rule for "manage_brand" closes it.
+Returns: Saved `css`, `defaults`, `rebuilding`.
+Example: {"type":"Quote","css":"blockquote { font-style: italic; }","reason":"The owner asked for italic quotes."}
 ```
 
 ## remove_plugin_data

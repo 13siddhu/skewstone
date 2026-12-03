@@ -1,5 +1,6 @@
 // The agent gateway's service layer: what each operation actually does. REST routes and MCP tools both call these
 // functions (through operations.ts), so the two doors cannot behave differently. See ADR 0018.
+import { readComponentCss, readComponentDefaults, withComponentDefaults } from '../components'
 import { and, eq, isNull } from 'drizzle-orm'
 import { z } from 'zod'
 import { ACTION_LABELS, type AgentAction } from '../../../shared/agent/rules'
@@ -368,6 +369,9 @@ export function listComponents(ctx: ServiceCtx, input: { detail?: 'summary' | 'f
     const wanted = new Set(input.types)
     defs = all.filter((def) => wanted.has(def.type))
   }
+  const siteCss = readComponentCss(ctx)
+  const siteDefaults = readComponentDefaults(ctx)
+  const site = (type: string) => ({ ...(siteCss[type] ? { site_css: siteCss[type] } : {}), ...(siteDefaults[type] ? { site_defaults: siteDefaults[type] } : {}) })
   if (input.detail === 'summary') {
     return {
       components: defs.map((def) => {
@@ -381,6 +385,7 @@ export function listComponents(ctx: ServiceCtx, input: { detail?: 'summary' | 'f
           purpose: g?.purpose ?? (def.plugin?.describe || null),
           ...(def.plugin ? { trust: def.plugin.trust === 'official' ? 'Official' : 'Self-installed' } : {}),
           fields: Object.keys(schema.properties ?? {}).map((name) => (required.has(name) ? `${name}*` : name)),
+          ...site(def.type),
         }
       }),
       note: 'Summary only. Fields marked * are required. Call list_components with detail "full" and types [...] for the guidance, a good example and the exact props_schema of the types you will use.',
@@ -402,6 +407,7 @@ export function listComponents(ctx: ServiceCtx, input: { detail?: 'summary' | 'f
         fields_guidance: g?.fields ?? null,
         good_example_props: g?.good.props ?? def.sample,
         props_schema: ctx.registry.jsonSchema(def.type),
+        ...site(def.type),
       }
     }),
   }
@@ -815,7 +821,7 @@ export function addComponent(ctx: ServiceCtx, agent: SignedInAgent, input: In<ty
   const page = pageOf(ctx, input)
   if (!ctx.registry.has(input.type)) throw new AppError('validation_failed', `"${input.type}" is not a section type. Use list_components for the types.`, [{ path: 'type', message: 'Unknown section type.' }])
   const done = runInChange(ctx, agent, { changeId: input.change_id, title: `Add ${input.type} to ${page.title}`, reason: input.reason }, (h) => {
-    return h.editPage(page.id, 'edit_sections', [{ op: 'add_block', block: { type: input.type, props: input.props }, ...(input.after_block_id ? { afterBlockId: input.after_block_id } : {}), ...(input.index !== undefined ? { index: input.index } : {}) }])
+    return h.editPage(page.id, 'edit_sections', [{ op: 'add_block', block: { type: input.type, props: withComponentDefaults(ctx, input.type, input.props) }, ...(input.after_block_id ? { afterBlockId: input.after_block_id } : {}), ...(input.index !== undefined ? { index: input.index } : {}) }])
   })
   return { ...editView(ctx, agent, done.change), result: { page_id: page.id, sections_now: done.result.doc.blocks.map((b) => ({ block_id: b.id, type: b.type })) } }
 }
@@ -852,7 +858,7 @@ export function createPageFor(ctx: ServiceCtx, agent: SignedInAgent, input: In<t
   const done = runInChange(ctx, agent, { changeId: input.change_id, title: `Create page: ${input.title}`, reason: input.reason }, (h) => {
     const { page } = createPage(ctx, h.actor, { title: input.title, template: input.page_type, slug: input.slug, parentId: parent?.id ?? null })
     h.addCreatedPage({ id: page.id, title: page.title, path: page.path, draftRevision: page.draftRevision, template: page.template }, 'create_page')
-    if (input.sections.length) h.editPage(page.id, 'create_page', input.sections.map((s) => ({ op: 'add_block' as const, block: { type: s.type, props: s.props } })))
+    if (input.sections.length) h.editPage(page.id, 'create_page', input.sections.map((s) => ({ op: 'add_block' as const, block: { type: s.type, props: withComponentDefaults(ctx, s.type, s.props) } })))
     return page.id
   })
   const page = requirePage(ctx, done.result)
@@ -894,7 +900,7 @@ export function createPagesFor(ctx: ServiceCtx, agent: SignedInAgent, input: In<
       const { page } = inPage(i, p.title, 0, () => createPage(ctx, h.actor, { title: p.title, template: p.page_type, slug: p.slug, parentId: parent?.id ?? null }))
       h.addCreatedPage({ id: page.id, title: page.title, path: page.path, draftRevision: page.draftRevision, template: page.template }, 'create_page')
       const offset = p.sections.length ? readDoc(ctx, requirePage(ctx, page.id).draftVersionId!).blocks.length : 0
-      if (p.sections.length) inPage(i, p.title, offset, () => h.editPage(page.id, 'create_page', p.sections.map((sec) => ({ op: 'add_block' as const, block: { type: sec.type, props: sec.props } }))))
+      if (p.sections.length) inPage(i, p.title, offset, () => h.editPage(page.id, 'create_page', p.sections.map((sec) => ({ op: 'add_block' as const, block: { type: sec.type, props: withComponentDefaults(ctx, sec.type, sec.props) } }))))
       if (p.ref) byRef.set(p.ref, page.id)
       const row = requirePage(ctx, page.id)
       made.push({ ref: p.ref ?? null, page_id: page.id, path: row.path, title: page.title, page_type: page.template, ...(p.menu ? { menu: { menu_key: p.menu.menu_key, label: p.menu.label ?? p.title.slice(0, 40), under_label: p.menu.under_label } } : {}) })

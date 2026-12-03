@@ -16,6 +16,6 @@ describe('migration 0011 preview links', () => {
     expect(cols).not.toContain('secret')
     const idx = sqlite.prepare("SELECT name, \"unique\" AS u FROM pragma_index_list('preview_links')").all() as { name: string; u: number }[]
     expect(idx.find((i) => i.name === 'preview_links_secret_hash')?.u).toBe(1)
-    expect(runMigrations(sqlite, all)).toEqual([])
+    expect(runMigrations(sqlite, all.filter((m) => m.name <= FILE))).toEqual([])
   })
 })

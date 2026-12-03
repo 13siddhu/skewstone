@@ -19,6 +19,7 @@ import { loadReviewTarget, requireReview, setTargetState } from './reviews'
 import { getOrCreateBrand, readBrandDoc } from './brand'
 import { readTemplateDoc, requireTemplate } from './templates'
 import { requireSitePart } from './site-parts'
+import { restoreComponentCss, stampComponentCss } from './components'
 
 export interface WriteReleaseInput {
   ctx: ServiceCtx
@@ -64,7 +65,7 @@ interface PublishPayload {
   unpublishPageId?: string
   redirectTo?: string | null
   /** settings: a settings save. plugins: enable, disable, upgrade, uninstall, owner approval, or plugin settings. */
-  rebuild?: 'settings' | 'plugins'
+  rebuild?: 'settings' | 'plugins' | 'components'
   /** Live page ids recorded when a plugin rebuild was queued. The worker re-reads live pages when it runs. */
   pageIds?: string[]
 }
@@ -75,7 +76,7 @@ export function createPublishHandler(writer: ReleaseWriter = noopReleaseWriter):
     async run(ctx, job) {
       const payload = job.payload as PublishPayload
       // A settings save or a plugin change re-renders the live site. It is not a review or an unpublish.
-      if (payload.rebuild === 'settings' || payload.rebuild === 'plugins') {
+      if (payload.rebuild === 'settings' || payload.rebuild === 'plugins' || payload.rebuild === 'components') {
         if (!currentRelease(ctx)) return {}
         const result = await rebuildPublishedSite(ctx, writer)
         audit(ctx, 'system', 'site.rebuilt', { type: 'site', id: ctx.siteId }, { reason: payload.rebuild })
@@ -159,7 +160,8 @@ export function createPublishHandler(writer: ReleaseWriter = noopReleaseWriter):
       stampLinkedPageIds(ctx, manifest, previousManifest)
       // Compare only pluginBundleId. Absence means no plugins. Do not compare bundleId (historical value 'dev').
       const bundleChanged = syncPluginBundleId(ctx, manifest)
-      if (stampPluginSettings(ctx, manifest) || bundleChanged) {
+      const settingsChanged = stampPluginSettings(ctx, manifest)
+      if (stampComponentCss(ctx, manifest) || settingsChanged || bundleChanged) {
         changedPageIds = uniqueIds([...changedPageIds, ...Object.keys(manifest.pages)])
         purgeTags = ['shell']
       }
@@ -245,7 +247,7 @@ export function createPublishHandler(writer: ReleaseWriter = noopReleaseWriter):
       const payload = job.payload as PublishPayload
       const message = error instanceof Error ? error.message : String(error)
       inTx(ctx, () => {
-        if (payload.rebuild === 'settings' || payload.rebuild === 'plugins') {
+        if (payload.rebuild === 'settings' || payload.rebuild === 'plugins' || payload.rebuild === 'components') {
           notify(ctx, usersWithRoles(ctx, ['admin']), 'publish_failed', `Publishing failed: ${message}`, { type: 'site', id: ctx.siteId })
         } else if (payload.reviewId) {
           const review = requireReview(ctx, payload.reviewId)
@@ -359,6 +361,7 @@ export async function rollbackSite(ctx: ServiceCtx, actor: ActingAs, targetRelea
       }
     }
     if (target.manifest.pluginSettings) pluginsChanged = restorePluginSettings(ctx, actor, target.manifest.pluginSettings)
+    if (target.manifest.componentCss) restoreComponentCss(ctx, actor, target.manifest.componentCss)
     audit(ctx, actor, 'site.rolled_back', { type: 'release', id: target.id }, { newReleaseId: id, reason })
     enqueueJob(ctx, 'purge_cache', { tags: ['shell'] })
     notify(ctx, usersWithRoles(ctx, ['admin']), 'emergency_rollback', `The site was rolled back by an admin: ${reason}`, { type: 'release', id })
@@ -464,6 +467,7 @@ export async function rebuildPublishedSite(ctx: ServiceCtx, writer: ReleaseWrite
   stampLinkedPageIds(ctx, manifest, prev?.manifest)
   syncPluginBundleId(ctx, manifest)
   stampPluginSettings(ctx, manifest)
+  stampComponentCss(ctx, manifest)
   const releaseId = newId('release', ctx.now().getTime())
   const changedPageIds = Object.keys(manifest.pages)
   const createdBy = actor === 'system' ? 'system' : actor.id

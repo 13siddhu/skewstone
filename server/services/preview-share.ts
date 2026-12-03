@@ -18,6 +18,7 @@ import { HOSTED_FONT_DATA } from './fonts-data'
 import { mediaPaths } from './media'
 import { EMPTY_MANIFEST, currentRelease } from './publish'
 import { recordPreviewView, resolvePreviewLink, type PreviewLinkRow } from './preview-links'
+import { readComponentCss } from './components'
 import { loadPageDoc, loadSiteRenderContext, renderPageHtml, siteOrigin } from './render'
 import { readSitePartDoc, requireSitePart } from './site-parts'
 
@@ -131,6 +132,7 @@ export async function renderSharePage(ctx: ServiceCtx, share: ShareContext, requ
   const entry = manifest.pages[pageId]!
   const site = loadSiteRenderContext(ctx, manifest)
   site.preview = true
+  site.componentCss = readComponentCss(ctx)
   site.tracking = { ga4: null, gtm: null, plausible: null, cookiebot: null }
   for (const pin of link.pinned) {
     if (pin.type !== 'site_part') continue

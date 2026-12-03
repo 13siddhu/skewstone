@@ -3,13 +3,21 @@
 // for the full-width editors.
 import { can } from '#shared/roles'
 import { api } from '../../utils/api'
+import { currentSiteSlug, stripSite } from '../../utils/site-scope'
 import { SETTINGS_AREAS } from '../../utils/settings-areas'
 import type { IconName } from '../ui/Icon.vue'
 
 const props = defineProps<{ editor?: boolean }>()
 
 const route = useRoute()
-const { user, site, logout } = useSession()
+const { user, site, sites, logout } = useSession()
+// Multisite stage 6: switch site with a full load, so every cached list belongs to the site being shown.
+const currentSlug = computed(() => currentSiteSlug(route.path))
+const currentSiteId = computed(() => sites.value.find((s) => (currentSlug.value ? s.slug === currentSlug.value : s.legacy))?.id ?? '')
+function switchSite(event: Event) {
+  const next = sites.value.find((s) => s.id === (event.target as HTMLSelectElement).value)
+  if (next) window.location.assign(next.legacy ? '/pages' : `/s/${next.slug}/pages`)
+}
 const { status: demoStatus, load: loadDemo } = useDemoStatus()
 const pendingCount = ref(0)
 const sheetOpen = ref(false)
@@ -84,7 +92,8 @@ const groups = computed(() => {
 })
 
 function active(to: string) {
-  return route.path === to || route.path.startsWith(`${to}/`)
+  const path = stripSite(route.path)
+  return path === to || path.startsWith(`${to}/`)
 }
 
 const liveHref = computed(() => {
@@ -127,7 +136,10 @@ const rail = computed(() => !!props.editor)
           {{ (site?.name ?? 'S').slice(0, 1) }}
         </NuxtLink>
         <div class="min-w-0 flex-1" :class="rail ? 'lg:hidden' : ''">
-          <p class="m-0 truncate text-sm font-semibold text-gray-900 dark:text-white">{{ site?.name ?? 'Site' }}</p>
+          <p v-if="sites.length < 2" class="m-0 truncate text-sm font-semibold text-gray-900 dark:text-white">{{ site?.name ?? 'Site' }}</p>
+          <select v-else :value="currentSiteId" aria-label="Switch site" class="w-full truncate rounded-md border-0 bg-transparent p-0 text-sm font-semibold text-gray-900 focus:ring-2 focus:ring-blue-500 dark:text-white" @change="switchSite">
+            <option v-for="s in sites" :key="s.id" :value="s.id">{{ s.name }}</option>
+          </select>
           <a v-if="liveHref" :href="liveHref" target="_blank" rel="noreferrer" class="inline-flex items-center gap-1 text-xs text-gray-500 no-underline hover:text-blue-700 dark:text-gray-400 dark:hover:text-blue-300">
             View live site <UiIcon name="external" :size="12" />
           </a>

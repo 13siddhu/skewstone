@@ -1,4 +1,5 @@
 import { api, ApiError } from '../utils/api'
+import { apiBase } from '../utils/site-scope'
 import type { PageEditor } from '../utils/page-editor'
 import type { PageDoc } from '#shared/page'
 import type { PageMeta } from '#shared/ops'
@@ -122,7 +123,7 @@ export function useAssistant(editor: MaybeRefOrGetter<PageEditor | null>) {
     if (!id) return
 
     try {
-      const res = await fetch(`/api/v1/ai/sessions/${id}/messages`, {
+      const res = await fetch(`${apiBase()}/ai/sessions/${id}/messages`, {
         method: 'POST',
         credentials: 'include',
         headers: { Accept: 'text/event-stream', 'Content-Type': 'application/json' },

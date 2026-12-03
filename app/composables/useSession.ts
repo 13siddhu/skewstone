@@ -14,16 +14,27 @@ export interface SessionSite {
   primaryDomain: string | null
 }
 
+/** A site this person can switch to (multisite stage 6). */
+export interface SessionSiteChoice {
+  id: string
+  slug: string
+  name: string
+  role: Role
+  legacy: boolean
+}
+
 export function useSession() {
   const user = useState<SessionUser | null>('session-user', () => null)
   const site = useState<SessionSite | null>('session-site', () => null)
+  const sites = useState<SessionSiteChoice[]>('session-sites', () => [])
   const loaded = useState('session-loaded', () => false)
 
   async function load() {
     try {
-      const data = await api<{ user: SessionUser; site: SessionSite }>('/auth/me')
+      const data = await api<{ user: SessionUser; site: SessionSite; sites?: SessionSiteChoice[] }>('/auth/me')
       user.value = data.user
       site.value = data.site
+      sites.value = data.sites ?? []
     } catch (error) {
       if (!(error instanceof ApiError && error.status === 401)) throw error
       user.value = null
@@ -50,5 +61,5 @@ export function useSession() {
     await navigateTo('/login')
   }
 
-  return { user, site, loaded, load, login, logout }
+  return { user, site, sites, loaded, load, login, logout }
 }

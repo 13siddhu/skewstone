@@ -26,6 +26,7 @@ const inviting = ref(false)
 const inviteName = ref('')
 const inviteEmail = ref('')
 const inviteRole = ref<Role>('editor')
+const inviteLink = ref('')
 const roleOptions = ROLES.map((role) => ({ name: role[0]!.toUpperCase() + role.slice(1), value: role }))
 
 async function load() {
@@ -47,11 +48,12 @@ async function invite() {
   error.value = ''
   saved.value = ''
   try {
-    await api('/users', { method: 'POST', body: { name: inviteName.value.trim(), email: inviteEmail.value.trim(), role: inviteRole.value } })
+    const r = await api<{ existing?: boolean; inviteUrl?: string }>('/users', { method: 'POST', body: { name: inviteName.value.trim(), email: inviteEmail.value.trim(), role: inviteRole.value } })
+    inviteLink.value = r.inviteUrl ?? ''
     inviteName.value = ''
     inviteEmail.value = ''
     inviteRole.value = 'editor'
-    saved.value = 'Invite sent. They will get an email with a link to set a password.'
+    saved.value = r.existing ? 'They already have an account, so they can sign in and open this site now.' : r.inviteUrl ? 'Invited. Send them the link below (it works once, for 7 days).' : 'Invite sent. They will get an email with a link to set a password.'
     await load()
   } catch (err) {
     error.value = err instanceof ApiError ? err.message : 'Could not invite that person.'
@@ -102,6 +104,10 @@ const aiFor = ref<UserItem | null>(null)
     <p class="mb-6 max-w-2xl text-gray-600 dark:text-gray-400">Publishers create, edit, publish and delete pages. Editors can also change page types and plugin settings. Admins can also change menus, the header and footer, brand, settings, users and plugins. Operators can do everything.</p>
     <FwbAlert v-if="error" type="danger" class="mb-4">{{ error }}</FwbAlert>
     <FwbAlert v-else-if="saved" type="success" class="mb-4">{{ saved }}</FwbAlert>
+    <div v-if="inviteLink" class="mb-4 rounded-lg border border-emerald-300 bg-emerald-50 p-3 dark:border-emerald-700 dark:bg-emerald-950" data-testid="invite-link">
+      <code class="block break-all text-xs text-gray-900 dark:text-gray-100">{{ inviteLink }}</code>
+      <FwbButton size="xs" color="light" class="mt-2" @click="inviteLink = ''">I have sent it</FwbButton>
+    </div>
 
     <form class="mb-8 flex flex-wrap items-end gap-3" @submit.prevent="invite">
       <div class="w-40">

@@ -76,7 +76,7 @@ export function addMember(install: Database.Database, pool: SitePool, siteId: st
               ON CONFLICT (identity_id, site_id) DO UPDATE SET role = excluded.role, status = 'active'`)
     .run(identityId, siteId, role, opts.invitedBy ?? null, iso(now))
   const rt = pool.get(site)
-  ensurePerson(rt.ctx(now), { id: person.id, email: person.email, name: person.name, role, isOperator: person.platform_operator === 1, status: person.status === 'deactivated' ? 'deactivated' : 'active' })
+  ensurePerson(rt.ctx(now), { id: person.id, email: person.email, name: person.name, role, isOperator: person.platform_operator === 1, status: person.status })
 }
 
 /** Remove a membership on one site only. Other sites and the identity are untouched. */

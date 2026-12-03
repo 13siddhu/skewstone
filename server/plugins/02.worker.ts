@@ -11,13 +11,16 @@ import { demoMode } from '../services/demo-mode'
 import { applyEvictRequest, evictIdle, openSandboxes, reopenSandboxes, runInSandbox, writeHeartbeat } from '../services/demo-sandbox'
 import { ensureSandboxPlugins } from '../services/plugins/load'
 import { runJobsOnce, type JobHandlers } from '../services/jobs'
-import { mediaDir, siteRoot, useServiceCtx } from '../utils/state'
+import type { SiteRuntime } from '../services/site-runtime'
+import { mediaDir, siteRoot, tryDefaultRuntime, useServiceCtx } from '../utils/state'
 
 const skipped = (what: string) => ({ run: () => ({ skipped: `${what} is not built yet` }) })
 
-function buildHandlers(): JobHandlers {
+function buildHandlers(runtime?: SiteRuntime): JobHandlers {
+  const root = runtime?.paths.root ?? siteRoot()
+  const media = runtime ? () => runtime.paths.media : mediaDir
   return {
-  publish: createPublishHandler(createFileReleaseWriter(siteRoot())),
+  publish: createPublishHandler(createFileReleaseWriter(root)),
   // Mail goes through resolveMailer: Gmail when connected, otherwise the file outbox in development.
   send_email: createEmailHandler({
     getMailer: resolveMailer,
@@ -25,11 +28,11 @@ function buildHandlers(): JobHandlers {
   }),
   purge_cache: createPurgeCacheHandler(),
   agent_webhook: createWebhookHandler(),
-  agent_media_import: createMediaImportHandler(mediaDir()),
-  media_renditions: createMediaRenditionsHandler(mediaDir()),
+  agent_media_import: createMediaImportHandler(media()),
+  media_renditions: createMediaRenditionsHandler(media()),
   run_checks: skipped('Rendered-page checks'),
   render_preview: skipped('Preview rendering'),
-  backup: createBackupHandler({ mediaDir, getStore: resolveBackupStore }),
+  backup: createBackupHandler({ mediaDir: media, getStore: resolveBackupStore }),
   bin_cleanup: skipped('Bin clean-up'),
   }
 }
@@ -70,8 +73,10 @@ export default defineNitroPlugin((nitro) => {
     if (busy) return
     busy = true
     try {
-      const ctx = useServiceCtx()
-      handlers ??= buildHandlers()
+      const runtime = tryDefaultRuntime()
+      if (!runtime) throw new Error('This builder has not been set up yet.')
+      const ctx = runtime.ctx()
+      handlers ??= buildHandlers(runtime)
       ensureBackupScheduled(ctx)
       while (await runJobsOnce(ctx, handlers)) {}
     } catch (error) {

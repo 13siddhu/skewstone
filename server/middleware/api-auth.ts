@@ -29,7 +29,7 @@ export default defineEventHandler((event) => {
   // public route, including /api/v1/demo/status, which the login page needs to show the Turnstile check.
   if (demoMode() && !currentSandbox()) return
   try {
-    const user = getSessionUser(useServiceCtx(), token)
+    const user = getSessionUser(useServiceCtx(event), token)
     if (user) event.context.actor = actorOf(user)
   } catch (error) {
     if (error instanceof AppError) {

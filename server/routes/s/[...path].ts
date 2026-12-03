@@ -12,7 +12,7 @@ export default defineEventHandler(async (event) => {
   const method = event.method
   const res = !onPreviewHost || (method !== 'GET' && method !== 'HEAD')
     ? ENDED()
-    : await servePreviewRequest(useServiceCtx(), {
+    : await servePreviewRequest(useServiceCtx(event), {
         rest: getRouterParam(event, 'path') ?? '',
         page: typeof getQuery(event).page === 'string' ? (getQuery(event).page as string) : null,
         ip: clientIp(event),

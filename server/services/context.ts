@@ -8,6 +8,8 @@ export interface ServiceCtx {
   siteId: string
   registry: BlockRegistry
   now: () => Date
+  /** The site's database, media and release paths, when a SiteRuntime built this context. */
+  paths?: import('./multisite/site-paths').SitePaths
   /** Optional folder for generated preview images (and tests). */
   filesDir?: string
   /** Tests inject a mock provider. Production resolves one from settings and the encrypted key. */

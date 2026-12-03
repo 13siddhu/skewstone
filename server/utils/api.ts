@@ -11,7 +11,7 @@ import { useServiceCtx } from './state'
 export function defineApi<T>(fn: (event: H3Event, ctx: ServiceCtx) => T | Promise<T>) {
   return defineEventHandler(async (event) => {
     try {
-      return await fn(event, useServiceCtx())
+      return await fn(event, useServiceCtx(event))
     } catch (error) {
       if (error instanceof AppError) {
         setResponseStatus(event, error.status)

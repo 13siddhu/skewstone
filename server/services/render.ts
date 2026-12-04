@@ -2,6 +2,7 @@
 // into static HTML. Theme CSS is inlined (spike 001). Each page records a dependency map
 // and a Content-Security-Policy. This is the hand-written v1 render bundle; a Vite compile
 // step can replace the block components later (ADR 0004).
+import { publicOriginOf } from './site-host'
 import { createHash } from 'node:crypto'
 import { eq } from 'drizzle-orm'
 import { cloneVNode, createSSRApp, defineComponent, h, type VNode } from 'vue'
@@ -2092,7 +2093,7 @@ export function siteOrigin(primaryDomain: string | null | undefined, publicHost 
 export function loadSiteRenderContext(ctx: ServiceCtx, manifest: ReleaseManifest, previous?: ReleaseManifest | null): SiteRenderContext {
   const siteRow = ctx.db.select().from(sites).where(eq(sites.id, ctx.siteId)).get()!
   const settings = readSettings(siteRow.settings)
-  const origin = siteOrigin(siteRow.primaryDomain)
+  const origin = publicOriginOf(ctx)
   const pagesById: SiteRenderContext['pagesById'] = {}
   for (const [id, entry] of Object.entries(manifest.pages)) {
     const row = ctx.db.select({ title: pages.title, path: pages.path }).from(pages).where(eq(pages.id, id)).get()

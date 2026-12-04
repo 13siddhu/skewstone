@@ -6,6 +6,7 @@
 //                     published -> undone                (an undo change was published)
 //                     open  ->  discarded                (thrown away before it was sent)
 //                     publishing -> failed               (the publish job gave up)
+import { primaryHostOf } from '../site-host'
 import { and, desc, eq, inArray } from 'drizzle-orm'
 import { sameDraft } from '../../../shared/clone'
 import { diffPages, type PageDiff } from '../../../shared/diff'
@@ -270,8 +271,8 @@ function textDiff(before: unknown, after: unknown, limit = 25): TextChange[] {
 }
 
 function siteOrigin(ctx: ServiceCtx): string | null {
-  const domain = ctx.db.select({ d: sites.primaryDomain }).from(sites).where(eq(sites.id, ctx.siteId)).get()?.d
-  return domain ? `https://${domain}` : null
+  const host = primaryHostOf(ctx)
+  return host ? `https://${host}` : null
 }
 
 /** What would happen to each part, and what the rules say. Read-only. */

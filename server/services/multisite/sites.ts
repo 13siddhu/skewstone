@@ -8,7 +8,7 @@ import type Database from 'better-sqlite3'
 import { and, eq } from 'drizzle-orm'
 import { newId } from '../../../shared/ids'
 import type { Role } from '../../../shared/roles'
-import { sites, users } from '../../db/schema'
+import { users } from '../../db/schema'
 import type { ServiceCtx } from '../context'
 import { AppError } from '../errors'
 import { STARTER_TEMPLATES } from '../seed-data'
@@ -123,11 +123,7 @@ export function provisionSite(install: Database.Database, pool: SitePool, dataRo
     if (input.starterTemplates !== false) for (const [key, rules] of Object.entries(STARTER_TEMPLATES)) createTemplate(ctx, key, rules, admin.id)
     const version = (rt.handle.sqlite.prepare('SELECT name FROM __migrations ORDER BY name DESC LIMIT 1').get() as { name: string } | undefined)?.name
     if (version) install.prepare(`INSERT OR REPLACE INTO schema_versions (site_id, schema_version, migrated_at) VALUES (?, ?, ?)`).run(siteId, version, iso(now))
-    if (input.rootDomain) {
-      // The site file's primary domain feeds canonical links, the sitemap and robots.txt when the site publishes.
-      const builtin = ensureBuiltinDomain(install, siteId, { rootDomain: input.rootDomain, now })
-      ctx.db.update(sites).set({ primaryDomain: builtin.hostname }).where(eq(sites.id, siteId)).run()
-    }
+    if (input.rootDomain) ensureBuiltinDomain(install, siteId, { rootDomain: input.rootDomain, now })
     install.prepare(`UPDATE sites SET status = 'active' WHERE id = ?`).run(siteId)
     install.prepare(`INSERT INTO audit_events (at, actor_identity_id, site_id, action, detail) VALUES (?, ?, ?, 'site.created', ?)`).run(iso(now), admin.id, siteId, JSON.stringify({ slug }))
     return { siteId, slug }

@@ -19,7 +19,8 @@ import { mediaPaths } from './media'
 import { EMPTY_MANIFEST, currentRelease } from './publish'
 import { recordPreviewView, resolvePreviewLink, type PreviewLinkRow } from './preview-links'
 import { readComponentCss } from './components'
-import { loadPageDoc, loadSiteRenderContext, renderPageHtml, siteOrigin } from './render'
+import { loadPageDoc, loadSiteRenderContext, renderPageHtml } from './render'
+import { publicOriginOf } from './site-host'
 import { readSitePartDoc, requireSitePart } from './site-parts'
 
 /** Scripts a shared preview may run. embed.js is left out on purpose: no live donation or third-party form loads. */
@@ -144,10 +145,9 @@ export async function renderSharePage(ctx: ServiceCtx, share: ShareContext, requ
     else site.menus[part.key] = { id: part.id, doc: partDoc as MenuDoc }
   }
   const rendered = await renderPageHtml({ doc, pageId, versionId: entry.versionId, path: entry.path, site })
-  const siteRow = ctx.db.select({ primaryDomain: sites.primaryDomain }).from(sites).where(eq(sites.id, ctx.siteId)).get()
   const out = shareHtml(rendered.html, rendered.csp, {
     secret: share.secret,
-    liveOrigin: siteOrigin(siteRow?.primaryDomain),
+    liveOrigin: publicOriginOf(ctx),
     pagePaths: new Map(pins.filter((p) => manifest.pages[p.id]).map((p) => [manifest.pages[p.id]!.path, p.id])),
     banner: {
       creatorFirstName: share.creatorName.split(/\s+/)[0] ?? '',
@@ -244,8 +244,7 @@ export async function servePreviewRequest(ctx: ServiceCtx, req: ShareRequest): P
   const resolved = resolvePreviewLink(ctx, secret)
   if (!resolved.ok) {
     if (resolved.state === 'live' && !kind) {
-      const siteRow = ctx.db.select({ primaryDomain: sites.primaryDomain }).from(sites).where(eq(sites.id, ctx.siteId)).get()
-      const origin = siteOrigin(siteRow?.primaryDomain)
+      const origin = publicOriginOf(ctx)
       return message(410, 'This page is live now', 'The draft in this preview has been published, so the link has ended.', origin && resolved.livePath ? { href: `${origin}${resolved.livePath}`, label: 'See the live page' } : undefined)
     }
     return miss()

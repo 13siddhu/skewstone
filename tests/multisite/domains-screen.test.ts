@@ -1,8 +1,7 @@
 // Multisite stage 8: the Domains screen in manual mode (no Cloudflare calls).
 import { join } from 'node:path'
-import { eq } from 'drizzle-orm'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { sites } from '../../server/db/schema'
+import { primaryHostOf, publicOriginOf } from '../../server/services/site-host'
 import { loadMigrationsFromDir } from '../../server/db/migrations-fs'
 import { changeSiteDomain, listSiteDomains } from '../../server/services/multisite/domain-admin'
 import { manualProvider } from '../../server/services/multisite/domain-provider'
@@ -64,14 +63,28 @@ describe('domains screen (manual mode)', () => {
     expect(changeSiteDomain(b, admin, 'remove', { id }).domains.map((d) => d.hostname)).toEqual(['harbour.skewstone.com'])
   })
 
-  it('canonical links follow the primary address: the built-in one at first, then the one chosen here', () => {
+  it('canonical links follow the install.db primary address: the built-in one at first, then the one chosen here', () => {
     const b = siteB()
-    const primary = () => (b.db.select({ d: sites.primaryDomain }).from(sites).where(eq(sites.id, b.siteId)).get())!.d
+    const primary = () => primaryHostOf(b)
     expect(primary()).toBe('harbour.skewstone.com')
     const id = changeSiteDomain(b, admin, 'add', { hostname: 'harbour.example' }).domains.find((d) => d.kind === 'custom')!.id
     expect(primary()).toBe('harbour.skewstone.com')
     changeSiteDomain(b, operator, 'confirm', { id })
     expect(primary()).toBe('harbour.example')
+    expect(publicOriginOf(b)).toBe('https://harbour.example')
+  })
+
+  it('a site with no address publishes no canonical host on a multisite install (no PUBLIC_HOST fallback)', () => {
+    const b = siteB()
+    install.prepare('UPDATE sites SET primary_host = NULL WHERE id = ?').run(b.siteId)
+    const before = process.env.PUBLIC_HOST
+    process.env.PUBLIC_HOST = 'builder.example'
+    try {
+      expect(publicOriginOf(b)).toBeNull()
+    } finally {
+      if (before === undefined) delete process.env.PUBLIC_HOST
+      else process.env.PUBLIC_HOST = before
+    }
   })
 
   it('site #1 is read-only here, and addresses under the built-in root are refused', () => {

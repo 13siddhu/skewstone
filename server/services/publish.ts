@@ -1,5 +1,6 @@
 // Publishing and rollback. The filesystem renderer and symlink switch are behind ReleaseWriter
 // (a no-op in tests that only care about the database). See ADR 0004, ADR 0005 and docs/08-hosting.md#publishing.
+import { primaryHostOf } from './site-host'
 import { and, desc, eq, isNotNull, ne } from 'drizzle-orm'
 import { newId } from '../../shared/ids'
 import { can } from '../../shared/roles'
@@ -506,8 +507,8 @@ function uniqueIds(ids: string[]): string[] {
 }
 
 function siteOrigin(ctx: ServiceCtx): string | null {
-  const domain = ctx.db.select({ primaryDomain: sites.primaryDomain }).from(sites).where(eq(sites.id, ctx.siteId)).get()?.primaryDomain
-  return domain ? `https://${domain}` : null
+  const host = primaryHostOf(ctx)
+  return host ? `https://${host}` : null
 }
 
 function versionDoc(ctx: ServiceCtx, versionId: string): unknown {

@@ -18,6 +18,7 @@ import { secretKeyFromEnv } from '../server/services/auth'
 import { importSite } from '../server/services/multisite/import'
 import { openInstallDb } from '../server/services/multisite/phase1'
 import { provisionFromTemplate } from '../server/services/multisite/site-templates'
+import { setMultisite } from '../server/services/multisite/state'
 import { SitePool } from '../server/services/site-pool'
 
 function arg(flag: string): string | undefined {
@@ -40,6 +41,9 @@ if (cmd === 'create') {
   const install = openInstallDb(installPath)
   const pool = new SitePool({ cap: 4, dataRoot, migrations: loadMigrationsFromDir, legacy: () => null })
   try {
+    // Publishing reads the site's address from install.db, so the template's first release has the right canonical links.
+    const legacy = install.prepare("SELECT id FROM sites WHERE storage_ref = 'legacy'").get() as { id: string } | undefined
+    setMultisite({ install, pool, dataRoot, legacySiteId: legacy?.id ?? '', rootDomain: process.env.SITEBUILDER_SITES_ROOT_DOMAIN ?? null })
     const who = install.prepare("SELECT id FROM identities WHERE lower(email) = ? AND status = 'active'").get(email) as { id: string } | undefined
     if (!who) throw new Error('No active account with that email on this install.')
     const r = await provisionFromTemplate(install, pool, dataRoot, { template, slug, name: arg('--name'), adminIdentityId: who.id, rootDomain: process.env.SITEBUILDER_SITES_ROOT_DOMAIN ?? null, adminUrl: arg('--admin-url') })

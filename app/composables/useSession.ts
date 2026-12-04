@@ -1,4 +1,5 @@
 import { api, ApiError } from '../utils/api'
+import { setDefaultSiteSlug } from '../utils/site-scope'
 import type { Role } from '#shared/roles'
 
 export interface SessionUser {
@@ -35,6 +36,7 @@ export function useSession() {
       user.value = data.user
       site.value = data.site
       sites.value = data.sites ?? []
+      setDefaultSiteSlug(sites.value.find((s) => s.legacy)?.slug ?? null)
     } catch (error) {
       if (!(error instanceof ApiError && error.status === 401)) throw error
       user.value = null
@@ -57,6 +59,7 @@ export function useSession() {
 
   async function logout() {
     await api('/auth/logout', { method: 'POST', body: {} })
+    setDefaultSiteSlug(null)
     user.value = null
     await navigateTo('/login')
   }

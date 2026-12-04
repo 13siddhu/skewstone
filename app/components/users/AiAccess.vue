@@ -10,7 +10,9 @@ const tokens = ref<TokenRow[]>([])
 const secret = ref('')
 const error = ref('')
 const busy = ref(false)
-const url = computed(() => (import.meta.client ? mcpUrl(window.location.origin, window.location.pathname) : ''))
+const { sites } = useSession()
+const legacySlug = computed(() => sites.value.find((s) => s.legacy)?.slug ?? null)
+const url = computed(() => (import.meta.client ? mcpUrl(window.location.origin, window.location.pathname, legacySlug.value) : ''))
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : 'never')
 
 async function run(task: () => Promise<unknown>) {

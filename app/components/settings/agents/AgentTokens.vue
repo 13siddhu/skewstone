@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { api, ApiError } from '../../../utils/api'
 import { describeRule, when, type ActionInfo, type AgentTokenItem, type RulePreset } from '../../../utils/agents'
+import { mcpUrl } from '../../../utils/ai-access'
 import TokenForm from './TokenForm.vue'
 
 const emit = defineEmits<{ message: [text: string]; error: [text: string] }>()
@@ -20,6 +21,9 @@ const pausing = ref(false)
 
 const labels = computed(() => Object.fromEntries(actions.value.map((a) => [a.key, a.label])))
 const origin = computed(() => agentOrigin.value ?? (import.meta.client ? window.location.origin : ''))
+const { sites } = useSession()
+// The site-scoped MCP address (/agent/s/<slug>/mcp) on a multisite install; /agent/mcp on a single-site one.
+const mcpAddress = computed(() => (import.meta.client ? mcpUrl(origin.value, window.location.pathname, sites.value.find((s) => s.legacy)?.slug ?? null) : `${origin.value}/agent/mcp`))
 const ordered = computed(() => [...tokens.value].sort((a, b) => Number(a.status === 'revoked') - Number(b.status === 'revoked')))
 
 async function load() {
@@ -111,7 +115,7 @@ defineExpose({ reload: load })
         <h2 class="m-0 text-base font-semibold text-gray-900 dark:text-gray-100">Copy the secret now</h2>
         <p class="mt-1 mb-2 text-sm text-gray-700 dark:text-gray-300">It is shown once and cannot be shown again. Only a fingerprint is stored.</p>
         <code class="block break-all rounded bg-white dark:bg-gray-900 p-2 text-sm text-gray-900 dark:text-gray-100" data-testid="new-secret">{{ newSecret }}</code>
-        <p class="mt-2 mb-2 text-sm text-gray-700 dark:text-gray-300">For Claude Code: <code class="break-all">claude mcp add --transport http sitebuilder {{ origin }}/agent/mcp --header "Authorization: Bearer {{ newSecret }}"</code></p>
+        <p class="mt-2 mb-2 text-sm text-gray-700 dark:text-gray-300">For Claude Code: <code class="break-all">claude mcp add --transport http sitebuilder {{ mcpAddress }} --header "Authorization: Bearer {{ newSecret }}"</code></p>
         <div class="flex gap-2"><FwbButton size="sm" @click="copy(newSecret)">Copy secret</FwbButton><FwbButton size="sm" color="light" @click="newSecret = ''">I have copied it</FwbButton></div>
       </section>
 

@@ -9,9 +9,13 @@
 `SITEBUILDER_DEMO_MODE=1` turns a builder into a public demo:
 
 - One shared, published sign-in (`demo@skewstone.com` / `skewstone-demo`; public on purpose).
-- Each visitor gets their own sandbox: a file copy of the golden database, media and published site. Reset, or two
+- The demo is a whole multisite install with two sites: Riverside Community Pantry (riverside.skewstone.com) and
+  Lumenvale Group, a corporate site with a news section (demo.skewstone.com). The demo person is the install's
+  operator, so both sites are in the site switcher.
+- Each visitor gets their own sandbox: a file copy of the whole golden install (install.db, both sites' databases,
+  media and published sites). Reset, or two
   hours idle, puts that copy back to the start. One visitor cannot see another's edits.
-- Locked: plugin installs, user changes, backups, secrets, mail, AI calls and AI settings, the public hostname,
+- Locked: plugin installs, domains, new sites, user changes, backups, secrets, mail, AI calls and AI settings, the public hostname,
   indexing. The agent gateway answers only on the private door (below).
 - Sign-in is behind Cloudflare Turnstile. The demo refuses to start without `SITEBUILDER_TURNSTILE_SECRET_KEY`
   (`SITEBUILDER_TURNSTILE_DISABLED=1` is for local development only).
@@ -24,7 +28,8 @@ The golden snapshot is what every new sandbox starts from (pages, brand, plugins
 docker compose -f deploy/skewstone/docker-compose.yml exec -T builder npm run demo:golden
 ```
 
-Do this after a plugin release (so new visitors get the new version) or a change to the demo's starting content.
+For a release, use `deploy/skewstone/deploy-demo.sh <tag>` instead: it rebuilds the golden in the new image, with
+backups and a rollback. Do a manual rebuild after a plugin release (so new visitors get the new version) or a change to the demo's starting content.
 Back up the current golden directory first. Existing sandboxes keep their copy until they reset.
 
 ## The hourly sweep

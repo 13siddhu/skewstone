@@ -114,10 +114,13 @@ describe('gate test 6 (edge half): generated nginx config', () => {
     expect(conf).toContain(`default "${A}:shell";`)
   })
 
-  it('serves a page at its clean URL (/about from /about/index.html) without a trailing-slash redirect', () => {
+  it('serves a page at its clean URL without a slash redirect, and keeps the per-page header maps matching', () => {
     const conf = renderSitesConf(twoSites(), { sitesRoot: '/srv/sites' })
-    expect(conf).toContain('try_files $uri $uri/index.html $uri/ =404;')
-    expect(conf).not.toContain('try_files $uri $uri/ $uri/index.html =404;')
+    // "/about" is rewritten internally to "/about/", which the index module turns into "/about/index.html" (a key in csp.map).
+    expect(conf).toContain('rewrite ^(/[^.]*[^/])$ $1/ last;')
+    expect(conf).toContain('try_files $uri $uri/ $uri/index.html =404;')
+    // "$uri/index.html" ahead of "$uri/" builds "//index.html" for "/" and "/about/": the maps miss and the page gets the default CSP.
+    expect(conf).not.toContain('try_files $uri $uri/index.html')
   })
 
   it('sends non-primary domains a 301 to the primary and leaves pending domains out', () => {

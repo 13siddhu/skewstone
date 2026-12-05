@@ -9,7 +9,7 @@ Renditions could be made at upload time (sharp directly) or at generate time (Nu
 
 ## Decision
 
-Renditions are made **at upload time** by a `media_renditions` job using sharp: AVIF and WebP at 320, 640, 960, 1280, 1920 and 2560 pixels (never larger than the original), plus a blurred placeholder and dominant colour. No JPEG fallback in v1 (every browser AAU's visitors use supports WebP). Crops are applied as extra renditions keyed by slot ratio when a crop is approved.
+Renditions are made **at upload time** by a `media_renditions` job using sharp: AVIF and WebP at 320, 640, 960, 1280, 1920 and 2560 pixels (never larger than the original), plus a blurred placeholder and dominant colour. No JPEG fallback in v1 (every browser we target supports WebP). Crops are applied as extra renditions keyed by slot ratio when a crop is approved.
 
 ## Consequences
 

@@ -88,7 +88,7 @@ describe('composePageFromPlan', () => {
   })
 
   it('fills TrustStrip from existing media and published marks, without placeholders', () => {
-    const candid = { id: 'med_00000000000000000000000021', filename: 'candid-seal.svg', alt: 'Candid seal for Animal Aid Unlimited', kind: 'svg' }
+    const candid = { id: 'med_00000000000000000000000021', filename: 'candid-seal.svg', alt: 'Candid seal for the charity', kind: 'svg' }
     const nav = { id: 'med_00000000000000000000000022', filename: 'charity-navigator-three-star.png', alt: 'Charity Navigator Three-Star Rating badge', kind: 'image' }
     const page = composePageFromPlan(campaignPlan(), {
       images: [PHOTO],

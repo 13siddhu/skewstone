@@ -56,14 +56,14 @@ describe('impact tiers picker', () => {
     expect(grid.html).not.toContain('/picker.js')
 
     const withEyebrow = await renderPageHtml({
-      doc: page({ ...sample, eyebrow: 'Udaipur, India' }),
+      doc: page({ ...sample, eyebrow: 'Our town' }),
       pageId: 'pg_give',
       versionId: 'ver_1',
       path: '/give',
       site: site(),
     })
     expect(withEyebrow.html).toContain('class="eyebrow"')
-    expect(withEyebrow.html).toContain('Udaipur, India')
+    expect(withEyebrow.html).toContain('Our town')
     expect(withEyebrow.html).toContain('class="tiers"')
   })
 

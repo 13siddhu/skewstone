@@ -16,5 +16,5 @@ The feature inventory had an admin "slot for site-wide head and body snippets". 
 
 ## Consequences
 
-- AAU's existing Cookiebot and analytics carry over by id.
+- The pilot charity's existing Cookiebot and analytics carry over by id.
 - New tracking tools need a small code change to add an integration. That is intended.

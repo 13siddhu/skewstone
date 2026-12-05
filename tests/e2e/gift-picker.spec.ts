@@ -13,7 +13,7 @@ import { SECTION_CASES, SECTION_RENDER } from '../fixtures/sections-default/case
 const shots = process.env.E2E_SHOTS_DIR ?? join(tmpdir(), 'sitebuilder-e2e-shots')
 
 const rows = [
-  ['$10', 'Feeds a recovering dog for a week', 'Warm meals and clean water while a rescued dog heals.', 'Recovering rescued dogs resting on blankets at the Animal Aid Unlimited hospital'],
+  ['$10', 'Feeds a recovering dog for a week', 'Warm meals and clean water while a rescued dog heals.', 'Recovering rescued dogs resting on blankets at the charity hospital'],
   ['$25', 'Treats a wound', 'Cleaning, dressing and medicine for an injured street dog.', 'A vet and a carer gently examining a rescued puppy'],
   ['$50', 'Teaches kindness locally', 'A community visit teaching children how to care for street animals.', 'Rescue team members and schoolchildren gathered around a rescued dog'],
   ['$100', 'Pays for a surgery', 'A skilled surgical team gives an animal a second chance.', 'A surgeon in blue scrubs operating on an animal'],
@@ -32,7 +32,7 @@ async function renderHtml(): Promise<string> {
       type: 'ImpactTiers',
       v: 1,
       props: {
-        eyebrow: 'Udaipur, India',
+        eyebrow: 'Our town',
         heading: 'How your gift is spent',
         intro: 'Every gift reaches a street animal in need. Pick an amount to see what it could help provide.',
         layout: 'picker',

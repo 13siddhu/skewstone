@@ -1,8 +1,8 @@
 # Charity page blocks: what to add next
 
 - **Date:** 17 November 2026
-- **Status:** Research only. No product or AAU site changes in this note.
-- **Why:** Spencer asked what to add to the “Add section” palette, and pointed at the Virtuous Raise Experience at [give.animalaidunlimited.org/donate/giving-tuesday-2026](https://give.animalaidunlimited.org/donate/giving-tuesday-2026). He liked some touches, was unsure about the Charity Navigator area being all red, and felt it looked “straight out of WordPress”. He would rather embed Virtuous forms on AAU’s own site than send people to Raise Experiences.
+- **Status:** Research only. No product or charity-pilot site changes in this note.
+- **Why:** Spencer asked what to add to the “Add section” palette, and pointed at a public Virtuous Raise Experience for a Giving Tuesday appeal. He liked some touches, was unsure about the Charity Navigator area being all red, and felt it looked “straight out of WordPress”. He would rather embed Virtuous forms on the charity’s own site than send people to Raise Experiences.
 
 This note lists the current starter blocks, reviews that Giving Tuesday page, looks at nine other well-regarded charity and campaign pages, and ranks new blocks to add. It also names four to build first.
 
@@ -32,7 +32,7 @@ The original block-model draft also mentioned a standalone `Video` block. That n
 
 ## The Giving Tuesday Raise page
 
-Public URL: [https://give.animalaidunlimited.org/donate/giving-tuesday-2026](https://give.animalaidunlimited.org/donate/giving-tuesday-2026). It is a Virtuous Raise Experience (RaiseDonors), not a page on animalaidunlimited.org. The shell is a thin HTML page that loads `cdn.virtuousraise.org/embed/embed.js`. The layout below is from the public page configuration, looked at on 17 November 2026. No payment or account details are recorded here.
+The page reviewed was a Virtuous Raise Experience (RaiseDonors), not a page on the charity’s own site. The shell is a thin HTML page that loads `cdn.virtuousraise.org/embed/embed.js`. The layout below is from a public page configuration, looked at on 17 November 2026. No payment or account details are recorded here.
 
 ### What the page is made of
 
@@ -67,9 +67,9 @@ Brand tokens on the Experience: primary and buttons `#E90000`, hover `#BA0000`, 
 - **Gift amounts have no impact line.** $25 / $50 / $100 / $250 are bare numbers. Battersea and IFAW almost always attach “£25 could…” copy. That is the biggest miss on an otherwise careful page.
 - **The $250,000 goal and “twice the impact” chip are disconnected.** The campaign has a goal and dates, but the match label is empty, so the hero stat is not tied to a visible thermometer or a named match.
 - **Generic meta description** (“Support our cause by making a donation today…”) rather than the page’s own headline.
-- **Hosting this as a Raise Experience** takes people off AAU’s site, typography and header. The good sections (story, split, urgency) can live on a Skewstone campaign page with a Virtuous *form* embedded, which is what Spencer prefers.
+- **Hosting this as a Raise Experience** takes people off the charity’s site, typography and header. The good sections (story, split, urgency) can live on a Skewstone campaign page with a Virtuous *form* embedded, which is what Spencer prefers.
 
-Spencer’s instinct is right: keep the story, the clear ask and the confidence signals; drop the red badge wall and the unedited template chrome; put the form on AAU’s own pages.
+Spencer’s instinct is right: keep the story, the clear ask and the confidence signals; drop the red badge wall and the unedited template chrome; put the form on the charity’s own pages.
 
 ## Recurring patterns on other sites
 
@@ -110,9 +110,9 @@ Twelve candidates, new types only. “Pairs with Virtuous” means the block sho
 | 6 | **Trust or partner strip** | Quiet proof: logos and short labels, not a red wall of seals. | Heading, optional intro, 2–8 items (logo, name, optional short note or link). No auto-tinted backgrounds. | Loosely. Works above the form, or in a footer-like band. | S | charity: water partners; Best Friends recognition; the Raise trust bar (as a warning of what not to do). |
 | 7 | **Sticky donate bar** | Keep a compact ask on screen while people read. | Label, button (link to `#donate` or a page), optional progress snippet, show after the hero, hide when the form is in view. Needs a little public JS (`clientJs`). | Yes. This is how a long story page still converts. | M | Almost every campaign platform; Best Friends’ “don’t make qualified donors hunt.” Complements the Header donate button rather than replacing it. |
 | 8 | **Photo testimonial** | A quote with a face and a role, stronger than the current `Quote` line. | Quote, name, role or organisation, optional photo, optional link. Allow 1–3 items. | Loosely. | S | Charity landing pages generally; the Raise pull quote would be better with a real person. Could instead be a `Quote` v2; a new block is cleaner for the palette. |
-| 9 | **Timeline** | A rescue-to-recovery path, or dated campaign updates. | Heading, items (date or step, title, short text, optional image). | Loosely, with a CTA at the end. | M | GoFundMe/Classy updates; Battersea “journey”; AAU’s own intake-to-release stories. |
+| 9 | **Timeline** | A rescue-to-recovery path, or dated campaign updates. | Heading, items (date or step, title, short text, optional image). | Loosely, with a CTA at the end. | M | GoFundMe/Classy updates; Battersea “journey”; typical intake-to-release stories. |
 | 10 | **Newsletter signup** | Collect updates without building a native mail service. | Heading, text, and either a registered embed or a button to an external signup. | Possible if the signup is a Virtuous (or similar) form; otherwise `Embed`. | S if it wraps an embed; M if it posts somewhere new (not recommended in v1). | Raise closer “Sign up for updates”; almost every charity footer. |
-| 11 | **Locations** | Show a hospital, centres or field sites. | Heading, list of name, address, optional hours, optional photo; optional map embed. | No, except a “support this centre” CTA. | M | Battersea and Dogs Trust multi-centre sites; IFAW’s country footprint; AAU in Udaipur. `Embed` can already do a single map. |
+| 11 | **Locations** | Show a hospital, centres or field sites. | Heading, list of name, address, optional hours, optional photo; optional map embed. | No, except a “support this centre” CTA. | M | Battersea and Dogs Trust multi-centre sites; IFAW’s country footprint; a hospital or field site. `Embed` can already do a single map. |
 | 12 | **Team or volunteer cards** | Faces and roles for a “who you’ll be helping with” band. | Heading, cards (photo, name, role, short bio). | No. | S | A specialised `CardGrid`. Useful on About pages, less so on a tight campaign page. |
 
 ### Already in the palette (do not add as new types)
@@ -126,17 +126,17 @@ Build these first, in this order:
 
 1. **Impact tiers (S).** This is the gap on the Giving Tuesday page and the pattern every strong animal-welfare donate page uses. It is small, obviously useful next to a Virtuous form, and works in rupees as easily as in pounds.
 2. **Donation progress (M, manual totals).** Campaign pages need a goal people can see. Manual figures keep the first version honest and static-friendly. Live Virtuous totals can wait.
-3. **Match or countdown banner (S).** Giving Tuesday, matches and “until midnight” appeals are already in AAU’s calendar. A small, reusable strip will get used immediately.
-4. **Story with before and after (M).** This is AAU’s natural content — intake and recovery photos — and `TextAndImage` only has one picture. It is the section Spencer already responded to on the Raise page.
+3. **Match or countdown banner (S).** Giving Tuesday, matches and “until midnight” appeals are already common in a charity calendar. A small, reusable strip will get used immediately.
+4. **Story with before and after (M).** This is natural content for a rescue charity — intake and recovery photos — and `TextAndImage` only has one picture. It is the section Spencer already responded to on the Raise page.
 
 Together they let a campaign page do: urgency, proof of what a gift buys, a visible goal, one real animal, and the existing Virtuous form. Trust strip and “where your gift goes” are the next two if the batch goes well; both are small.
 
 ## Notes for later
 
 - Prefer blocks that render as static HTML. The sticky bar is the only first-batch item that really needs public JavaScript; progress and countdown can render the state at publish time (and hide or freeze once a date has passed).
-- Do not try to restyle Virtuous’s own form internals. Surround it with AAU typography and these sections instead.
+- Do not try to restyle Virtuous’s own form internals. Surround it with the charity’s typography and these sections instead.
 - Keep trust marks few, explained, and visually quiet. No default red badge theme.
-- No AAU production or Cloudflare changes follow from this research.
+- No production or Cloudflare changes follow from this research.
 
 ## Sources
 

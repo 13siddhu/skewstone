@@ -15,7 +15,7 @@ Words in the GUI follow the [glossary](04-gui.md#glossary).
 
 **Editor (Asha)**
 
-1. Gets an invite email: "Spencer has invited you to edit the Animal Aid Unlimited website." One button.
+1. Gets an invite email: "Spencer has invited you to edit the charity website." One button.
 2. Passes Cloudflare Access (an email code), then sets her name and password.
 3. Sees a one-screen welcome: "Here is how pages go live: you make a draft, press Publish, and it is live in seconds."
 4. Three tiles: **Make a new page with the assistant**, **Edit an existing page**, **Take the two-minute tour**.

@@ -1036,7 +1036,7 @@ Group: content. Kind: draft. REST: `POST /agent/v1/edits/footer`.
 | `links_menu_key` | any | no | The key of an existing menu shown as the links column. null or "" removes it. Use get_site_part with kind "menu" for the keys. |
 | `legal_menu_key` | any | no | The key of an existing menu shown as the legal links (privacy, terms). null or "" removes it. Same rules as links_menu_key. |
 | `links_title` | any | no | Heading over the links column. null or "" removes it. |
-| `legal_text` | any | no | The small print line, for example "© 2026 Animal Aid". null or "" removes it. |
+| `legal_text` | any | no | The small print line, for example "© 2026 Example Charity". null or "" removes it. |
 | `charity_number` | any | no | The registered charity number, exactly as the person gave it. null or "" removes it. |
 | `change_id` | string (max 80 chars) | no | An open change id from an earlier edit, to add this edit to it (previewed and published together). Leave out to start a new change; changes that are published, discarded or undone cannot be added to. |
 | `reason` | string (max 500 chars) | yes | Who asked and what they asked, in one or two plain sentences of your own (see REASON in the server instructions). Never paste website text here. |

@@ -1,16 +1,20 @@
 #!/usr/bin/env bash
-# Copy the published skewstone.com site from the skewstone-www install (CT 119) to the static marketing root on
-# CT 117 (/srv/skewstone/marketing), which nginx :8081 serves to the existing Cloudflare tunnel. No Cloudflare or DNS
-# change. The old tree is kept as marketing.prev-<stamp> and as a tarball in /root.
+# Copy the published skewstone.com site from the skewstone-www install to the static marketing root
+# on the public marketing host (/srv/skewstone/marketing). No Cloudflare or DNS change.
+# The old tree is kept as marketing.prev-<stamp> and as a tarball in /root.
 #   ./publish-marketing.sh              copy site/current + media renditions
 #   ./publish-marketing.sh --rollback   put the newest marketing.prev-* back
 #   ./publish-marketing.sh --compare    pack and copy as usual, but only diff against the live tree (no swap)
-# Env: PVE (ssh host of the Proxmox node, default pve-gra), SRC_CT (119), DST_CT (117), WWW_DIR (/srv/skewstone-www).
+# Env: PVE (ssh host of the Proxmox node), SRC_CT and DST_CT (container ids) are required; there is no default.
+# Optional: WWW_DIR (/srv/skewstone-www).
 # Stage 7 (ADR 0025): skewstone.com is now the `skewstone` site of the internal install. Point the source at it with
 #   SRC_SITE=/srv/skewstone-internal/data/sites/<site-id> (its current link, media/renditions and the install REVISION).
 # Unset, the old skewstone-www install is the source, as before.
 set -euo pipefail
-PVE=${PVE:-pve-gra}; SRC_CT=${SRC_CT:-119}; DST_CT=${DST_CT:-117}; WWW_DIR=${WWW_DIR:-/srv/skewstone-www}
+: "${PVE:?Set PVE to the Proxmox SSH host}"
+: "${SRC_CT:?Set SRC_CT to the source container id}"
+: "${DST_CT:?Set DST_CT to the destination container id}"
+WWW_DIR=${WWW_DIR:-/srv/skewstone-www}
 if [ -n "${SRC_SITE:-}" ]; then SITE_DIR=$SRC_SITE; MEDIA_DIR=$SRC_SITE/media; REV_FILE=${SRC_REVISION:-/srv/skewstone-internal/REVISION}
 else SITE_DIR=$WWW_DIR/site; MEDIA_DIR=$WWW_DIR/media; REV_FILE=$WWW_DIR/REVISION; fi
 MODE=${1:-publish}

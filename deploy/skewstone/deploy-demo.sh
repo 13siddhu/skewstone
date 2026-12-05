@@ -3,16 +3,22 @@
 # demo moves for big releases, not for every merge. Run from a checkout that has the tag; the demo host needs Docker,
 # nginx and the demo compose project in /srv/skewstone (see README.md).
 #
-#   DEMO_HOST_CMD='ssh pve-gra pct exec 117 --' deploy/skewstone/deploy-demo.sh v0.2.0
-#   DEMO_HOST_CMD='ssh pve-gra pct exec 117 --' deploy/skewstone/deploy-demo.sh --rollback <stamp>
+#   PVE=<proxmox-host> DEMO_CT=<container-id> deploy/skewstone/deploy-demo.sh v0.2.0
+#   DEMO_HOST_CMD='ssh <proxmox-host> pct exec <container-id> --' deploy/skewstone/deploy-demo.sh v0.2.0
+#   DEMO_HOST_CMD='ssh <proxmox-host> pct exec <container-id> --' deploy/skewstone/deploy-demo.sh --rollback <stamp>
 #
 # DEMO_HOST_CMD is a command prefix that runs a command on the demo host and passes stdin through.
+# If DEMO_HOST_CMD is unset, both PVE and DEMO_CT must be set (there is no default).
 # Steps: back up (image tag, golden, nginx files, compose), build the image from the tag on the host, build the golden
 # snapshot in that image with the signed plugin repository, check nginx, then swap golden + image, move old sandboxes
 # aside, restart the builder and reload nginx. Rollback puts the backed-up image, golden and nginx files back.
 set -euo pipefail
 
-: "${DEMO_HOST_CMD:?Set DEMO_HOST_CMD, e.g. DEMO_HOST_CMD=\"ssh pve-gra pct exec 117 --\"}"
+if [ -z "${DEMO_HOST_CMD:-}" ]; then
+  : "${PVE:?Set PVE to the Proxmox SSH host, or set DEMO_HOST_CMD}"
+  : "${DEMO_CT:?Set DEMO_CT to the demo container id, or set DEMO_HOST_CMD}"
+  DEMO_HOST_CMD="ssh $PVE pct exec $DEMO_CT --"
+fi
 DEMO_ROOT=${DEMO_ROOT:-/var/lib/skewstone/demo}
 SRV=${DEMO_SRV:-/srv/skewstone}
 PLUGIN_REPO=${DEMO_PLUGIN_REPO:-/srv/skewstone/plugins}

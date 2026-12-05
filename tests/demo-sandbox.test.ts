@@ -13,8 +13,10 @@ import { media, pages } from '../server/db/schema'
 import { testAiConnection } from '../server/services/ai-loop'
 import { createUser, setSecret } from '../server/services/auth'
 import { purgeTags, setPurgeHttp } from '../server/services/cloudflare'
+import { DEMO_EMAIL } from '../shared/demo'
 import { buildDemoGolden } from '../server/services/demo-golden'
 import { demoMutationRefusal } from '../server/services/demo-locks'
+import { openInstallDb } from '../server/services/multisite/phase1'
 import {
   DEMO_IDLE_MS,
   applyEvictRequest,
@@ -363,6 +365,8 @@ describe('demo locks', () => {
       ['DELETE', '/api/v1/backups/bk_1'],
       ['PUT', '/api/v1/settings/secrets/ai_api_key'],
       ['POST', '/api/v1/media/med_1/suggest-alt'],
+      ['POST', '/api/v1/domains'],
+      ['POST', '/api/v1/sites'],
     ]
     for (const [method, path] of refused) expect(demoMutationRefusal(method, path), `${method} ${path}`).toEqual(expect.any(String))
     expect(demoMutationRefusal('GET', '/api/v1/plugins')).toBeNull()
@@ -407,5 +411,30 @@ describe('riverside golden', () => {
       expect(body.match(/<h1[\s>]/g)?.length, page).toBe(1)
       expect(body, page).toMatch(/<meta name="description" content="[^"]{40,}"/)
     }
-  }, 240_000)
+    expect(html).toContain('https://riverside.skewstone.com/')
+
+    // The whole install: the demo person is operator, Lumenvale is the second site at demo.skewstone.com.
+    const install = openInstallDb(join(golden, 'install.db'))
+    const rows = install.prepare("SELECT id, slug, storage_ref AS ref, primary_host AS host FROM sites WHERE status = 'active' ORDER BY storage_ref").all() as { id: string; slug: string; ref: string; host: string }[]
+    expect(rows.map((r) => [r.slug, r.ref, r.host])).toEqual([
+      ['riverside-community-pantry', 'legacy', 'riverside.skewstone.com'],
+      ['lumenvale', 'v2', 'demo.skewstone.com'],
+    ])
+    const demoPerson = install.prepare('SELECT id, platform_operator FROM identities WHERE email = ?').get(DEMO_EMAIL) as { id: string; platform_operator: number }
+    expect(demoPerson.platform_operator).toBe(1)
+    const hosts = install.prepare("SELECT hostname, kind, role FROM domains WHERE site_id = ? AND status = 'active' ORDER BY hostname").all(rows[1]!.id)
+    expect(hosts).toEqual([
+      { hostname: 'demo.skewstone.com', kind: 'custom', role: 'primary' },
+      { hostname: 'lumenvale.skewstone.com', kind: 'builtin', role: 'redirect' },
+    ])
+    install.close()
+    const corpDir = join(golden, 'sites', rows[1]!.id)
+    const corpHtml = readFileSync(join(corpDir, readlinkSync(join(corpDir, 'current')), 'news', 'index.html'), 'utf8')
+    expect(corpHtml).toContain('<link rel="canonical" href="https://demo.skewstone.com/news')
+    expect(corpHtml).toContain('https://demo-admin.skewstone.com/s/lumenvale/pages')
+    expect(readFileSync(join(golden, 'nginx-site.map'), 'utf8')).toBe(
+      `riverside.skewstone.com site;\ndemo.skewstone.com sites/${rows[1]!.id};\nlumenvale.skewstone.com sites/${rows[1]!.id};\n`,
+    )
+    expect(readFileSync(join(golden, 'nginx-media.map'), 'utf8')).toContain(`demo.skewstone.com sites/${rows[1]!.id}/media;`)
+  }, 300_000)
 })

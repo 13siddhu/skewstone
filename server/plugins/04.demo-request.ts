@@ -99,13 +99,17 @@ async function agentUnauthenticated(event: H3Event, ip: string) {
 }
 
 /**
- * The agent gateway in demo mode (ADR 0023). Public hostnames fall through to the gateway's own 404.
+ * The agent gateway in demo mode (ADR 0023). Public hostnames get a 404 for every agent path.
  * On the private listener the bearer token names one sandbox; only that sandbox is opened, never minted,
  * and the golden snapshot is never reachable. The token itself is checked against that sandbox's database.
  */
 async function agentDoor(event: H3Event, path: string, previous: (event: H3Event) => Promise<unknown> | unknown) {
-  if (!isDemoAgentRequest(getRequestHeader(event, 'host'))) return previous(event)
   if (path === '/agent/v1/openapi.json' && event.method === 'GET') return previous(event)
+  if (!isDemoAgentRequest(getRequestHeader(event, 'host'))) {
+    // Every agent path on a public hostname, site-scoped ones (/agent/s/<slug>/…) included, is a plain 404.
+    await sendJson(event, 404, { error: { code: 'not_found', message: 'The agent gateway is not switched on for this site.' } })
+    return
+  }
   const ip = clientIp(event) ?? 'unknown'
   if (!hit('demo-agent-door', DEMO_DOOR_PER_MINUTE, 60_000)) {
     setResponseHeader(event, 'retry-after', 60)

@@ -1,28 +1,24 @@
-# Skewstone public hosts
+# Skewstone demo host (CT 117)
 
-This bundle is the edge and the demo builder for skewstone.com. It does not create DNS records, open a tunnel, or publish plugin packages. Containers 115 and 116 are out of scope. Do not run install commands against them from here.
+This bundle is the demo builder and its local nginx role ports. Public marketing, docs, plugins and showcase are served from CT 119, not from here. The Cloudflare tunnels were retired on 5 Dec 2026; traffic arrives as proxied A records (demo, demo-admin and riverside to 5.135.204.33; everything else to 51.77.102.107 on CT 119). This bundle does not create DNS records or publish plugin packages.
 
 | Host | Port | What it serves |
 | --- | --- | --- |
-| skewstone.com and any other Host on this port | 8081 | Static files in `/srv/skewstone/marketing`, published from the private skewstone-www install by [`deploy/skewstone-www/publish-marketing.sh`](../skewstone-www/README.md) |
-| www.skewstone.com | 8081 | Redirects to `https://skewstone.com` |
-| docs.skewstone.com | 8082 | VitePress output in `/srv/skewstone/docs` |
-| plugins.skewstone.com | 8083 | The plugins tree in `/srv/skewstone/plugins` |
-| demo.skewstone.com, riverside.skewstone.com | 8084 | The two published demo sites (Lumenvale Group, Riverside), from nginx, not from Node. The Host picks the site through `/etc/nginx/skewstone-demo-{site,media}.map`. `lumenvale.skewstone.com` (also on 8084) answers 301 to `https://demo.skewstone.com$request_uri` |
+| demo.skewstone.com, riverside.skewstone.com | 8084 | The two published demo sites (Lumenvale Group, Riverside), from nginx, not from Node. The Host picks the site through `/etc/nginx/skewstone-demo-{site,media}.map`. Reached publicly via `skewstone-demo-public.conf` on 5.135.204.33 |
 | demo-admin.skewstone.com | 8085 | The builder, proxied to `127.0.0.1:3000`. `/agent/` answers 404 |
-| (private) tailnet only | 127.0.0.1:8086 | The demo agent door: only `/agent/`, published with `tailscale serve`, never in the tunnel ([ADR 0023](../../docs/decisions/0023-demo-agent-door.md)) |
+| (private) tailnet only | 127.0.0.1:8086 | The demo agent door: only `/agent/`, published with `tailscale serve`, never on the public NIC ([ADR 0023](../../docs/decisions/0023-demo-agent-door.md)) |
 
 Each listen is `default_server`, so a private origin on that port is served in place. Canonical links in the pages stay on the public hostnames.
 
-Marketing, docs, and plugins are indexable. The demo site and the demo builder send `X-Robots-Tag: noindex, nofollow`. Port 8084 answers `/robots.txt` itself and does not use the copy inside a published snapshot.
+The demo site and the demo builder send `X-Robots-Tag: noindex, nofollow`. Port 8084 answers `/robots.txt` itself and does not use the copy inside a published snapshot.
 
 ## Layout
 
-Include `nginx.conf` from the `http { }` block. Copy `deploy/cloudflare-real-ip.conf` to `/etc/nginx/cloudflare-real-ip.conf`. Only the demo builder includes that file. It then replaces `X-Forwarded-For` with the socket address and clears `CF-Connecting-IP`. `X-Forwarded-Proto` keeps an incoming value, and falls back to the local scheme, so a TLS tunnel still marks the demo cookie Secure.
+Include `nginx.conf` from the `http { }` block. Copy `deploy/cloudflare-real-ip.conf` to `/etc/nginx/cloudflare-real-ip.conf`. Only the demo builder includes that file. It then replaces `X-Forwarded-For` with the socket address and clears `CF-Connecting-IP`. `X-Forwarded-Proto` keeps an incoming value, and falls back to the local scheme.
 
-`cloudflared-ingress.example.yml` is an example of the five hostnames plus www. It has no tunnel id, token, or credentials.
+`cloudflared-ingress.example.yml` is a historical note that the tunnels are gone. It has no tunnel id, token, or credentials.
 
-Static files land in `/srv/skewstone/marketing`, `/srv/skewstone/docs`, and `/srv/skewstone/plugins`. The plugins tree is rsynced from the plugins release. This repository does not build or sign those packages.
+A copy of the plugins tree may still sit in `/srv/skewstone/plugins` so `deploy-demo.sh` can bake a golden snapshot. It is not served from this host.
 
 ## Demo builder
 
@@ -60,12 +56,12 @@ The golden is a whole multisite install: Riverside (site #1, riverside.skewstone
 
 ## Rollback
 
-Stop the demo compose project and put the previous marketing, docs, and plugins directories back. The product compose file in `deploy/docker-compose.yml` is a different stack. Leave it alone.
+Stop the demo compose project. The product compose file in `deploy/docker-compose.yml` is a different stack. Leave it alone.
 
 ## Private agent door (tailnet only)
 
 The gateway answers only when the Host is `SITEBUILDER_DEMO_AGENT_HOST` (`demo-agent.internal`), which only the loopback
-listener on 8086 sets. Publish that listener on the owner's tailnet, never through Cloudflare:
+listener on 8086 sets. Publish that listener on the owner's tailnet, never on the public NIC:
 
 ```sh
 tailscale serve --bg --https=8446 http://127.0.0.1:8086

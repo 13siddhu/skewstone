@@ -17,7 +17,7 @@ import { actorOf, can } from '../shared/roles'
 import { loadMigrationsFromDir } from '../server/db/migrations-fs'
 import { users } from '../server/db/schema'
 import type { ActingAs, ServiceCtx } from '../server/services/context'
-import { getOnlySite } from '../server/services/site'
+import { siteIdOfFile } from '../server/services/site-runtime'
 import { createAgentToken, listAgentTokens, revokeAgentToken, setAgentsPaused } from '../server/services/agent/tokens'
 import { createDefaultRegistry } from '../shared/blocks/registry'
 import { RULE_PRESETS, presetByKey } from '../shared/agent/presets'
@@ -44,9 +44,9 @@ if (command === 'presets') {
 if (!command || !['create', 'list', 'revoke', 'pause-all', 'resume-all'].includes(command)) fail('Usage: agent-token.ts presets | create | list | revoke <id> | pause-all | resume-all')
 
 const { db } = openDb(process.env.SITEBUILDER_DB_PATH ?? '.data/sitebuilder.db', loadMigrationsFromDir())
-const site = getOnlySite(db)
-if (!site) fail('This install has no site yet. Run npm run seed first.')
-const ctx: ServiceCtx = { db, siteId: site!.id, registry: createDefaultRegistry(), now: () => new Date() }
+const siteId = siteIdOfFile(db)
+if (!siteId) fail('This install has no site yet. Run npm run seed first.')
+const ctx: ServiceCtx = { db, siteId: siteId!, registry: createDefaultRegistry(), now: () => new Date() }
 
 const adminEmail = (arg('--admin') ?? process.env.SEED_ADMIN_EMAIL ?? 'admin@example.org').toLowerCase()
 const adminRow = db.select().from(users).where(eq(users.email, adminEmail)).get()

@@ -16,10 +16,6 @@ export function createSite(ctx: Omit<ServiceCtx, 'siteId'>, input: { name: strin
   return id
 }
 
-export function getOnlySite(db: ServiceCtx['db']) {
-  return db.select().from(sites).get()
-}
-
 export const EMBED_PROVIDERS: Record<string, { domains: string[]; configKeys: string[] }> = {
   virtuous: { domains: ['virtuoussoftware.com', 'virtuous.org'], configKeys: ['formId'] },
   youtube: { domains: ['youtube-nocookie.com'], configKeys: ['videoId'] },

@@ -16,7 +16,8 @@ import { createUser } from '../server/services/auth'
 import type { ActingAs, ServiceCtx } from '../server/services/context'
 import { applyPageOps, createPage } from '../server/services/pages'
 import { STARTER_TEMPLATES } from '../server/services/seed-data'
-import { createEmbed, createSite, getOnlySite, listEmbeds } from '../server/services/site'
+import { createEmbed, createSite, listEmbeds } from '../server/services/site'
+import { siteIdOfFile } from '../server/services/site-runtime'
 import { createSitePart, publishUntouchedStarterPart } from '../server/services/site-parts'
 import { actorOf } from '../shared/roles'
 import { createTemplate } from '../server/services/templates'
@@ -31,7 +32,7 @@ const registry = createDefaultRegistry()
 const now = () => new Date()
 const log = (msg: string) => console.log(`seed: ${msg}`)
 
-const siteId = getOnlySite(db)?.id ?? createSite({ db, registry, now }, { name: process.env.SEED_SITE_NAME ?? 'Example charity' })
+const siteId = siteIdOfFile(db) ?? createSite({ db, registry, now }, { name: process.env.SEED_SITE_NAME ?? 'Example charity' })
 const ctx: ServiceCtx = { db, siteId, registry, now }
 
 const email = (process.env.SEED_ADMIN_EMAIL ?? 'admin@example.org').toLowerCase()

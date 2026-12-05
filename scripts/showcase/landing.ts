@@ -8,7 +8,7 @@ import { DEMO_EMAIL } from '../../shared/demo'
 import { createDefaultRegistry } from '../../shared/blocks/registry'
 import { HOSTED_FONTS } from '../../shared/fonts'
 import { richTextFromParagraphs } from '../../shared/richtext'
-import { openDb } from '../../server/db/client'
+import { openSiteWithInstall } from '../../server/services/install-db'
 import { loadMigrationsFromDir } from '../../server/db/migrations-fs'
 import { pages, users } from '../../server/db/schema'
 import { editBrand, getBrand } from '../../server/services/brand'
@@ -26,7 +26,7 @@ import { siteIdOfFile } from '../../server/services/site-runtime'
 const root = process.argv[2]
 if (!root) throw new Error('usage: landing.ts <dataDir>')
 const golden = join(root, 'golden')
-const { db, sqlite } = openDb(join(golden, 'sitebuilder.db'), loadMigrationsFromDir())
+const { db, sqlite } = openSiteWithInstall(join(golden, 'sitebuilder.db'), loadMigrationsFromDir())
 const site = { id: siteIdOfFile(db)! }
 const ctx: ServiceCtx = { db, siteId: site.id, registry: createDefaultRegistry(), now: () => new Date() }
 const u = db.select().from(users).where(eq(users.email, DEMO_EMAIL)).get()!

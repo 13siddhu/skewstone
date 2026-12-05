@@ -9,7 +9,7 @@ import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { randomBytes } from 'node:crypto'
 import { eq } from 'drizzle-orm'
-import { openDb } from '../server/db/client'
+import { openSiteWithInstall } from '../server/services/install-db'
 import { loadMigrationsFromDir } from '../server/db/migrations-fs'
 import { pages, siteParts, templates, users } from '../server/db/schema'
 import { createUser } from '../server/services/auth'
@@ -27,7 +27,7 @@ import { richTextFromParagraphs } from '../shared/richtext'
 
 const path = process.env.SITEBUILDER_DB_PATH ?? '.data/sitebuilder.db'
 if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true })
-const { db, sqlite } = openDb(path, loadMigrationsFromDir())
+const { db, sqlite } = openSiteWithInstall(path, loadMigrationsFromDir())
 const registry = createDefaultRegistry()
 const now = () => new Date()
 const log = (msg: string) => console.log(`seed: ${msg}`)

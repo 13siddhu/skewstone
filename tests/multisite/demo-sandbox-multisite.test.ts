@@ -5,12 +5,12 @@ import { existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { openDb } from '../../server/db/client'
+import { openSiteWithInstall } from '../../server/services/install-db'
 import { loadMigrationsFromDir } from '../../server/db/migrations-fs'
 import { createUser } from '../../server/services/auth'
 import { ensureSandboxMultisite } from '../../server/services/demo-multisite'
 import { closeDemoSandboxes, openOrMint, runInSandbox, writeGoldenChecksum, type Sandbox } from '../../server/services/demo-sandbox'
-import { openInstallDb, syncInstallFromSite } from '../../server/services/multisite/phase1'
+import { openInstallDb } from '../../server/services/multisite/phase1'
 import { principalOnSite } from '../../server/services/multisite/principal'
 import { provisionSite, sitesFor } from '../../server/services/multisite/sites'
 import { useMultisite } from '../../server/services/multisite/state'
@@ -36,13 +36,12 @@ function multisiteGolden(): { root: string; userId: string } {
   mkdirSync(join(golden, 'site', 'releases', 'rel1'), { recursive: true })
   writeFileSync(join(golden, 'site', 'releases', 'rel1', 'index.html'), '<title>Riverside</title>\n')
   symlinkSync(join('releases', 'rel1'), join(golden, 'site', 'current'))
-  const handle = openDb(join(golden, 'sitebuilder.db'), loadMigrationsFromDir())
+  const handle = openSiteWithInstall(join(golden, 'sitebuilder.db'), loadMigrationsFromDir())
   const registry = createDefaultRegistry()
   const siteId = createSite({ db: handle.db, registry, now: () => new Date() }, { name: 'Riverside' })
   const { user } = createUser({ db: handle.db, siteId, registry, now: () => new Date() }, { email: 'demo@example.org', name: 'Demo', role: 'admin', isOperator: true, password: 'a-long-test-password' })
-  const install = openInstallDb(join(golden, 'install.db'))
-  syncInstallFromSite(handle.sqlite, install)
-  const pool = new SitePool({ cap: 4, dataRoot: golden, migrations: loadMigrationsFromDir, legacy: () => null })
+  const install = handle.install
+  const pool = new SitePool({ cap: 4, dataRoot: golden, migrations: loadMigrationsFromDir, install, legacy: () => null })
   provisionSite(install, pool, golden, { name: 'Lumenvale Group', slug: 'lumenvale', adminIdentityId: user.id, rootDomain: 'skewstone.com' })
   pool.closeAll()
   install.pragma('wal_checkpoint(TRUNCATE)')
@@ -89,13 +88,14 @@ describe('whole-install demo sandboxes', () => {
     expect(existsSync(join(a.sandbox.root, 'sites'))).toBe(true)
   })
 
-  it('a single-site sandbox (no install.db) stays single-site', () => {
+  it('a golden without install.db gives a single-site sandbox, which gets its own install.db', () => {
     const { root } = multisiteGolden()
     rmSync(join(root, 'golden', 'install.db'))
     writeGoldenChecksum(join(root, 'golden'))
     const minted = openOrMint(null)
     if (!minted.ok) throw new Error('demo full')
     expect(ensureSandboxMultisite(minted.sandbox)).toBeNull()
+    expect(existsSync(join(minted.sandbox.root, 'install.db'))).toBe(true)
     expect(runInSandbox(minted.sandbox, () => useMultisite())).toBeNull()
   })
 })

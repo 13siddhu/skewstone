@@ -25,7 +25,10 @@ import { openDb } from '../db/client'
 import type { MigrationFile } from '../db/migrate'
 import { loadMigrationsFromDir } from '../db/migrations-fs'
 import { sites } from '../db/schema'
+import type Database from 'better-sqlite3'
 import { AppError } from './errors'
+import { linkInstall, syncLegacySite } from './install-db'
+import { openInstallDb } from './multisite/phase1'
 import type { Multisite } from './multisite/state'
 
 export const DEMO_COOKIE = 'sb_demo'
@@ -57,6 +60,8 @@ export interface Sandbox {
   mediaPath: string
   sitePath: string
   handle: DbHandle
+  /** The sandbox's install.db (every sandbox has one; people's access lives there). */
+  install: Database.Database
   siteId: string
   meta: SandboxMeta
   /** Enabled plugins of this sandbox's own database, loaded on first use. Never shared between sandboxes. */
@@ -222,7 +227,11 @@ function copyGolden(dest: string) {
 function closeHandle(sandbox: Sandbox) {
   try {
     sandbox.multisite?.pool.closeAll()
-    sandbox.multisite?.install.close()
+  } catch {
+    // Already closed.
+  }
+  try {
+    sandbox.install.close()
   } catch {
     // Already closed.
   }
@@ -243,6 +252,16 @@ function openSandbox(id: string, root: string): Sandbox {
     handle.sqlite.close()
     throw new AppError('not_set_up', 'This demo sandbox has no site.')
   }
+  // A multisite golden brings its install.db; a single-site one gets one here, copied from the sandbox's site file.
+  const install = openInstallDb(join(root, 'install.db'))
+  try {
+    syncLegacySite(handle.sqlite, install, { skipSessions: true })
+  } catch (err) {
+    install.close()
+    handle.sqlite.close()
+    throw err
+  }
+  linkInstall(handle.db, install)
   const meta = readMeta(root)
   const sandbox: Sandbox = {
     id,
@@ -251,6 +270,7 @@ function openSandbox(id: string, root: string): Sandbox {
     mediaPath: join(root, 'media'),
     sitePath: join(root, 'site'),
     handle,
+    install,
     siteId: site.id,
     meta,
   }

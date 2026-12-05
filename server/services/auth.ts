@@ -9,6 +9,7 @@ import { enqueueJob } from './jobs'
 import { demoMode } from './demo-mode'
 import { AppError } from './errors'
 import { inTx, iso, type ServiceCtx } from './context'
+import { writeAccess } from './people-access'
 import { notifySessionsRevoked, notifyUsersChanged } from './multisite/principal'
 
 // Passwords: scrypt from Node's crypto, no native add-on.
@@ -69,6 +70,8 @@ export function createUser(
     lastLoginAt: null,
   }
   ctx.db.insert(users).values(user).run()
+  // Access lives in install.db (the site row keeps a copy until those columns go).
+  writeAccess(ctx, user.id, { role: user.role, isOperator: user.isOperator, status: user.status })
   const inviteToken = input.password ? undefined : createAuthToken(ctx, user.id, 'invite', 7 * 24 * 60 * 60_000)
   return { user, inviteToken }
 }
@@ -100,6 +103,7 @@ export function acceptInvite(ctx: ServiceCtx, raw: string, name: string, passwor
     return ctx.db.select().from(users).where(eq(users.id, token.userId)).get()!
   })
   notifyUsersChanged(ctx)
+  writeAccess(ctx, accepted.id, { status: 'active' })
   return accepted
 }
 

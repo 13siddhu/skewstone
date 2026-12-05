@@ -12,7 +12,7 @@
 //   SITEBUILDER_DB_PATH   database file (default .data/sitebuilder.db)
 import { readFileSync } from 'node:fs'
 import { eq } from 'drizzle-orm'
-import { openDb } from '../server/db/client'
+import { openSiteWithInstall } from '../server/services/install-db'
 import { actorOf, can } from '../shared/roles'
 import { loadMigrationsFromDir } from '../server/db/migrations-fs'
 import { users } from '../server/db/schema'
@@ -43,7 +43,7 @@ if (command === 'presets') {
 }
 if (!command || !['create', 'list', 'revoke', 'pause-all', 'resume-all'].includes(command)) fail('Usage: agent-token.ts presets | create | list | revoke <id> | pause-all | resume-all')
 
-const { db } = openDb(process.env.SITEBUILDER_DB_PATH ?? '.data/sitebuilder.db', loadMigrationsFromDir())
+const { db } = openSiteWithInstall(process.env.SITEBUILDER_DB_PATH ?? '.data/sitebuilder.db', loadMigrationsFromDir())
 const siteId = siteIdOfFile(db)
 if (!siteId) fail('This install has no site yet. Run npm run seed first.')
 const ctx: ServiceCtx = { db, siteId: siteId!, registry: createDefaultRegistry(), now: () => new Date() }

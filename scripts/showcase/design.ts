@@ -6,7 +6,7 @@ import { eq } from 'drizzle-orm'
 import { DEMO_EMAIL } from '../../shared/demo'
 import { createDefaultRegistry } from '../../shared/blocks/registry'
 import { richTextFromParagraphs } from '../../shared/richtext'
-import { openDb } from '../../server/db/client'
+import { openSiteWithInstall } from '../../server/services/install-db'
 import { loadMigrationsFromDir } from '../../server/db/migrations-fs'
 import { pages, users } from '../../server/db/schema'
 import { editBrand, getBrand } from '../../server/services/brand'
@@ -33,7 +33,7 @@ const tokens = variant === 'b' ? GREEN : WARM
 const headingFont = variant === 'c' ? null : SERIF
 const rootVars = headingFont ? `:root{--font-serif:${SERIF}}\n` : ''
 
-const { db, sqlite } = openDb(join(golden, 'sitebuilder.db'), loadMigrationsFromDir())
+const { db, sqlite } = openSiteWithInstall(join(golden, 'sitebuilder.db'), loadMigrationsFromDir())
 const site = { id: siteIdOfFile(db)! }
 const registry = createDefaultRegistry()
 const ctx: ServiceCtx = { db, siteId: site.id, registry, now: () => new Date() }

@@ -7,6 +7,7 @@ import { createDefaultRegistry } from '../../shared/blocks/registry'
 import { openDb } from '../db/client'
 import type { MigrationFile } from '../db/migrate'
 import { AppError } from './errors'
+import { linkInstall } from './install-db'
 import { v2SitePaths, type StorageRef } from './multisite/site-paths'
 import { SiteRuntime } from './site-runtime'
 
@@ -20,6 +21,8 @@ export class SitePool {
       cap: number
       dataRoot: string
       migrations: () => MigrationFile[]
+      /** The install.db that owns these sites; linked to each opened site (installOf). */
+      install?: Database.Database
       /** The legacy site's runtime (site #1), returned for `storage_ref = legacy`. */
       legacy: () => SiteRuntime | null
       /** True when the site has queued jobs; such a site is never evicted. */
@@ -43,6 +46,7 @@ export class SitePool {
     const paths = v2SitePaths(this.opts.dataRoot, site.id)
     mkdirSync(paths.root, { recursive: true })
     const handle = openDb(paths.db, this.opts.migrations())
+    if (this.opts.install) linkInstall(handle.db, this.opts.install)
     const rt = new SiteRuntime(site.id, paths, handle, createDefaultRegistry())
     this.open.set(site.id, rt)
     this.evict()

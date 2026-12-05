@@ -92,12 +92,16 @@ function prune(db: Database.Database, table: string, key: string, keep: Set<stri
  * nothing, when the site file has no site or more than one, or when two people would share an identity email.
  */
 export function syncInstallFromSite(site: Database.Database, install: Database.Database, opts: { now?: () => Date; skipSessions?: boolean } = {}): Phase1Result {
+  // Access (role and operator flag) lives in install.db. The site file's copy, while it still has one, is read only
+  // for people install.db has never seen, so a re-run never undoes a change made in install.db.
+  const userCols = new Set((site.prepare("SELECT name FROM pragma_table_info('users')").all() as { name: string }[]).map((c) => c.name))
+  const hasRoles = userCols.has('role') && userCols.has('is_operator')
   const now = (opts.now ?? (() => new Date()))().toISOString()
   const siteRows = site.prepare('SELECT id, name, primary_domain, created_at FROM sites ORDER BY created_at, id').all() as Row[]
   if (siteRows.length !== 1) throw new Error(`Expected exactly one site in the site database, found ${siteRows.length}.`)
   const s = siteRows[0]!
   const siteId = String(s.id)
-  const users = site.prepare('SELECT id, email, name, role, is_operator, status, password_hash, created_at, last_login_at FROM users WHERE site_id = ? ORDER BY created_at, id').all(siteId) as Row[]
+  const users = site.prepare(`SELECT id, email, name, ${hasRoles ? 'role, is_operator, ' : ''}status, password_hash, created_at, last_login_at FROM users WHERE site_id = ? ORDER BY created_at, id`).all(siteId) as Row[]
   const sessions = site.prepare('SELECT s.id, s.user_id, s.created_at, s.last_seen_at, s.expires_at FROM sessions s JOIN users u ON u.id = s.user_id WHERE u.site_id = ? ORDER BY s.id').all(siteId) as Row[]
   const tokens = site.prepare('SELECT id, user_id, purpose, created_at, expires_at, used_at FROM auth_tokens WHERE site_id = ? AND used_at IS NULL ORDER BY id').all(siteId) as Row[]
   const migrations = site.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = '__migrations'").get()
@@ -127,23 +131,24 @@ export function syncInstallFromSite(site: Database.Database, install: Database.D
     }
     changed.sites += upsert(install, 'sites', ['id'], { id: siteId, slug, name: String(s.name), status: 'active', storage_ref: 'legacy', created_at: s.created_at, primary_host: host })
 
+    const known = install.prepare('SELECT 1 FROM identities WHERE id = ?')
     for (const u of users) {
-      changed.identities += upsert(install, 'identities', ['id'], {
+      const isNew = !known.get(u.id)
+      const identity: Record<string, unknown> = {
         id: u.id,
         email: String(u.email).trim().toLowerCase(),
         name: u.name,
         password_hash: u.password_hash,
         status: u.status,
-        platform_operator: u.is_operator ? 1 : 0,
         created_at: u.created_at,
         last_login_at: u.last_login_at,
-      })
+      }
+      if (isNew) identity.platform_operator = hasRoles && u.is_operator ? 1 : 0
+      changed.identities += upsert(install, 'identities', ['id'], identity)
+      if (isNew && hasRoles && u.role !== 'none') {
+        changed.memberships += upsert(install, 'memberships', ['identity_id', 'site_id'], { identity_id: u.id, site_id: siteId, role: u.role, status: MEMBERSHIP_STATUS[String(u.status)] ?? 'removed', created_at: u.created_at })
+      }
     }
-    const members = users.filter((u) => u.role !== 'none')
-    for (const u of members) {
-      changed.memberships += upsert(install, 'memberships', ['identity_id', 'site_id'], { identity_id: u.id, site_id: siteId, role: u.role, status: MEMBERSHIP_STATUS[String(u.status)] ?? 'removed', created_at: u.created_at })
-    }
-    changed.memberships += prune(install, 'memberships', 'identity_id', new Set(members.map((u) => String(u.id))), 'site_id = ?', [siteId])
 
     // The primary domain. Phase 1 records only the primary; other rows for this site (none exist yet) are left alone.
     const domainId = host ? `dom_${createHash('sha256').update(`${siteId}\n${host}`).digest('hex').slice(0, 26)}` : null
@@ -169,26 +174,4 @@ export function syncInstallFromSite(site: Database.Database, install: Database.D
     }
   })()
   return { siteId, changed, notes }
-}
-
-/**
- * Start-up hook, called by the database plugin once the site database is open and migrated. Off unless
- * SITEBUILDER_INSTALL_DB is set. Never throws: a failure is logged and the single-site path carries on.
- */
-export function syncInstallDbAtBoot(sitePath: string, installPath: string | undefined = process.env.SITEBUILDER_INSTALL_DB): void {
-  if (!installPath || sitePath === ':memory:') return
-  let site: Database.Database | undefined
-  let install: Database.Database | undefined
-  try {
-    site = new Database(sitePath, { readonly: true, fileMustExist: true })
-    site.pragma('busy_timeout = 5000')
-    install = openInstallDb(installPath)
-    const result = syncInstallFromSite(site, install)
-    console.info(JSON.stringify({ level: 'info', msg: 'install.db synced (multisite phase 1)', path: installPath, changed: result.changed, notes: result.notes }))
-  } catch (err) {
-    console.error(JSON.stringify({ level: 'error', msg: 'install.db sync failed; continuing on the single-site path', error: err instanceof Error ? err.message : String(err) }))
-  } finally {
-    install?.close()
-    site?.close()
-  }
 }

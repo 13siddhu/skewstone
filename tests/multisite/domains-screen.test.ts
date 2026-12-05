@@ -5,6 +5,7 @@ import { primaryHostOf, publicOriginOf } from '../../server/services/site-host'
 import { loadMigrationsFromDir } from '../../server/db/migrations-fs'
 import { changeSiteDomain, listSiteDomains } from '../../server/services/multisite/domain-admin'
 import { manualProvider } from '../../server/services/multisite/domain-provider'
+import { linkInstall } from '../../server/services/install-db'
 import { openInstallDb, syncInstallFromSite } from '../../server/services/multisite/phase1'
 import { provisionSite } from '../../server/services/multisite/sites'
 import { setMultisite } from '../../server/services/multisite/state'
@@ -20,9 +21,10 @@ let pool: SitePool
 beforeEach(() => {
   f = singleSiteFixture()
   install = openInstallDb(join(f.dir, 'install.db'))
+  linkInstall(f.handle.db, install)
   syncInstallFromSite(f.handle.sqlite, install)
   const legacy = new SiteRuntime(f.ctx.siteId, { root: f.dir, db: f.path, media: join(f.dir, 'media') }, f.handle, createDefaultRegistry())
-  pool = new SitePool({ cap: 8, dataRoot: f.dir, migrations: loadMigrationsFromDir, legacy: () => legacy })
+  pool = new SitePool({ cap: 8, dataRoot: f.dir, migrations: loadMigrationsFromDir, install, legacy: () => legacy })
   setMultisite({ install, pool, dataRoot: f.dir, legacySiteId: f.ctx.siteId, rootDomain: 'skewstone.com' })
 })
 afterEach(() => {

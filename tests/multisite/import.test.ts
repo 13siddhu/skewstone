@@ -11,8 +11,9 @@ import { authenticateAgent, createAgentToken } from '../../server/services/agent
 import { getSecret, setSecret } from '../../server/services/auth'
 import { importSite } from '../../server/services/multisite/import'
 import { checkInstallLogin } from '../../server/services/multisite/install-sessions'
+import { linkInstall } from '../../server/services/install-db'
 import { openInstallDb, syncInstallFromSite } from '../../server/services/multisite/phase1'
-import { enableRolesFromInstall, principalOnSite, setPrincipalSource, setUsersChangedListener } from '../../server/services/multisite/principal'
+import { enableRolesFromInstall, principalOnSite, setPrincipalSource } from '../../server/services/multisite/principal'
 import { SitePool } from '../../server/services/site-pool'
 import { SiteRuntime } from '../../server/services/site-runtime'
 import { createDefaultRegistry } from '../../shared/blocks/registry'
@@ -29,15 +30,15 @@ beforeEach(() => {
   target = singleSiteFixture()
   source = singleSiteFixture({ primaryDomain: 'skewstone.example' })
   install = openInstallDb(join(target.dir, 'install.db'))
+  linkInstall(target.handle.db, install)
   syncInstallFromSite(target.handle.sqlite, install)
   const legacy = new SiteRuntime(target.ctx.siteId, { root: target.dir, db: target.path, media: join(target.dir, 'media') }, target.handle, createDefaultRegistry())
-  pool = new SitePool({ cap: 8, dataRoot: target.dir, migrations: loadMigrationsFromDir, legacy: () => legacy })
+  pool = new SitePool({ cap: 8, dataRoot: target.dir, migrations: loadMigrationsFromDir, install, legacy: () => legacy })
   enableRolesFromInstall(install, target.ctx.siteId)
 })
 
 afterEach(() => {
   setPrincipalSource(null)
-  setUsersChangedListener(null)
   pool.closeAll()
   install.close()
   target.close()

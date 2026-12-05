@@ -16,6 +16,7 @@ import { CORPORATE_NAME, CORPORATE_SLUG, seedCorporate } from './demo-corporate'
 import { assertCurrentLink, chmodGoldenReadOnly, writeGoldenChecksum } from './demo-sandbox'
 import { RIVERSIDE_NAME, seedRiverside } from './demo-riverside'
 import { addCustomDomain, confirmDomain } from './multisite/domains'
+import { linkInstall } from './install-db'
 import { openInstallDb, syncInstallFromSite } from './multisite/phase1'
 import { v2SitePaths } from './multisite/site-paths'
 import { provisionSite } from './multisite/sites'
@@ -65,6 +66,10 @@ export async function buildDemoGolden(demoRoot: string, opts: { readOnly?: boole
   // Site #1: Riverside, with the demo person as its admin and the install's operator.
   const dbPath = join(golden, 'sitebuilder.db')
   const handle: DbHandle = openDb(dbPath, loadMigrationsFromDir())
+  // install.db: identities, memberships and site #1, copied from the site file; people's access is written there.
+  const installPath = join(golden, 'install.db')
+  const install = openInstallDb(installPath)
+  linkInstall(handle.db, install)
   const registry = createDefaultRegistry()
   const siteId = createSite(
     { db: handle.db, registry, now },
@@ -77,11 +82,8 @@ export async function buildDemoGolden(demoRoot: string, opts: { readOnly?: boole
   const ctx: ServiceCtx = { db: handle.db, siteId, registry, now }
   const { user } = createUser(ctx, { email: DEMO_EMAIL, name: 'Demo team', role: 'admin', isOperator: true, password: DEMO_PASSWORD })
 
-  // install.db: identities, memberships and site #1, copied from the site file.
-  const installPath = join(golden, 'install.db')
-  const install = openInstallDb(installPath)
   syncInstallFromSite(handle.sqlite, install, { now, skipSessions: true })
-  const pool = new SitePool({ cap: 4, dataRoot: golden, migrations: loadMigrationsFromDir, legacy: () => null })
+  const pool = new SitePool({ cap: 4, dataRoot: golden, migrations: loadMigrationsFromDir, install, legacy: () => null })
   // Publishing reads each site's address from install.db.
   setMultisite({ install, pool, dataRoot: golden, legacySiteId: siteId, rootDomain: DEMO_ROOT_DOMAIN })
   let corporateId: string

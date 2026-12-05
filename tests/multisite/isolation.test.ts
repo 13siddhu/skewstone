@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { openDb } from '../../server/db/client'
+import { openSiteWithInstall } from '../../server/services/install-db'
 import { loadMigrationsFromDir } from '../../server/db/migrations-fs'
 import { createUser } from '../../server/services/auth'
 import type { ActingAs } from '../../server/services/context'
@@ -27,7 +27,7 @@ function runtime(label: string): { runtime: SiteRuntime; actor: ActingAs; templa
   const dir = mkdtempSync(join(tmpdir(), `sb-iso-${label}-`))
   dirs.push(dir)
   const now = () => new Date('2026-12-03T00:00:00Z')
-  const handle = openDb(join(dir, 'site.db'), migrations)
+  const handle = openSiteWithInstall(join(dir, 'site.db'), migrations)
   const registry = createDefaultRegistry()
   const siteId = createSite({ db: handle.db, registry, now }, { name: label })
   const rt = new SiteRuntime(siteId, { db: join(dir, 'site.db'), media: join(dir, 'media'), root: dir }, handle, registry)

@@ -24,10 +24,9 @@ function fixture(opts?: Parameters<typeof singleSiteFixture>[0]) {
   open.push(f)
   return f
 }
+/** The fixture's install.db: its people were written there as they were created, as on a real install. */
 function install(f: SiteFixture) {
-  const db = openInstallDb(`${f.dir}/install.db`)
-  installs.push(db)
-  return db
+  return f.install
 }
 const NOW = () => new Date('2026-12-02T10:00:00Z')
 const rows = (db: Database.Database, sql: string, ...args: unknown[]) => db.prepare(sql).all(...args) as Record<string, any>[]
@@ -46,14 +45,14 @@ describe('phase 1: install.db from a single-site database', () => {
     syncInstallFromSite(f.handle.sqlite, db, { now: NOW })
     const ids = rows(db, 'SELECT * FROM identities ORDER BY email')
     expect(ids.map((i) => i.email)).toEqual(['asha@example.org', 'kate@example.org', 'new@example.org', 'noc@host.example', 'old@example.org', 'spencer@example.org'])
-    const site = rows(f.handle.sqlite, 'SELECT id, email, password_hash AS hash, status, is_operator AS op FROM users')
+    const site = rows(f.handle.sqlite, 'SELECT id, email, password_hash AS hash, status FROM users')
     for (const u of site) {
       const i = ids.find((x) => x.id === u.id)!
       expect(i, u.email).toBeTruthy()
       expect(i.email).toBe(u.email.toLowerCase())
       expect(i.password_hash).toBe(u.hash)
       expect(i.status).toBe(u.status)
-      expect(i.platform_operator).toBe(u.op)
+      expect(i.platform_operator).toBe(u.email === 'noc@host.example' ? 1 : 0)
     }
   })
 
@@ -115,7 +114,7 @@ describe('phase 1: install.db from a single-site database', () => {
     const ro = new Database(f.path, { readonly: true, fileMustExist: true })
     try {
       const db = install(f)
-      expect(syncInstallFromSite(ro, db, { now: NOW }).changed.identities).toBe(6)
+      expect(syncInstallFromSite(ro, db, { now: NOW }).siteId).toBe(f.ctx.siteId)
     } finally {
       ro.close()
     }
@@ -125,14 +124,14 @@ describe('phase 1: install.db from a single-site database', () => {
     const f = fixture()
     const db = install(f)
     const first = syncInstallFromSite(f.handle.sqlite, db, { now: NOW })
-    expect(first.changed).toMatchObject({ identities: 6, memberships: 5, sites: 1, domains: 1 })
+    expect(first.changed).toMatchObject({ identities: 0, memberships: 0 })
     const after = tableHashes(db)
     const second = syncInstallFromSite(f.handle.sqlite, db, { now: () => new Date('2026-12-03T10:00:00Z') })
     expect(Object.values(second.changed).every((n) => n === 0)).toBe(true)
     expect(tableHashes(db)).toEqual(after)
     // Opening install.db again does not re-run its migrations either.
-    installs.pop()!.close()
-    const again = install(f)
+    const again = openInstallDb(`${f.dir}/install.db`)
+    installs.push(again)
     expect(tableHashes(again)).toEqual(after)
   })
 
@@ -140,11 +139,11 @@ describe('phase 1: install.db from a single-site database', () => {
     const f = fixture()
     const db = install(f)
     syncInstallFromSite(f.handle.sqlite, db, { now: NOW })
-    // A role in the site file no longer moves install.db once the person is known there.
-    f.handle.sqlite.prepare("UPDATE users SET role = 'admin' WHERE id = ?").run(f.people.editor.id)
+    // install.db is the authority: a change there stays put when the site is copied again.
+    db.prepare("UPDATE memberships SET role = 'admin' WHERE identity_id = ?").run(f.people.editor.id)
     const r = syncInstallFromSite(f.handle.sqlite, db, { now: NOW })
     expect(r.changed.memberships).toBe(0)
-    expect(rows(db, 'SELECT role FROM memberships WHERE identity_id = ?', f.people.editor.id)[0]!.role).toBe('editor')
+    expect(rows(db, 'SELECT role FROM memberships WHERE identity_id = ?', f.people.editor.id)[0]!.role).toBe('admin')
     // A logout on the old path ends the copied session too; a newer site schema moves schema_versions on.
     f.handle.sqlite.prepare('DELETE FROM sessions').run()
     f.handle.sqlite.prepare('INSERT INTO __migrations (name, applied_at) VALUES (?, ?)').run('9999_later.sql', '2026-12-03T00:00:00Z')

@@ -44,18 +44,18 @@ export function assertSlugFree(install: Database.Database, slug: string): void {
   if (install.prepare('SELECT 1 FROM sites WHERE slug = ?').get(slug)) throw new AppError('conflict', 'That address is taken.')
 }
 
-/** Write (or refresh) a person's row in a site file. The role mirrors their membership; it is not the authority. */
-export function ensurePerson(ctx: ServiceCtx, person: { id: string; email: string; name: string; role: Role; isOperator: boolean; status: 'invited' | 'active' | 'deactivated' }): void {
+/** Write (or refresh) a person's row in a site file, so its foreign keys hold. Their access is in install.db. */
+export function ensurePerson(ctx: ServiceCtx, person: { id: string; email: string; name: string; status: 'invited' | 'active' | 'deactivated' }): void {
   const existing = ctx.db.select().from(users).where(eq(users.id, person.id)).get()
   if (existing) {
-    if (existing.role !== person.role || existing.status !== person.status || existing.isOperator !== person.isOperator || existing.name !== person.name) {
-      ctx.db.update(users).set({ role: person.role, status: person.status, isOperator: person.isOperator, name: person.name }).where(eq(users.id, person.id)).run()
+    if (existing.status !== person.status || existing.name !== person.name) {
+      ctx.db.update(users).set({ status: person.status, name: person.name }).where(eq(users.id, person.id)).run()
     }
     return
   }
   const clash = ctx.db.select({ id: users.id }).from(users).where(and(eq(users.siteId, ctx.siteId), eq(users.email, person.email))).get()
   if (clash) throw new AppError('conflict', 'Someone else in this site already uses that email.')
-  ctx.db.insert(users).values({ id: person.id, siteId: ctx.siteId, email: person.email, name: person.name, role: person.role, isOperator: person.isOperator, status: person.status, passwordHash: null, createdAt: iso(ctx.now), lastLoginAt: null }).run()
+  ctx.db.insert(users).values({ id: person.id, siteId: ctx.siteId, email: person.email, name: person.name, status: person.status, passwordHash: null, createdAt: iso(ctx.now), lastLoginAt: null }).run()
 }
 
 function identity(install: Database.Database, id: string) {
@@ -78,7 +78,7 @@ export function addMember(install: Database.Database, pool: SitePool, siteId: st
               ON CONFLICT (identity_id, site_id) DO UPDATE SET role = excluded.role, status = 'active'`)
     .run(identityId, siteId, role, opts.invitedBy ?? null, iso(now))
   const rt = pool.get(site)
-  ensurePerson(rt.ctx(now), { id: person.id, email: person.email, name: person.name, role, isOperator: person.platform_operator === 1, status: person.status })
+  ensurePerson(rt.ctx(now), { id: person.id, email: person.email, name: person.name, status: person.status })
 }
 
 /**

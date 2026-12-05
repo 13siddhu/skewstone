@@ -59,18 +59,13 @@ describe('install.db on every install', () => {
     h.sqlite.close()
   })
 
-  it('re-copying site #1 never undoes a change made in install.db, and copies new people', () => {
+  it('re-copying site #1 never undoes a change made in install.db', () => {
     const { ctx, sqlite, editor } = setup()
     const install = installOf(ctx)
     install.prepare('UPDATE memberships SET role = ? WHERE identity_id = ?').run('admin', editor.id)
-    // A person added straight to the site file (an older version) is picked up with their role.
-    sqlite
-      .prepare("INSERT INTO users (id, site_id, email, name, role, is_operator, status, password_hash, created_at) VALUES ('user_legacyonly', ?, 'old@example.org', 'Old', 'publisher', 0, 'active', NULL, '2026-01-01T00:00:00Z')")
-      .run(ctx.siteId)
     syncLegacySite(sqlite, install)
     syncLegacySite(sqlite, install)
     expect(accessOf(ctx, editor.id)?.role).toBe('admin')
-    expect(accessOf(ctx, 'user_legacyonly')?.role).toBe('publisher')
   })
 
   it('reads roles from install.db: the people list, notifications, operators and sign-in all follow it', () => {

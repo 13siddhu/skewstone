@@ -1,4 +1,5 @@
 // "Manage the site" tools: an agent can do what its owner can do in the builder, no more and no less (ADR 0005, amended 2 Dec 2026).
+import { accessOf } from '../server/services/people-access'
 import { eq } from 'drizzle-orm'
 import { afterEach, describe, expect, it } from 'vitest'
 import { agentTokens, auditEvents, sites, users } from '../server/db/schema'
@@ -75,7 +76,7 @@ describe('an admin owner', () => {
     expect(r.user?.role ?? r.role).toBe('editor')
     const id = w.ctx.db.select().from(users).all().find((u) => u.email === 'new@example.org')!.id
     call(w, 'update_user', { user_id: id, role: 'publisher' })
-    expect(w.ctx.db.select().from(users).where(eq(users.id, id)).get()!.role).toBe('publisher')
+    expect(accessOf(w.ctx, id)!.role).toBe('publisher')
     expect(await code(() => call(w, 'invite_user', { email: 'op2@example.org', name: 'Op Two', role: 'admin', is_operator: true }))).toBe('forbidden')
   })
 
@@ -178,6 +179,6 @@ describe('operator actions', () => {
   it('let an operator owner make an operator, which an admin owner cannot', async () => {
     const o = await operatorWorld()
     call(o.w, 'invite_user', { email: 'op2@example.org', name: 'Op Two', role: 'admin', is_operator: true }, o.agent)
-    expect(o.w.ctx.db.select().from(users).all().find((u) => u.email === 'op2@example.org')!.isOperator).toBe(true)
+    expect(accessOf(o.w.ctx, o.w.ctx.db.select().from(users).all().find((u) => u.email === 'op2@example.org')!.id)!.isOperator).toBe(true)
   })
 })

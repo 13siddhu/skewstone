@@ -47,7 +47,7 @@ export default defineEventHandler((event) => {
       if (!actor) return siteRoute ? hidden() : undefined
       // Keep the site file's people row in step, so foreign keys (created_by, author) hold for anyone acting here.
       // Site #1's rows are the source install.db mirrors from, so they are left alone.
-      if (ctx.siteId !== ms.legacySiteId) ensurePerson(ctx, { id: identity!.id, email: identity!.email, name: identity!.name, role: actor.role, isOperator: actor.isOperator, status: 'active' })
+      if (ctx.siteId !== ms.legacySiteId) ensurePerson(ctx, { id: identity!.id, email: identity!.email, name: identity!.name, status: 'active' })
       event.context.actor = actor
       return
     }

@@ -145,8 +145,11 @@ export function syncInstallFromSite(site: Database.Database, install: Database.D
       }
       if (isNew) identity.platform_operator = hasRoles && u.is_operator ? 1 : 0
       changed.identities += upsert(install, 'identities', ['id'], identity)
-      if (isNew && hasRoles && u.role !== 'none') {
-        changed.memberships += upsert(install, 'memberships', ['identity_id', 'site_id'], { identity_id: u.id, site_id: siteId, role: u.role, status: MEMBERSHIP_STATUS[String(u.status)] ?? 'removed', created_at: u.created_at })
+      // A role the site file holds that install.db lacks is copied in (never over an existing membership).
+      if (hasRoles && u.role !== 'none') {
+        changed.memberships += install
+          .prepare('INSERT OR IGNORE INTO memberships (identity_id, site_id, role, status, invited_by, created_at) VALUES (?, ?, ?, ?, NULL, ?)')
+          .run(u.id, siteId, u.role, MEMBERSHIP_STATUS[String(u.status)] ?? 'removed', u.created_at).changes
       }
     }
 

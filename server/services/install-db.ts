@@ -8,7 +8,7 @@ import { existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import type Database from 'better-sqlite3'
 import { openDb, type Db, type DbHandle } from '../db/client'
-import type { MigrationFile } from '../db/migrate'
+import type { MigrateOptions, MigrationFile } from '../db/migrate'
 import { AppError } from './errors'
 import { openInstallDb, syncInstallFromSite } from './multisite/phase1'
 
@@ -51,8 +51,31 @@ export function syncLegacySite(siteSqlite: Database.Database, install: Database.
 }
 
 /**
+ * Run just before migration 0013 drops `users.role` and `users.is_operator` from a classic site file: back up the site
+ * file and install.db (next to them, `.pre-0013-<stamp>.bak`), then copy every role install.db lacks into it. Idempotent,
+ * and install.db wins wherever it already has an answer.
+ */
+export function copyAccessBeforeDrop(install: Database.Database, now: () => Date = () => new Date()): (site: Database.Database) => void {
+  return (site) => {
+    const stamp = now().toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z')
+    for (const db of [site, install]) {
+      if (db.name && db.name !== ':memory:' && !db.memory) db.exec(`VACUUM INTO '${db.name.replace(/'/g, "''")}.pre-0013-${stamp}.bak'`)
+    }
+    if (!syncLegacySite(site, install, { skipSessions: true, now })) {
+      throw new Error('Cannot move roles to install.db: the site file does not hold exactly one site.')
+    }
+  }
+}
+
+/** Migration options for a site file whose install.db is `install`. */
+export function migrateWithInstall(install: Database.Database): MigrateOptions {
+  return { beforeAccessDrop: copyAccessBeforeDrop(install) }
+}
+
+/**
  * Open a classic site file (site #1, a demo sandbox, a script's database) together with its install.db, run the
- * site migrations, copy the site into install.db, and link the two. The caller owns both handles.
+ * site migrations (copying roles to install.db before they are dropped), copy the site into install.db, and link the
+ * two. The caller owns both handles.
  */
 export function openSiteWithInstall(
   sitePath: string,
@@ -61,7 +84,7 @@ export function openSiteWithInstall(
 ): DbHandle & { install: Database.Database; installPath: string } {
   const installPath = opts.installPath ?? defaultInstallPath(sitePath)
   const install = opts.install ?? openInstallDb(installPath)
-  const handle = openDb(sitePath, migrations)
+  const handle = openDb(sitePath, migrations, migrateWithInstall(install))
   syncLegacySite(handle.sqlite, install, { skipSessions: opts.skipSessions })
   linkInstall(handle.db, install)
   return { ...handle, install, installPath }

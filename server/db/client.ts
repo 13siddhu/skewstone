@@ -2,7 +2,7 @@
 import Database from 'better-sqlite3'
 import { drizzle, type BetterSQLite3Database } from 'drizzle-orm/better-sqlite3'
 import * as schema from './schema'
-import { runMigrations, type MigrationFile } from './migrate'
+import { runMigrations, type MigrateOptions, type MigrationFile } from './migrate'
 
 export type Db = BetterSQLite3Database<typeof schema>
 
@@ -11,11 +11,11 @@ export interface DbHandle {
   sqlite: Database.Database
 }
 
-export function openDb(path: string, migrations: MigrationFile[]): DbHandle {
+export function openDb(path: string, migrations: MigrationFile[], opts: MigrateOptions = {}): DbHandle {
   const sqlite = new Database(path)
   sqlite.pragma('journal_mode = WAL')
   sqlite.pragma('foreign_keys = ON')
   sqlite.pragma('busy_timeout = 5000')
-  runMigrations(sqlite, migrations)
+  runMigrations(sqlite, migrations, opts)
   return { db: drizzle(sqlite, { schema }), sqlite }
 }

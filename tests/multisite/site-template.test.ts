@@ -22,8 +22,7 @@ let pool: SitePool
 
 beforeEach(() => {
   target = singleSiteFixture()
-  install = openInstallDb(join(target.dir, 'install.db'))
-  linkInstall(target.handle.db, install)
+  install = target.install
   syncInstallFromSite(target.handle.sqlite, install)
   const legacy = new SiteRuntime(target.ctx.siteId, { root: target.dir, db: target.path, media: join(target.dir, 'media') }, target.handle, createDefaultRegistry())
   pool = new SitePool({ cap: 8, dataRoot: target.dir, migrations: loadMigrationsFromDir, install, legacy: () => legacy })

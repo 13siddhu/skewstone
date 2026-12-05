@@ -9,6 +9,7 @@ import { enqueueJob } from './jobs'
 import { demoMode } from './demo-mode'
 import { AppError } from './errors'
 import { inTx, iso, type ServiceCtx } from './context'
+import { installOf } from './install-db'
 import { writeAccess } from './people-access'
 import { notifySessionsRevoked, notifyUsersChanged } from './multisite/principal'
 
@@ -45,11 +46,13 @@ export const SESSION_IDLE_MS = 12 * 60 * 60_000
 export const SESSION_MAX_MS = 14 * 24 * 60 * 60_000
 
 export type User = typeof users.$inferSelect
+/** A person just created: their row, and the access written for them in install.db. */
+export type NewUser = User & { role: Role; isOperator: boolean }
 
 export function createUser(
   ctx: ServiceCtx,
   input: { email: string; name: string; role: Role; isOperator?: boolean; password?: string },
-): { user: User; inviteToken?: string } {
+): { user: NewUser; inviteToken?: string } {
   const email = input.email.trim().toLowerCase()
   const existing = ctx.db.select().from(users).where(and(eq(users.siteId, ctx.siteId), eq(users.email, email))).get()
   if (existing) throw new AppError('validation_failed', 'Someone with that email is already a user.', [{ path: 'email', message: 'Already in use.' }])
@@ -57,23 +60,27 @@ export function createUser(
     const check = passwordSchema.safeParse(input.password)
     if (!check.success) throw new AppError('validation_failed', check.error.issues[0]!.message, [{ path: 'password', message: check.error.issues[0]!.message }])
   }
+  // install.db holds one identity per email across the install: a person who already has one elsewhere is added from there.
+  const install = installOf(ctx)
+  if (install.prepare('SELECT 1 FROM identities WHERE email = ?').get(email)) {
+    throw new AppError('conflict', 'That email already belongs to someone on this install. Add them to the site from the Domains and Sites screens, or use another address.', [{ path: 'email', message: 'Already in use.' }])
+  }
   const user: User = {
     id: newId('user', ctx.now().getTime()),
     siteId: ctx.siteId,
     email,
     name: input.name.trim(),
-    role: input.role,
-    isOperator: input.isOperator ?? false,
     status: input.password ? 'active' : 'invited',
     passwordHash: input.password ? hashPassword(input.password) : null,
     createdAt: iso(ctx),
     lastLoginAt: null,
   }
   ctx.db.insert(users).values(user).run()
-  // Access lives in install.db (the site row keeps a copy until those columns go).
-  writeAccess(ctx, user.id, { role: user.role, isOperator: user.isOperator, status: user.status })
+  // Access lives in install.db.
+  const access = { role: input.role, isOperator: input.isOperator ?? false }
+  writeAccess(ctx, user.id, { ...access, status: user.status })
   const inviteToken = input.password ? undefined : createAuthToken(ctx, user.id, 'invite', 7 * 24 * 60 * 60_000)
-  return { user, inviteToken }
+  return { user: { ...user, ...access }, inviteToken }
 }
 
 export function createAuthToken(ctx: ServiceCtx, userId: string, purpose: 'invite' | 'reset', ttlMs: number): string {

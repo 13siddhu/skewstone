@@ -298,6 +298,11 @@ describe('demo mode over HTTP', () => {
     expect(me.body.user.isOperator).toBe(true)
     const slugs = (me.body.sites as { slug: string }[]).map((s) => s.slug).sort()
     expect(slugs).toEqual(['lumenvale', 'riverside-community-pantry'])
+    // Every site shows its live link, from install.db's primary address: Riverside's own, and Lumenvale's confirmed demo.skewstone.com.
+    expect(me.body.site.primaryDomain).toBe('riverside.skewstone.com')
+    const corpMe = await jar.req('GET', '/api/v1/s/lumenvale/auth/me', undefined, { origin: null, forwardedFor: ip })
+    expect(corpMe.status).toBe(200)
+    expect(corpMe.body.site.primaryDomain).toBe('demo.skewstone.com')
     const corp = await jar.req('GET', '/api/v1/s/lumenvale/pages', undefined, { origin: null, forwardedFor: ip })
     expect(corp.status).toBe(200)
     expect((corp.body.items as { path: string }[]).map((p) => p.path)).toContain('/news')

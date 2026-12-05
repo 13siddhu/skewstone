@@ -8,7 +8,7 @@ This bundle is the edge and the demo builder for skewstone.com. It does not crea
 | www.skewstone.com | 8081 | Redirects to `https://skewstone.com` |
 | docs.skewstone.com | 8082 | VitePress output in `/srv/skewstone/docs` |
 | plugins.skewstone.com | 8083 | The plugins tree in `/srv/skewstone/plugins` |
-| demo.skewstone.com, riverside.skewstone.com | 8084 | The two published demo sites (Lumenvale Group, Riverside), from nginx, not from Node. The Host picks the site through `/etc/nginx/skewstone-demo-{site,media}.map` |
+| demo.skewstone.com, riverside.skewstone.com | 8084 | The two published demo sites (Lumenvale Group, Riverside), from nginx, not from Node. The Host picks the site through `/etc/nginx/skewstone-demo-{site,media}.map`. `lumenvale.skewstone.com` (also on 8084) answers 301 to `https://demo.skewstone.com$request_uri` |
 | demo-admin.skewstone.com | 8085 | The builder, proxied to `127.0.0.1:3000`. `/agent/` answers 404 |
 | (private) tailnet only | 127.0.0.1:8086 | The demo agent door: only `/agent/`, published with `tailscale serve`, never in the tunnel ([ADR 0023](../../docs/decisions/0023-demo-agent-door.md)) |
 

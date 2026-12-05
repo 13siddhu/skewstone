@@ -38,6 +38,11 @@ describe('skewstone nginx', () => {
     expect(section('demo-admin')).toContain('server_name demo-admin.skewstone.com;')
   })
 
+  it('sends lumenvale.skewstone.com to its primary address, demo.skewstone.com, keeping the path and query', () => {
+    expect(section('lumenvale redirect')).toContain('server_name lumenvale.skewstone.com;')
+    expect(section('lumenvale redirect')).toContain('return 301 https://demo.skewstone.com$request_uri;')
+  })
+
   it('sets the cache lifetimes from the plan', () => {
     expect(section('marketing')).toContain('Cache-Tag "www"')
     expect(section('marketing')).toContain('$skew_www_cache')

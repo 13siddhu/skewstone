@@ -13,4 +13,9 @@ ingress:
     service: http://localhost:8084
   - hostname: demo-admin.skewstone.com
     service: http://localhost:8085
+  - hostname: riverside.skewstone.com
+    service: http://localhost:8084
+  # Lumenvale's built-in address; nginx sends it on to demo.skewstone.com.
+  - hostname: lumenvale.skewstone.com
+    service: http://localhost:8084
   - service: http_status:404

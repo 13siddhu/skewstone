@@ -19,6 +19,7 @@ import {
   type Sandbox,
 } from '../services/demo-sandbox'
 import { ensureSandboxPlugins } from '../services/plugins/load'
+import { ensureSandboxMultisite } from '../services/demo-multisite'
 import { DEMO_DOOR_PER_MINUTE, isDemoAgentRequest, sandboxIdFromToken } from '../services/demo-agent'
 import { bearerToken } from '../utils/agent'
 import { clientIp } from '../utils/client-ip'
@@ -80,7 +81,9 @@ async function sendJson(event: H3Event, status: number, body: unknown) {
 async function enterSandbox(event: H3Event, sandbox: Sandbox, previous: (event: H3Event) => Promise<unknown> | unknown) {
   touchSandbox(sandbox)
   await ensureSandboxPlugins(sandbox)
+  ensureSandboxMultisite(sandbox)
   setDemoCookie(event, sandbox.id)
+  // The site-routes plugin runs inside this call, so /s/<slug> picks sites from the sandbox's own install.
   return runInSandbox(sandbox, () => previous(event))
 }
 
@@ -115,6 +118,7 @@ async function agentDoor(event: H3Event, path: string, previous: (event: H3Event
   if (!sandbox) return agentUnauthenticated(event, ip)
   touchSandbox(sandbox)
   await ensureSandboxPlugins(sandbox)
+  ensureSandboxMultisite(sandbox)
   return runInSandbox(sandbox, () => previous(event))
 }
 

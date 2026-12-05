@@ -2,6 +2,7 @@
 // Null on a single-site install, so every multisite path is skipped there.
 import type Database from 'better-sqlite3'
 import type { SitePool } from '../site-pool'
+import { currentSandbox } from '../demo-sandbox'
 
 export interface Multisite {
   install: Database.Database
@@ -19,6 +20,9 @@ export function setMultisite(next: Multisite | null): void {
   current = next
 }
 
+/** The install for this request: a demo visitor's own sandbox install while in a sandbox, else the process one. */
 export function useMultisite(): Multisite | null {
+  const sandbox = currentSandbox()
+  if (sandbox) return sandbox.multisite ?? null
   return current
 }

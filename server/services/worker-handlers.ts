@@ -37,7 +37,7 @@ export function buildHandlers(runtime?: SiteRuntime, perSiteBackups = false): Jo
 }
 
 /** Run queued jobs for every active v2 site. Exported for tests. */
-export async function drainOtherSites(ms: Multisite, cache: Map<string, JobHandlers>): Promise<void> {
+export async function drainOtherSites(ms: Multisite, cache: Map<string, JobHandlers>, opts: { backups?: boolean } = {}): Promise<void> {
   for (const site of activeSites(ms.install)) {
     if (site.storageRef === 'legacy') continue
     try {
@@ -45,7 +45,7 @@ export async function drainOtherSites(ms: Multisite, cache: Map<string, JobHandl
       let h = cache.get(site.id)
       if (!h) cache.set(site.id, (h = buildHandlers(rt, true)))
       const ctx = rt.ctx()
-      ensureBackupScheduled(ctx)
+      if (opts.backups !== false) ensureBackupScheduled(ctx)
       while (await runJobsOnce(ctx, h)) {}
     } catch (error) {
       console.error(JSON.stringify({ level: 'error', msg: 'worker', siteId: site.id, error: String(error) }))

@@ -45,7 +45,8 @@ export class SitePool {
     }
     const paths = v2SitePaths(this.opts.dataRoot, site.id)
     mkdirSync(paths.root, { recursive: true })
-    const handle = openDb(paths.db, this.opts.migrations())
+    // A v2 site's people rows are projections of install.db, which already holds their access: nothing to copy first.
+    const handle = openDb(paths.db, this.opts.migrations(), { beforeAccessDrop: () => {} })
     if (this.opts.install) linkInstall(handle.db, this.opts.install)
     const rt = new SiteRuntime(site.id, paths, handle, createDefaultRegistry())
     this.open.set(site.id, rt)

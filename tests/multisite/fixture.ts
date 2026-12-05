@@ -11,6 +11,7 @@ import { linkInstall } from '../../server/services/install-db'
 import { openInstallDb } from '../../server/services/multisite/phase1'
 import { loadMigrationsFromDir } from '../../server/db/migrations-fs'
 import { users } from '../../server/db/schema'
+import { writeAccess, syncPeople } from '../../server/services/people-access'
 import { createAuthToken, createSession, createUser } from '../../server/services/auth'
 import type { ActingAs, ServiceCtx } from '../../server/services/context'
 import { applyPageOps, createPage } from '../../server/services/pages'
@@ -28,6 +29,7 @@ export interface SiteFixture {
   dir: string
   path: string
   handle: DbHandle
+  install: Database.Database
   ctx: ServiceCtx
   people: Record<'admin' | 'editor' | 'publisher' | 'host' | 'invited' | 'gone', { id: string; email: string }>
   pageId: string
@@ -40,9 +42,9 @@ export function singleSiteFixture(opts: { primaryDomain?: string | null } = {}):
   const dir = mkdtempSync(join(tmpdir(), 'sb-multisite-'))
   const path = join(dir, 'sitebuilder.db')
   const handle = openDb(path, loadMigrationsFromDir())
-  // People's access is written to an install.db. This one is scratch (in memory), so a test that builds the real
-  // install.db next to the file starts from the site file alone; such a test links its own with linkInstall.
-  linkInstall(handle.db, openInstallDb(':memory:'))
+  // People's access is written to the install.db next to the site file, as on a real install.
+  const install = openInstallDb(join(dir, 'install.db'))
+  linkInstall(handle.db, install)
   let t = Date.parse('2026-12-02T09:00:00Z')
   const now = () => new Date((t += 1000))
   const registry = createDefaultRegistry()
@@ -58,6 +60,8 @@ export function singleSiteFixture(opts: { primaryDomain?: string | null } = {}):
   const host = mk('noc@host.example', 'NOC', 'none', true)
   const gone = mk('old@example.org', 'Old', 'editor')
   handle.db.update(users).set({ status: 'deactivated' }).where(eq(users.id, gone.id)).run()
+  syncPeople(ctx)
+  writeAccess(ctx, gone.id, { status: 'deactivated' })
   const adminActor: ActingAs = { id: admin.id, role: 'admin', isOperator: false }
   const invited = inviteUser(ctx, { ...adminActor, isOperator: true }, { email: 'new@example.org', name: 'New', role: 'publisher' }).user
   createAuthToken(ctx, invited.id, 'invite', 7 * 24 * 3600_000)
@@ -70,11 +74,13 @@ export function singleSiteFixture(opts: { primaryDomain?: string | null } = {}):
     dir,
     path,
     handle,
+    install,
     ctx,
     people: { admin, editor, publisher, host, invited: { id: invited.id, email: invited.email }, gone },
     pageId: page.id,
     sessionToken: session.token,
     close() {
+      install.close()
       handle.sqlite.close()
       rmSync(dir, { recursive: true, force: true })
     },

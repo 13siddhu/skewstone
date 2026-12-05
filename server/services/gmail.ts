@@ -161,7 +161,8 @@ export async function finishGoogleConnect(ctx: ServiceCtx, actor: ActingAs | und
   }
   const state = readState(input.state, key)
   const user = ctx.db.select().from(users).where(eq(users.id, state.userId)).get()
-  if (!user || user.status !== 'active' || !can(user, 'settings.manage')) {
+  const owner = user && user.status === 'active' ? actorFor(ctx, user.id) : null
+  if (!user || !owner || !can(owner, 'settings.manage')) {
     throw forbidden('That Google sign-in is no longer valid.')
   }
   if (actor && actor.id !== user.id) throw forbidden('That Google sign-in was started by someone else.')

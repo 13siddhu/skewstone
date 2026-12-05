@@ -10,7 +10,7 @@
 // operator is NOT made a platform operator here and gets the admin role on the imported site instead.
 // Agent tokens live in the site file, so they come along and still work (their owner is rewritten with the person).
 import { cpSync, existsSync, lstatSync, mkdirSync, readlinkSync, rmSync, symlinkSync } from 'node:fs'
-import { basename, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import Database from 'better-sqlite3'
 import { newId } from '../../../shared/ids'
 import { decryptSecret, encryptSecret } from '../auth'
@@ -27,6 +27,8 @@ export interface ImportSource {
   media?: string
   /** Its published site root (releases/ and the current link), if any. */
   site?: string
+  /** Its install.db, when its site file no longer holds roles. Default: install.db next to the site file. */
+  install?: string
 }
 
 export interface ImportInput {
@@ -86,18 +88,46 @@ function copyReleases(fromSite: string, root: string) {
   }
 }
 
+/**
+ * Each person's role and operator flag in the source install: its site file while that still has the columns
+ * (before migration 0013), otherwise the install.db that was next to it (or `from.install`).
+ */
+function readSourceAccess(src: Database.Database, siteId: string, from: ImportSource): Map<string, { role: string; operator: boolean }> {
+  const out = new Map<string, { role: string; operator: boolean }>()
+  const hasColumns = !!src.prepare("SELECT 1 FROM pragma_table_info('users') WHERE name = 'role'").get()
+  if (hasColumns) {
+    for (const r of src.prepare('SELECT id, role, is_operator FROM users').all() as { id: string; role: string; is_operator: number }[]) out.set(r.id, { role: r.role, operator: r.is_operator === 1 })
+    return out
+  }
+  const path = from.install ?? join(dirname(from.db), 'install.db')
+  if (!existsSync(path)) throw new AppError('validation_failed', `The source has no roles in its site file, so give its install.db (looked for ${path}).`)
+  const inst = new Database(path, { readonly: true, fileMustExist: true })
+  try {
+    for (const r of inst.prepare('SELECT id, platform_operator FROM identities').all() as { id: string; platform_operator: number }[]) out.set(r.id, { role: 'none', operator: r.platform_operator === 1 })
+    for (const m of inst.prepare("SELECT identity_id, role FROM memberships WHERE site_id = ?").all(siteId) as { identity_id: string; role: string }[]) {
+      const cur = out.get(m.identity_id)
+      if (cur) cur.role = m.role
+    }
+  } finally {
+    inst.close()
+  }
+  return out
+}
+
 export function importSite(install: Database.Database, pool: SitePool, dataRoot: string, input: ImportInput): ImportResult {
   const now = input.now ?? (() => new Date())
   const at = now().toISOString()
   const src = new Database(input.from.db, { readonly: true, fileMustExist: true })
   let sourceSiteId: string
   let siteName: string
+  let sourceAccess: Map<string, { role: string; operator: boolean }>
   try {
     const sites = src.prepare('SELECT id, name FROM sites').all() as { id: string; name: string }[]
     if (sites.length !== 1) throw new AppError('validation_failed', `Expected one site in the source file, found ${sites.length}.`)
     sourceSiteId = sites[0]!.id
     siteName = input.name?.trim() || sites[0]!.name
     assertImportable(install, input.slug, sourceSiteId)
+    sourceAccess = readSourceAccess(src, sourceSiteId, input.from)
   } catch (e) {
     src.close()
     throw e
@@ -121,7 +151,7 @@ export function importSite(install: Database.Database, pool: SitePool, dataRoot:
     const db = new Database(paths.db)
     try {
       db.pragma('foreign_keys = OFF')
-      const users = db.prepare('SELECT id, email, name, role, is_operator, status, password_hash, created_at, last_login_at FROM users').all() as Row[]
+      const users = db.prepare('SELECT id, email, name, status, password_hash, created_at, last_login_at FROM users').all() as Row[]
       const plan: { id: string; email: string; existing: boolean; row: Row }[] = []
       db.transaction(() => {
         if (siteId !== sourceSiteId) {
@@ -165,7 +195,8 @@ export function importSite(install: Database.Database, pool: SitePool, dataRoot:
         install.prepare("INSERT INTO sites (id, slug, name, status, storage_ref, created_at) VALUES (?, ?, ?, 'provisioning', 'v2', ?)").run(siteId, input.slug, siteName, at)
         for (const p of plan) {
           const u = p.row
-          const op = Number(u.is_operator) === 1
+          const access = sourceAccess.get(String(u.id)) ?? { role: 'none', operator: false }
+          const op = access.operator
           if (!p.existing) {
             install
               .prepare('INSERT INTO identities (id, email, name, password_hash, status, platform_operator, created_at, last_login_at) VALUES (?, ?, ?, ?, ?, 0, ?, ?)')
@@ -173,15 +204,13 @@ export function importSite(install: Database.Database, pool: SitePool, dataRoot:
             createdIds.push(p.id)
             if (op) people.operatorsNotPromoted++
           }
-          const role = u.role === 'none' ? (op && !p.existing ? 'admin' : null) : String(u.role)
+          const role = access.role === 'none' ? (op && !p.existing ? 'admin' : null) : access.role
           if (!role) continue
           const status = u.status === 'deactivated' ? 'removed' : u.status === 'invited' ? 'invited' : 'active'
           install
             .prepare(`INSERT INTO memberships (identity_id, site_id, role, status, invited_by, created_at) VALUES (?, ?, ?, ?, NULL, ?)
                       ON CONFLICT (identity_id, site_id) DO UPDATE SET role = excluded.role, status = excluded.status`)
             .run(p.id, siteId, role, status, at)
-          // The site row mirrors the membership (ADR 0025): operators keep 'none' only if they are operators here.
-          db.prepare('UPDATE users SET role = ?, is_operator = 0 WHERE id = ?').run(role, p.id)
         }
       })()
     } finally {

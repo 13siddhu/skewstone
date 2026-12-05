@@ -27,7 +27,7 @@ import { loadMigrationsFromDir } from '../db/migrations-fs'
 import { sites } from '../db/schema'
 import type Database from 'better-sqlite3'
 import { AppError } from './errors'
-import { linkInstall, syncLegacySite } from './install-db'
+import { linkInstall, migrateWithInstall, syncLegacySite } from './install-db'
 import { openInstallDb } from './multisite/phase1'
 import type { Multisite } from './multisite/state'
 
@@ -246,14 +246,21 @@ function closeHandle(sandbox: Sandbox) {
 function openSandbox(id: string, root: string): Sandbox {
   const existing = open.get(id)
   if (existing) return existing
-  const handle = openDb(join(root, 'sitebuilder.db'), migrationsFiles())
+  // A multisite golden brings its install.db; a single-site one gets one here, copied from the sandbox's site file.
+  const install = openInstallDb(join(root, 'install.db'))
+  let handle: DbHandle
+  try {
+    handle = openDb(join(root, 'sitebuilder.db'), migrationsFiles(), migrateWithInstall(install))
+  } catch (err) {
+    install.close()
+    throw err
+  }
   const site = handle.db.select({ id: sites.id }).from(sites).get()
   if (!site) {
     handle.sqlite.close()
+    install.close()
     throw new AppError('not_set_up', 'This demo sandbox has no site.')
   }
-  // A multisite golden brings its install.db; a single-site one gets one here, copied from the sandbox's site file.
-  const install = openInstallDb(join(root, 'install.db'))
   try {
     syncLegacySite(handle.sqlite, install, { skipSessions: true })
   } catch (err) {

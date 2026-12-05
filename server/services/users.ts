@@ -3,7 +3,7 @@
 import { and, eq } from 'drizzle-orm'
 import { NO_CONTENT_ROLE, type Role } from '../../shared/roles'
 import { users } from '../db/schema'
-import { writeAccess } from './people-access'
+import { accessOf, writeAccess } from './people-access'
 import { audit } from './audit'
 import { createUser, revokeAllSessions } from './auth'
 import type { ActingAs, ServiceCtx } from './context'
@@ -43,22 +43,23 @@ export function inviteUser(ctx: ServiceCtx, actor: ActingAs, input: { email: str
 export function updateUser(ctx: ServiceCtx, actor: ActingAs, id: string, patch: UserPatch): void {
   const user = ctx.db.select().from(users).where(and(eq(users.id, id), eq(users.siteId, ctx.siteId))).get()
   if (!user) throw notFound('That user')
-  const changesOperator = patch.isOperator !== undefined && patch.isOperator !== user.isOperator
-  const makesNone = patch.role === NO_CONTENT_ROLE && user.role !== NO_CONTENT_ROLE
+  const current = accessOf(ctx, id) ?? { role: 'none' as const, isOperator: false }
+  const changesOperator = patch.isOperator !== undefined && patch.isOperator !== current.isOperator
+  const makesNone = patch.role === NO_CONTENT_ROLE && current.role !== NO_CONTENT_ROLE
   if ((changesOperator || makesNone) && !canGrantOperator(actor)) throw forbidden('Only an operator can change the operator setting.')
   // An operator keeps full access whatever their own role, so only the role of a plain admin is guarded.
   if (id === actor.id && ((!actor.isOperator && patch.role && patch.role !== 'admin') || patch.status === 'deactivated')) {
     throw new AppError('invalid_state', "You can't remove your own admin access. Ask another admin.")
   }
-  checkOperatorOnly(patch.role ?? user.role, patch.isOperator ?? user.isOperator)
-  // Multisite: on any site but #1, access comes from install.db, so the change is made there first (the site row mirrors it).
+  checkOperatorOnly(patch.role ?? current.role, patch.isOperator ?? current.isOperator)
+  // Multisite: on any site but #1, a membership change goes through updateMembership (the site row only mirrors status).
   const ms = useMultisite()
   if (ms && ctx.siteId !== ms.legacySiteId) {
     if (changesOperator) throw new AppError('invalid_state', 'Operators are set on site #1.')
     if (patch.role === NO_CONTENT_ROLE) throw new AppError('validation_failed', 'Pick a site role.', [{ path: 'role', message: 'Pick a site role.' }])
     updateMembership(ms.install, ctx.siteId, id, { role: patch.role as Exclude<Role, 'none'> | undefined, status: patch.status }, ctx.now())
   }
-  ctx.db.update(users).set(patch).where(eq(users.id, id)).run()
+  if (patch.status) ctx.db.update(users).set({ status: patch.status }).where(eq(users.id, id)).run()
   if (!(ms && ctx.siteId !== ms.legacySiteId)) writeAccess(ctx, id, patch)
   // On another site, deactivating removes this site's access only, so the person stays signed in to their other sites.
   if (patch.status === 'deactivated' && !(ms && ctx.siteId !== ms.legacySiteId)) revokeAllSessions(ctx, id)

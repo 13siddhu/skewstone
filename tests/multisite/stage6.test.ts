@@ -47,8 +47,7 @@ const env = { ...process.env }
 
 beforeEach(() => {
   f = singleSiteFixture()
-  install = openInstallDb(join(f.dir, 'install.db'))
-  linkInstall(f.handle.db, install)
+  install = f.install
   syncInstallFromSite(f.handle.sqlite, install)
   Object.assign(process.env, { SITEBUILDER_INSTALL_DB: join(f.dir, 'install.db'), SITEBUILDER_ROLES_FROM_INSTALL: '1', SITEBUILDER_MULTISITE: '1', SITEBUILDER_ORIGIN: ORIGIN })
   setDbHandle(f.handle, f.path)

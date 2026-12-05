@@ -6,7 +6,7 @@ import type { MigrationFile } from '../db/migrate'
 import { demoMode } from '../services/demo-mode'
 import { setDemoMigrations } from '../services/demo-sandbox'
 import { openInstallDb } from '../services/multisite/phase1'
-import { defaultInstallPath, linkInstall, syncLegacySite } from '../services/install-db'
+import { defaultInstallPath, linkInstall, migrateWithInstall, syncLegacySite } from '../services/install-db'
 import { revokeInstallSessionsFor } from '../services/multisite/install-sessions'
 import { multisiteEnabled, setSessionsRevokedListener } from '../services/multisite/principal'
 import { setMultisite } from '../services/multisite/state'
@@ -26,14 +26,15 @@ export default defineNitroPlugin(async () => {
   }
   const path = process.env.SITEBUILDER_DB_PATH ?? '.data/sitebuilder.db'
   if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true })
-  const handle = openDb(path, files)
-  setDbHandle(handle, path)
-  console.info(JSON.stringify({ level: 'info', msg: 'database ready', path, migrations: files.length }))
   // Every install has an install.db (ADR 0021): people's access lives there. SITEBUILDER_INSTALL_DB, or next to the
-  // site file. Site #1 is copied in on every start (once it exists); roles are copied only for people it lacks.
+  // site file. It is opened first: the migration that drops the roles columns copies them into it (with backups).
   const installPath = defaultInstallPath(path)
   const install = openInstallDb(installPath)
+  const handle = openDb(path, files, migrateWithInstall(install))
+  setDbHandle(handle, path)
+  console.info(JSON.stringify({ level: 'info', msg: 'database ready', path, migrations: files.length }))
   linkInstall(handle.db, install)
+  // Site #1 is copied in on every start (once it exists); roles are copied only for people it lacks.
   try {
     if (syncLegacySite(handle.sqlite, install)) console.info(JSON.stringify({ level: 'info', msg: 'install.db synced', path: installPath }))
   } catch (err) {

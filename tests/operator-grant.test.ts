@@ -1,5 +1,6 @@
 // The platform operator flag is god mode (ADR 0007, amended 2 Dec 2026): full access to everything, content included,
 // with or without a site role. So only an existing operator may set or clear it.
+import { accessOf } from '../server/services/people-access'
 import { eq } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import { auditEvents, users } from '../server/db/schema'
@@ -28,7 +29,7 @@ function world() {
   const s = setup()
   const { user } = createUser(s.ctx, { email: 'owner@example.org', name: 'Owner', role: 'admin', isOperator: true, password: 'a-long-test-password' })
   const operator = { id: user.id, role: user.role, isOperator: true }
-  const flag = (id: string) => s.ctx.db.select().from(users).where(eq(users.id, id)).get()!.isOperator
+  const flag = (id: string) => s.ctx.db.select().from(users).where(eq(users.id, id)).get() && accessOf(s.ctx, id)!.isOperator
   return { ...s, operator, flag }
 }
 

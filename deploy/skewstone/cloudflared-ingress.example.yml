@@ -1,21 +1,4 @@
-# Example ingress only. No tunnel id or token belongs in this file.
-# Point each hostname at the local nginx port. The last rule answers anything else.
-ingress:
-  - hostname: skewstone.com
-    service: http://localhost:8081
-  - hostname: www.skewstone.com
-    service: http://localhost:8081
-  - hostname: docs.skewstone.com
-    service: http://localhost:8082
-  - hostname: plugins.skewstone.com
-    service: http://localhost:8083
-  - hostname: demo.skewstone.com
-    service: http://localhost:8084
-  - hostname: demo-admin.skewstone.com
-    service: http://localhost:8085
-  - hostname: riverside.skewstone.com
-    service: http://localhost:8084
-  # Lumenvale's built-in address; nginx sends it on to demo.skewstone.com.
-  - hostname: lumenvale.skewstone.com
-    service: http://localhost:8084
-  - service: http_status:404
+# Historical. The skewstone and skewstone-showcase Cloudflare tunnels were retired on 5 Dec 2026.
+# Public traffic is proxied A records: demo, demo-admin and riverside to 5.135.204.33 (CT 117);
+# skewstone.com, www, docs, plugins, showcase and the wildcard to 51.77.102.107 (CT 119).
+# This file is not an ingress config. It holds no tunnel id or token.

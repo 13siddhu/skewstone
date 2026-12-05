@@ -8,7 +8,7 @@ This bundle is the edge and the demo builder for skewstone.com. It does not crea
 | www.skewstone.com | 8081 | Redirects to `https://skewstone.com` |
 | docs.skewstone.com | 8082 | VitePress output in `/srv/skewstone/docs` |
 | plugins.skewstone.com | 8083 | The plugins tree in `/srv/skewstone/plugins` |
-| demo.skewstone.com | 8084 | The published demo, from nginx, not from Node |
+| demo.skewstone.com, riverside.skewstone.com | 8084 | The two published demo sites (Lumenvale Group, Riverside), from nginx, not from Node. The Host picks the site through `/etc/nginx/skewstone-demo-{site,media}.map` |
 | demo-admin.skewstone.com | 8085 | The builder, proxied to `127.0.0.1:3000`. `/agent/` answers 404 |
 | (private) tailnet only | 127.0.0.1:8086 | The demo agent door: only `/agent/`, published with `tailscale serve`, never in the tunnel ([ADR 0023](../../docs/decisions/0023-demo-agent-door.md)) |
 
@@ -43,6 +43,20 @@ docker compose -f deploy/skewstone/docker-compose.yml up -d
 Build the golden snapshot on a checkout (`npm run demo:golden`) and mount it at `/var/lib/skewstone/demo`, or run the same command in the image after the source copy. The directory needs to be writable by the `node` user in the image and readable by nginx. `site/current` stays a relative symlink.
 
 Copy `docker-compose.yml` and `.env` to `/srv/skewstone` for the timer. Install `skewstone-demo-sweep.service` and `skewstone-demo-sweep.timer`. The timer runs `docker compose exec -T builder npm run demo:sweep` once an hour. If the builder is alive it closes expired sandboxes itself. If the heartbeat is stale, the sweep deletes them.
+
+## Deploy a demo release
+
+The demo moves only for big releases, from an annotated `vX.Y.Z` tag, never from a branch:
+
+```bash
+DEMO_HOST_CMD='ssh pve-gra pct exec 117 --' deploy/skewstone/deploy-demo.sh v0.2.0
+```
+
+It backs up first (`/root/backup-demo-pre-<tag>-<stamp>`: image tag `sitebuilder:rollback-<stamp>`, `golden.tar`, nginx config and maps, compose file), builds the image from the tag on the host, builds the golden snapshot in that image with the signed packages from `/srv/skewstone/plugins`, writes the host maps and checks `nginx -t`, then swaps golden and image, moves old sandboxes to `sandboxes.prev-<stamp>`, restarts the builder and reloads nginx. The previous golden stays as `golden.prev-<stamp>`.
+
+Undo it with `deploy-demo.sh --rollback <stamp>`.
+
+The golden is a whole multisite install: Riverside (site #1, riverside.skewstone.com) and Lumenvale Group (demo.skewstone.com). Each visitor's sandbox copies all of it, and the demo person is the operator there, so both sites are in the switcher. Domains and new sites are locked.
 
 ## Rollback
 

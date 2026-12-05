@@ -33,7 +33,7 @@ describe('skewstone nginx', () => {
     expect(section('plugins')).toContain('listen 8083 default_server;')
     expect(section('plugins')).toContain('server_name plugins.skewstone.com;')
     expect(section('demo-site')).toContain('listen 8084 default_server;')
-    expect(section('demo-site')).toContain('server_name demo.skewstone.com;')
+    expect(section('demo-site')).toContain('server_name demo.skewstone.com riverside.skewstone.com;')
     expect(section('demo-admin')).toContain('listen 8085 default_server;')
     expect(section('demo-admin')).toContain('server_name demo-admin.skewstone.com;')
   })
@@ -56,6 +56,24 @@ describe('skewstone nginx', () => {
     expect(nginx).toContain('410 "no-store";')
     expect(section('demo-admin')).toContain('private, no-store')
     expect(section('demo-admin')).toContain('public, max-age=31536000, immutable')
+  })
+
+  it('serves each demo host from its own site directory, in the sandbox first, then the golden', () => {
+    expect(nginx).toContain('include /etc/nginx/skewstone-demo-site.map;')
+    expect(nginx).toContain('include /etc/nginx/skewstone-demo-media.map;')
+    expect(section('demo-site')).toContain('/sandboxes/$skew_demo_id/$skew_demo_site/current$uri')
+    expect(section('demo-site')).toContain('/golden/$skew_demo_site/current$uri')
+    expect(section('demo-site')).toContain('/sandboxes/$skew_demo_id/$skew_demo_media/renditions/$1 /golden/$skew_demo_media/renditions/$1')
+  })
+
+  it('deploys the demo only from an annotated release tag, with backups and a rollback', () => {
+    const deploy = readFileSync(join(root, 'deploy/skewstone/deploy-demo.sh'), 'utf8')
+    expect(deploy).toContain('^v[0-9]+\\.[0-9]+\\.[0-9]+$')
+    expect(deploy).toContain('is not an annotated release tag')
+    expect(deploy).toContain('--rollback')
+    expect(deploy).toContain('sitebuilder:rollback-$STAMP')
+    expect(deploy).toContain('nginx -t')
+    expect(deploy).not.toMatch(/push\s+--force|--force-with-lease/)
   })
 
   it('sends the robots header only on the demo site and the demo builder', () => {

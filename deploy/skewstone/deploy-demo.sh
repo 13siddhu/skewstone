@@ -53,8 +53,8 @@ SHA=$(git rev-list -n1 "$TAG")
 STAMP=$(date -u +%Y%m%d-%H%M%S)
 echo "deploying $TAG ($SHA) to the demo, stamp $STAMP"
 
-# Upload the source (stdin) separately from the remote script.
-git archive --format=tar.gz "$TAG" | $DEMO_HOST_CMD bash -c "cat > /root/src-$TAG.tgz"
+# Upload the source. No shell redirection here: through ssh it would run on the wrong host.
+git archive --format=tar.gz "$TAG" | $DEMO_HOST_CMD tee "/root/src-$TAG.tgz" >/dev/null
 
 on_host "$TAG" "$SHA" "$STAMP" "$DEMO_ROOT" "$SRV" "$PLUGIN_REPO" <<'REMOTE'
 set -euo pipefail

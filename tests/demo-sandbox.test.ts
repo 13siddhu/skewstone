@@ -8,6 +8,7 @@ import { eq } from 'drizzle-orm'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createDefaultRegistry } from '../shared/blocks/registry'
 import { openDb } from '../server/db/client'
+import { openSiteWithInstall } from '../server/services/install-db'
 import { loadMigrationsFromDir } from '../server/db/migrations-fs'
 import { media, pages } from '../server/db/schema'
 import { testAiConnection } from '../server/services/ai-loop'
@@ -78,7 +79,7 @@ function writeTinyGolden(root: string): string {
   mkdirSync(join(golden, 'site', 'releases', 'rel1'), { recursive: true })
   writeFileSync(join(golden, 'site', 'releases', 'rel1', 'index.html'), '<title>Tiny</title>\n')
   symlinkSync(join('releases', 'rel1'), join(golden, 'site', 'current'))
-  const { db, sqlite } = openDb(join(golden, 'sitebuilder.db'), loadMigrationsFromDir())
+  const { db, sqlite, install } = openSiteWithInstall(join(golden, 'sitebuilder.db'), loadMigrationsFromDir())
   const registry = createDefaultRegistry()
   const now = () => new Date('2026-11-24T00:00:00Z')
   const siteId = createSite({ db, registry, now }, { name: 'Tiny pantry' })
@@ -87,6 +88,9 @@ function writeTinyGolden(root: string): string {
   for (const [key, rules] of Object.entries(STARTER_TEMPLATES)) createTemplate(ctx, key, rules, user.id)
   const actor = { id: user.id, role: user.role as 'admin', isOperator: false }
   createPage(ctx, actor, { title: 'Fresh food for Riverside', template: 'standard', slug: 'home' })
+  install.pragma('wal_checkpoint(TRUNCATE)')
+  install.close()
+  for (const end of ['-wal', '-shm']) rmSync(join(golden, `install.db${end}`), { force: true })
   sqlite.pragma('wal_checkpoint(TRUNCATE)')
   sqlite.close()
   rmSync(join(golden, 'sitebuilder.db-wal'), { force: true })

@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { loadMigrationsFromDir } from '../../server/db/migrations-fs'
 import { renderSitesConf } from '../../server/services/multisite/edge'
+import { linkInstall } from '../../server/services/install-db'
 import { openInstallDb, syncInstallFromSite } from '../../server/services/multisite/phase1'
 import { principalOnSite } from '../../server/services/multisite/principal'
 import { provisionSite } from '../../server/services/multisite/sites'
@@ -24,9 +25,10 @@ let pool: SitePool
 beforeEach(() => {
   f = singleSiteFixture()
   install = openInstallDb(join(f.dir, 'install.db'))
+  linkInstall(f.handle.db, install)
   syncInstallFromSite(f.handle.sqlite, install)
   const legacy = new SiteRuntime(f.ctx.siteId, { root: f.dir, db: f.path, media: join(f.dir, 'media') }, f.handle, createDefaultRegistry())
-  pool = new SitePool({ cap: 8, dataRoot: f.dir, migrations: loadMigrationsFromDir, legacy: () => legacy })
+  pool = new SitePool({ cap: 8, dataRoot: f.dir, migrations: loadMigrationsFromDir, install, legacy: () => legacy })
 })
 
 afterEach(() => {

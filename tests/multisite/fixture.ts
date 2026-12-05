@@ -7,6 +7,8 @@ import { join } from 'node:path'
 import type Database from 'better-sqlite3'
 import { eq } from 'drizzle-orm'
 import { openDb, type DbHandle } from '../../server/db/client'
+import { linkInstall } from '../../server/services/install-db'
+import { openInstallDb } from '../../server/services/multisite/phase1'
 import { loadMigrationsFromDir } from '../../server/db/migrations-fs'
 import { users } from '../../server/db/schema'
 import { createAuthToken, createSession, createUser } from '../../server/services/auth'
@@ -38,6 +40,9 @@ export function singleSiteFixture(opts: { primaryDomain?: string | null } = {}):
   const dir = mkdtempSync(join(tmpdir(), 'sb-multisite-'))
   const path = join(dir, 'sitebuilder.db')
   const handle = openDb(path, loadMigrationsFromDir())
+  // People's access is written to an install.db. This one is scratch (in memory), so a test that builds the real
+  // install.db next to the file starts from the site file alone; such a test links its own with linkInstall.
+  linkInstall(handle.db, openInstallDb(':memory:'))
   let t = Date.parse('2026-12-02T09:00:00Z')
   const now = () => new Date((t += 1000))
   const registry = createDefaultRegistry()

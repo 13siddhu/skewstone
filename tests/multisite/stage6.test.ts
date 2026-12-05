@@ -11,8 +11,9 @@ import { authenticateAgent, createAgentToken, setAgentsPaused } from '../../serv
 import { applyRestoredFiles, createBackupArchive, decryptBackupArchive, resolveBackupStore } from '../../server/services/backup'
 import { enqueueJob, type JobHandlers } from '../../server/services/jobs'
 import { checkInstallLogin, createInstallSession, installSessionIdentity } from '../../server/services/multisite/install-sessions'
+import { linkInstall } from '../../server/services/install-db'
 import { openInstallDb, syncInstallFromSite } from '../../server/services/multisite/phase1'
-import { enableRolesFromInstall, setPrincipalSource, setSessionsRevokedListener, setUsersChangedListener } from '../../server/services/multisite/principal'
+import { enableRolesFromInstall, setPrincipalSource, setSessionsRevokedListener } from '../../server/services/multisite/principal'
 import { addMember, provisionSite, sitesFor, sweepStuckProvisioning } from '../../server/services/multisite/sites'
 import { setMultisite } from '../../server/services/multisite/state'
 import { routeSiteRequest } from '../../server/services/multisite/route'
@@ -47,11 +48,12 @@ const env = { ...process.env }
 beforeEach(() => {
   f = singleSiteFixture()
   install = openInstallDb(join(f.dir, 'install.db'))
+  linkInstall(f.handle.db, install)
   syncInstallFromSite(f.handle.sqlite, install)
   Object.assign(process.env, { SITEBUILDER_INSTALL_DB: join(f.dir, 'install.db'), SITEBUILDER_ROLES_FROM_INSTALL: '1', SITEBUILDER_MULTISITE: '1', SITEBUILDER_ORIGIN: ORIGIN })
   setDbHandle(f.handle, f.path)
   legacy = new SiteRuntime(f.ctx.siteId, { root: f.dir, db: f.path, media: join(f.dir, 'media'), releases: join(f.dir, 'releases'), current: join(f.dir, 'current') } as never, f.handle, createDefaultRegistry())
-  pool = new SitePool({ cap: 8, dataRoot: f.dir, migrations: loadMigrationsFromDir, legacy: () => legacy })
+  pool = new SitePool({ cap: 8, dataRoot: f.dir, migrations: loadMigrationsFromDir, install, legacy: () => legacy })
   enableRolesFromInstall(install, f.ctx.siteId)
   setMultisite({ install, pool, dataRoot: f.dir, legacySiteId: f.ctx.siteId, rootDomain: 'skewstone.com' })
   setSessionsRevokedListener((id) => revokeInstallSessionsFor(install, id))
@@ -60,7 +62,6 @@ beforeEach(() => {
 afterEach(() => {
   setMultisite(null)
   setPrincipalSource(null)
-  setUsersChangedListener(null)
   setSessionsRevokedListener(null)
   install.close()
   f.close()
@@ -239,7 +240,7 @@ describe('worker, releases and backups (gates 6, 9 and 10)', () => {
 
 describe('site pool', () => {
   it('evicts the least recently used site over the cap but keeps one with queued jobs', () => {
-    const small = new SitePool({ cap: 1, dataRoot: f.dir, migrations: loadMigrationsFromDir, legacy: () => legacy, hasPendingJobs: (rt) => !!rt.handle.sqlite.prepare("SELECT 1 FROM jobs WHERE state = 'queued'").get() })
+    const small = new SitePool({ cap: 1, dataRoot: f.dir, migrations: loadMigrationsFromDir, install, legacy: () => legacy, hasPendingJobs: (rt) => !!rt.handle.sqlite.prepare("SELECT 1 FROM jobs WHERE state = 'queued'").get() })
     const one = small.get({ id: 'site_poolaaa1', slug: 'p1', storageRef: 'v2', status: 'active' })
     createSite(one.ctx(), { id: 'site_poolaaa1', name: 'P1' })
     enqueueJob(one.ctx(), 'bin_cleanup', {})

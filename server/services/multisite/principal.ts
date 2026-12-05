@@ -5,7 +5,8 @@
 // platform operator flag (god mode, every site, no membership needed) or have an active membership on this site.
 // No membership means no actor, so the person is treated as signed out on that site (a 404 in later stages).
 import type Database from 'better-sqlite3'
-import { syncInstallFromSite } from './phase1'
+import { syncPeople } from '../people-access'
+import { maybeInstallOf } from '../install-db'
 import { actorOf, type Actor, type Role } from '../../../shared/roles'
 import type { ServiceCtx } from '../context'
 
@@ -37,16 +38,14 @@ export function resolveActor(ctx: ServiceCtx, user: { id: string; role: Role; is
   return source ? source(ctx, user) : actorOf(user)
 }
 
-type UsersChanged = (ctx: ServiceCtx) => void
-let usersChanged: UsersChanged | null = null
-
-/** Called after people change in the site file, so install.db can be re-mirrored at once (not at the next boot). */
-export function setUsersChangedListener(next: UsersChanged | null): void {
-  usersChanged = next
-}
-
+/** Called after people change in a classic site file, so install.db is updated at once (not at the next start). */
 export function notifyUsersChanged(ctx: ServiceCtx): void {
-  usersChanged?.(ctx)
+  if (!maybeInstallOf(ctx)) return
+  try {
+    syncPeople(ctx)
+  } catch (err) {
+    console.error(JSON.stringify({ level: 'error', msg: 'install.db update after a people change failed', error: err instanceof Error ? err.message : String(err) }))
+  }
 }
 
 type SessionsRevoked = (userId: string) => void
@@ -72,22 +71,12 @@ export function rolesFromInstallEnabled(env: NodeJS.ProcessEnv = process.env): b
 }
 
 /**
- * Switch role resolution for the legacy site to install.db, and keep install.db mirrored after every change to
- * people in the site file. Other sites (demo sandboxes) keep the site-file path. A failed mirror is logged and the
- * last mirrored state stays in force; it never falls back to the site file silently.
+ * Switch role resolution for the legacy site (and every site install.db knows) to install.db. install.db is kept up
+ * to date after every change to people (notifyUsersChanged, writeAccess); other sites keep the site-file path.
  */
 export function enableRolesFromInstall(install: Database.Database, legacySiteId: string): void {
   // Site #1 and any site provisioned into install.db (stage 6) take roles from install.db. Sites install.db does not
   // know (demo sandboxes) keep their own rows.
   const known = install.prepare('SELECT 1 FROM sites WHERE id = ?')
   setPrincipalSource((ctx, user) => (ctx.siteId === legacySiteId || known.get(ctx.siteId) ? principalOnSite(install, user.id, ctx.siteId) : actorOf(user)))
-  setUsersChangedListener((ctx) => {
-    if (ctx.siteId !== legacySiteId) return
-    try {
-      // The drizzle handle wraps the same better-sqlite3 connection, so rows written in an open transaction are seen.
-      syncInstallFromSite((ctx.db as unknown as { $client: Database.Database }).$client, install, { skipSessions: multisiteEnabled() })
-    } catch (err) {
-      console.error(JSON.stringify({ level: 'error', msg: 'install.db mirror after a people change failed', error: err instanceof Error ? err.message : String(err) }))
-    }
-  })
 }

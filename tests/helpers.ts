@@ -1,4 +1,6 @@
 import { openDb } from '../server/db/client'
+import { linkInstall } from '../server/services/install-db'
+import { openInstallDb } from '../server/services/multisite/phase1'
 import { loadMigrationsFromDir } from '../server/db/migrations-fs'
 import { createDefaultRegistry } from '../shared/blocks/registry'
 import { createUser } from '../server/services/auth'
@@ -23,6 +25,9 @@ const migrations = loadMigrationsFromDir()
 export function setup(_opts: { selfApproval?: boolean } = {}) {
   const clock = new Clock()
   const { db, sqlite } = openDb(':memory:', migrations)
+  // Every install has an install.db; people's access lives there.
+  const install = openInstallDb(':memory:')
+  linkInstall(db, install)
   const registry = createDefaultRegistry()
   const siteId = createSite({ db, registry, now: clock.now }, { name: 'Test charity' })
   const runtime = new SiteRuntime(siteId, { db: ':memory:', media: '.data/media', root: '.data' }, { db, sqlite }, registry)
@@ -42,7 +47,7 @@ export function setup(_opts: { selfApproval?: boolean } = {}) {
   for (const [id, kind, mime] of [['med_00000000000000000000000001', 'image', 'image/jpeg'], ['med_00000000000000000000000002', 'video', 'video/mp4']] as const) {
     db.insert(media).values({ id, siteId, kind, filename: `${id}.${kind === 'video' ? 'mp4' : 'jpg'}`, mime, bytes: 1000, width: 1920, height: 1080, sha256: id, alt: 'A dog', status: 'ready', uploadedBy: admin.id, createdAt: clock.now().toISOString() }).run()
   }
-  return { ctx, runtime, clock, sqlite, publisher, editor, editor2, admin2, admin }
+  return { ctx, runtime, clock, sqlite, install, publisher, editor, editor2, admin2, admin }
 }
 
 export const IMG = { media: 'med_00000000000000000000000001', alt: 'A dog' }

@@ -5,7 +5,8 @@ import { openDb } from '../db/client'
 import type { MigrationFile } from '../db/migrate'
 import { demoMode } from '../services/demo-mode'
 import { setDemoMigrations } from '../services/demo-sandbox'
-import { openInstallDb, syncInstallDbAtBoot } from '../services/multisite/phase1'
+import { openInstallDb } from '../services/multisite/phase1'
+import { defaultInstallPath, linkInstall, syncLegacySite } from '../services/install-db'
 import { revokeInstallSessionsFor } from '../services/multisite/install-sessions'
 import { enableRolesFromInstall, multisiteEnabled, rolesFromInstallEnabled, setSessionsRevokedListener } from '../services/multisite/principal'
 import { setMultisite } from '../services/multisite/state'
@@ -28,14 +29,20 @@ export default defineNitroPlugin(async () => {
   const handle = openDb(path, files)
   setDbHandle(handle, path)
   console.info(JSON.stringify({ level: 'info', msg: 'database ready', path, migrations: files.length }))
-  // Multisite phase 1 (ADR 0021): copy the site into install.db when SITEBUILDER_INSTALL_DB is set. Off by default.
-  syncInstallDbAtBoot(path)
+  // Every install has an install.db (ADR 0021): people's access lives there. SITEBUILDER_INSTALL_DB, or next to the
+  // site file. Site #1 is copied in on every start (once it exists); roles are copied only for people it lacks.
+  const installPath = defaultInstallPath(path)
+  const install = openInstallDb(installPath)
+  linkInstall(handle.db, install)
+  try {
+    if (syncLegacySite(handle.sqlite, install)) console.info(JSON.stringify({ level: 'info', msg: 'install.db synced', path: installPath }))
+  } catch (err) {
+    console.error(JSON.stringify({ level: 'error', msg: 'install.db sync failed; the last copied state stays in force', error: err instanceof Error ? err.message : String(err) }))
+  }
   // Multisite stage 3 (ADR 0025): roles from install.db memberships. Off unless SITEBUILDER_ROLES_FROM_INSTALL=1.
   if (rolesFromInstallEnabled() && path !== ':memory:') {
     const siteId = legacySiteId(handle.db)
     if (siteId) {
-      const installPath = process.env.SITEBUILDER_INSTALL_DB!
-      const install = openInstallDb(installPath)
       enableRolesFromInstall(install, siteId)
       console.info(JSON.stringify({ level: 'info', msg: 'roles from install.db memberships (multisite stage 3)' }))
       // Multisite stage 6: several sites, one sign-in. Off unless SITEBUILDER_MULTISITE=1.
@@ -44,6 +51,7 @@ export default defineNitroPlugin(async () => {
         const pool = new SitePool({
           cap: Number(process.env.SITEBUILDER_SITE_POOL_CAP ?? 32),
           dataRoot,
+          install,
           migrations: () => files,
           legacy: tryDefaultRuntime,
           hasPendingJobs: (rt) => !!rt.handle.sqlite.prepare("SELECT 1 FROM jobs WHERE state IN ('queued', 'running') LIMIT 1").get(),

@@ -136,14 +136,15 @@ describe('phase 1: install.db from a single-site database', () => {
     expect(tableHashes(again)).toEqual(after)
   })
 
-  it('picks up changes made by the old code path on the next run (expand phase: the site file is still the authority)', () => {
+  it('on later runs keeps install.db as the authority for access, and picks up sessions and the schema version', () => {
     const f = fixture()
     const db = install(f)
     syncInstallFromSite(f.handle.sqlite, db, { now: NOW })
+    // A role in the site file no longer moves install.db once the person is known there.
     f.handle.sqlite.prepare("UPDATE users SET role = 'admin' WHERE id = ?").run(f.people.editor.id)
     const r = syncInstallFromSite(f.handle.sqlite, db, { now: NOW })
-    expect(r.changed.memberships).toBe(1)
-    expect(rows(db, 'SELECT role FROM memberships WHERE identity_id = ?', f.people.editor.id)[0]!.role).toBe('admin')
+    expect(r.changed.memberships).toBe(0)
+    expect(rows(db, 'SELECT role FROM memberships WHERE identity_id = ?', f.people.editor.id)[0]!.role).toBe('editor')
     // A logout on the old path ends the copied session too; a newer site schema moves schema_versions on.
     f.handle.sqlite.prepare('DELETE FROM sessions').run()
     f.handle.sqlite.prepare('INSERT INTO __migrations (name, applied_at) VALUES (?, ?)').run('9999_later.sql', '2026-12-03T00:00:00Z')

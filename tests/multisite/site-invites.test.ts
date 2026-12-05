@@ -4,8 +4,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { loadMigrationsFromDir } from '../../server/db/migrations-fs'
 import { checkInstallLogin } from '../../server/services/multisite/install-sessions'
 import { acceptSiteInvite } from '../../server/services/multisite/invites'
+import { linkInstall } from '../../server/services/install-db'
 import { openInstallDb, syncInstallFromSite } from '../../server/services/multisite/phase1'
-import { enableRolesFromInstall, notifyUsersChanged, principalOnSite, setPrincipalSource, setUsersChangedListener } from '../../server/services/multisite/principal'
+import { enableRolesFromInstall, notifyUsersChanged, principalOnSite, setPrincipalSource } from '../../server/services/multisite/principal'
 import { provisionSite } from '../../server/services/multisite/sites'
 import { setMultisite } from '../../server/services/multisite/state'
 import { inviteAndNotify } from '../../server/services/site-admin'
@@ -27,11 +28,12 @@ const env = { ...process.env }
 beforeEach(() => {
   f = singleSiteFixture()
   install = openInstallDb(join(f.dir, 'install.db'))
+  linkInstall(f.handle.db, install)
   syncInstallFromSite(f.handle.sqlite, install)
   Object.assign(process.env, { SITEBUILDER_INSTALL_DB: join(f.dir, 'install.db'), SITEBUILDER_ROLES_FROM_INSTALL: '1', SITEBUILDER_MULTISITE: '1', SITEBUILDER_ORIGIN: ORIGIN })
   setDbHandle(f.handle, f.path)
   const legacy = new SiteRuntime(f.ctx.siteId, { root: f.dir, db: f.path, media: join(f.dir, 'media') }, f.handle, createDefaultRegistry())
-  pool = new SitePool({ cap: 8, dataRoot: f.dir, migrations: loadMigrationsFromDir, legacy: () => legacy })
+  pool = new SitePool({ cap: 8, dataRoot: f.dir, migrations: loadMigrationsFromDir, install, legacy: () => legacy })
   enableRolesFromInstall(install, f.ctx.siteId)
   setMultisite({ install, pool, dataRoot: f.dir, legacySiteId: f.ctx.siteId, rootDomain: 'skewstone.com' })
 })
@@ -39,7 +41,6 @@ beforeEach(() => {
 afterEach(() => {
   setMultisite(null)
   setPrincipalSource(null)
-  setUsersChangedListener(null)
   install.close()
   f.close()
   process.env = { ...env }

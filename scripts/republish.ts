@@ -4,7 +4,7 @@
 //
 //   SITEBUILDER_DB_PATH=... SITEBUILDER_SITE_ROOT=... npx tsx scripts/republish.ts
 import { dirname } from 'node:path'
-import { openDb } from '../server/db/client'
+import { openSiteWithInstall } from '../server/services/install-db'
 import { loadMigrationsFromDir } from '../server/db/migrations-fs'
 import { sites } from '../server/db/schema'
 import { rebuildPublishedSite } from '../server/services/publish'
@@ -14,7 +14,7 @@ import type { ServiceCtx } from '../server/services/context'
 
 const dbPath = process.env.SITEBUILDER_DB_PATH ?? '.data/sitebuilder.db'
 const siteRoot = process.env.SITEBUILDER_SITE_ROOT ?? dirname(dbPath)
-const { db } = openDb(dbPath, loadMigrationsFromDir())
+const { db } = openSiteWithInstall(dbPath, loadMigrationsFromDir())
 const site = db.select().from(sites).get()
 if (!site) {
   console.error('No site in this database.')

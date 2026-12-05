@@ -6,8 +6,8 @@ import { eq } from 'drizzle-orm'
 import { afterEach, describe, expect, it } from 'vitest'
 import { auditEvents } from '../../server/db/schema'
 import { authenticateAgent, createAgentToken } from '../../server/services/agent/tokens'
-import { openInstallDb, syncInstallFromSite } from '../../server/services/multisite/phase1'
-import { enableRolesFromInstall, principalOnSite, resolveActor, rolesFromInstallEnabled, setPrincipalSource, setUsersChangedListener } from '../../server/services/multisite/principal'
+import { syncInstallFromSite } from '../../server/services/multisite/phase1'
+import { enableRolesFromInstall, principalOnSite, resolveActor, rolesFromInstallEnabled, setPrincipalSource } from '../../server/services/multisite/principal'
 import { inviteUser, updateUser } from '../../server/services/users'
 import { can, canOnSite, ROLES } from '../../shared/roles'
 import { setup } from '../helpers'
@@ -16,13 +16,13 @@ const B = 'site_BBBBBBBBBBBBBBBBBBBBBBBBBB'
 const installs: Database.Database[] = []
 afterEach(() => {
   setPrincipalSource(null)
-  setUsersChangedListener(null)
   for (const db of installs.splice(0)) db.close()
 })
 
 function world() {
   const w = setup()
-  const install = openInstallDb(':memory:')
+  // The install.db setup() links to the site (people's access is written there).
+  const install = w.install
   installs.push(install)
   syncInstallFromSite(w.sqlite, install)
   install.prepare(`INSERT INTO sites (id, slug, name, status, storage_ref, created_at) VALUES (?, 'bravo', 'Bravo', 'active', 'v2', '2026-12-03T00:00:00Z')`).run(B)

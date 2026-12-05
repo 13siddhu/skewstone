@@ -7,7 +7,7 @@
 //   npx tsx scripts/restore.ts --name backup-20261117T020000Z.sbk   # from the configured store
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { openDb } from '../server/db/client'
+import { openSiteWithInstall } from '../server/services/install-db'
 import { loadMigrationsFromDir } from '../server/db/migrations-fs'
 import { sites } from '../server/db/schema'
 import { secretKeyFromEnv } from '../server/services/auth'
@@ -50,7 +50,7 @@ try {
   unpacked.cleanup()
 }
 
-const { db } = openDb(dbPath, loadMigrationsFromDir())
+const { db } = openSiteWithInstall(dbPath, loadMigrationsFromDir())
 const site = db.select().from(sites).get()
 if (!site) {
   console.error('The restored database has no site.')

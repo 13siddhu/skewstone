@@ -6,6 +6,7 @@ import Database from 'better-sqlite3'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { loadMigrationsFromDir } from '../../server/db/migrations-fs'
 import { artworkSvg, NEWS } from '../../server/services/demo-corporate'
+import { linkInstall } from '../../server/services/install-db'
 import { openInstallDb, syncInstallFromSite } from '../../server/services/multisite/phase1'
 import { provisionFromTemplate } from '../../server/services/multisite/site-templates'
 import { v2SitePaths } from '../../server/services/multisite/site-paths'
@@ -21,9 +22,10 @@ let pool: SitePool
 beforeEach(() => {
   target = singleSiteFixture()
   install = openInstallDb(join(target.dir, 'install.db'))
+  linkInstall(target.handle.db, install)
   syncInstallFromSite(target.handle.sqlite, install)
   const legacy = new SiteRuntime(target.ctx.siteId, { root: target.dir, db: target.path, media: join(target.dir, 'media') }, target.handle, createDefaultRegistry())
-  pool = new SitePool({ cap: 8, dataRoot: target.dir, migrations: loadMigrationsFromDir, legacy: () => legacy })
+  pool = new SitePool({ cap: 8, dataRoot: target.dir, migrations: loadMigrationsFromDir, install, legacy: () => legacy })
 })
 
 afterEach(() => {

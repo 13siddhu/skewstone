@@ -3,6 +3,7 @@
 import { and, eq } from 'drizzle-orm'
 import { NO_CONTENT_ROLE, type Role } from '../../shared/roles'
 import { users } from '../db/schema'
+import { writeAccess } from './people-access'
 import { audit } from './audit'
 import { createUser, revokeAllSessions } from './auth'
 import type { ActingAs, ServiceCtx } from './context'
@@ -58,6 +59,7 @@ export function updateUser(ctx: ServiceCtx, actor: ActingAs, id: string, patch: 
     updateMembership(ms.install, ctx.siteId, id, { role: patch.role as Exclude<Role, 'none'> | undefined, status: patch.status }, ctx.now())
   }
   ctx.db.update(users).set(patch).where(eq(users.id, id)).run()
+  if (!(ms && ctx.siteId !== ms.legacySiteId)) writeAccess(ctx, id, patch)
   // On another site, deactivating removes this site's access only, so the person stays signed in to their other sites.
   if (patch.status === 'deactivated' && !(ms && ctx.siteId !== ms.legacySiteId)) revokeAllSessions(ctx, id)
   audit(ctx, actor, 'user.updated', { type: 'user', id }, patch as Record<string, unknown>)

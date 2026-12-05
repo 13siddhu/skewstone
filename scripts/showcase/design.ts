@@ -18,7 +18,7 @@ import { applyPluginRegistry } from '../../server/services/plugins/load'
 import { createPublishHandler } from '../../server/services/publish'
 import { createFileReleaseWriter } from '../../server/services/release'
 import { publishBrand, publishPage, publishSitePart } from '../../server/services/publish-now'
-import { getOnlySite } from '../../server/services/site'
+import { siteIdOfFile } from '../../server/services/site-runtime'
 import { editSitePart, getSitePart, listSiteParts } from '../../server/services/site-parts'
 
 const root = process.argv[2]
@@ -34,7 +34,7 @@ const headingFont = variant === 'c' ? null : SERIF
 const rootVars = headingFont ? `:root{--font-serif:${SERIF}}\n` : ''
 
 const { db, sqlite } = openDb(join(golden, 'sitebuilder.db'), loadMigrationsFromDir())
-const site = getOnlySite(db)!
+const site = { id: siteIdOfFile(db)! }
 const registry = createDefaultRegistry()
 const ctx: ServiceCtx = { db, siteId: site.id, registry, now: () => new Date() }
 const u = db.select().from(users).where(eq(users.email, DEMO_EMAIL)).get()!

@@ -20,13 +20,14 @@ import { applyPluginRegistry } from '../../server/services/plugins/load'
 import { createPublishHandler } from '../../server/services/publish'
 import { createFileReleaseWriter } from '../../server/services/release'
 import { publishBrand, publishPage } from '../../server/services/publish-now'
-import { getOnlySite, listEmbeds } from '../../server/services/site'
+import { listEmbeds } from '../../server/services/site'
+import { siteIdOfFile } from '../../server/services/site-runtime'
 
 const root = process.argv[2]
 if (!root) throw new Error('usage: landing.ts <dataDir>')
 const golden = join(root, 'golden')
 const { db, sqlite } = openDb(join(golden, 'sitebuilder.db'), loadMigrationsFromDir())
-const site = getOnlySite(db)!
+const site = { id: siteIdOfFile(db)! }
 const ctx: ServiceCtx = { db, siteId: site.id, registry: createDefaultRegistry(), now: () => new Date() }
 const u = db.select().from(users).where(eq(users.email, DEMO_EMAIL)).get()!
 const actor: ActingAs = { id: u.id, role: u.role, isOperator: false }

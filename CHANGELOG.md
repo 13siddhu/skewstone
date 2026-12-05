@@ -3,6 +3,21 @@
 Releases follow semantic versioning ([docs/16-operations.md](docs/16-operations.md)). The npm packages under
 `packages/` are versioned and published separately.
 
+## v0.1.3 (2026-12-05)
+
+Roles move into install.db, and every install gets one.
+
+- **Block API:** no changes. Block schemas and versions are the same as 0.1.2. Plugins for core `>=0.1.0 <0.2.0`
+  keep working.
+- **Access:** every install (including a single-site one) gets an `install.db` on first start. People's roles and the
+  operator flag live only there. Migration 0013 drops `users.role` and `users.is_operator` after copying any roles
+  `install.db` does not already have, and backs up both files first. An upgrade from 0.1.2 keeps the same people and
+  roles.
+- **Builder:** the live-site link uses the site's primary address from install.db (a confirmed custom domain, otherwise
+  the built-in one).
+- **Public demo:** goldens and sandboxes carry install.db; the visitor is still operator of both demo sites. The demo
+  host no longer serves the tunnel-only marketing, docs and plugins vhosts (those live on CT 119).
+
 ## v0.1.2 (2026-12-05)
 
 Multisite reaches its contract step, and the public demo becomes a two-site install.

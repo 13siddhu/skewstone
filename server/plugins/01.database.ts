@@ -8,7 +8,7 @@ import { setDemoMigrations } from '../services/demo-sandbox'
 import { openInstallDb } from '../services/multisite/phase1'
 import { defaultInstallPath, linkInstall, syncLegacySite } from '../services/install-db'
 import { revokeInstallSessionsFor } from '../services/multisite/install-sessions'
-import { enableRolesFromInstall, multisiteEnabled, rolesFromInstallEnabled, setSessionsRevokedListener } from '../services/multisite/principal'
+import { multisiteEnabled, setSessionsRevokedListener } from '../services/multisite/principal'
 import { setMultisite } from '../services/multisite/state'
 import { SitePool } from '../services/site-pool'
 import { legacySiteId } from '../services/site-runtime'
@@ -39,29 +39,24 @@ export default defineNitroPlugin(async () => {
   } catch (err) {
     console.error(JSON.stringify({ level: 'error', msg: 'install.db sync failed; the last copied state stays in force', error: err instanceof Error ? err.message : String(err) }))
   }
-  // Multisite stage 3 (ADR 0025): roles from install.db memberships. Off unless SITEBUILDER_ROLES_FROM_INSTALL=1.
-  if (rolesFromInstallEnabled() && path !== ':memory:') {
+  // Multisite stage 6: several sites, one sign-in. Off unless SITEBUILDER_MULTISITE=1.
+  if (multisiteEnabled() && path !== ':memory:') {
     const siteId = legacySiteId(handle.db)
     if (siteId) {
-      enableRolesFromInstall(install, siteId)
-      console.info(JSON.stringify({ level: 'info', msg: 'roles from install.db memberships (multisite stage 3)' }))
-      // Multisite stage 6: several sites, one sign-in. Off unless SITEBUILDER_MULTISITE=1.
-      if (multisiteEnabled()) {
-        const dataRoot = process.env.SITEBUILDER_SITES_DATA_ROOT ?? dirname(installPath)
-        const pool = new SitePool({
-          cap: Number(process.env.SITEBUILDER_SITE_POOL_CAP ?? 32),
-          dataRoot,
-          install,
-          migrations: () => files,
-          legacy: tryDefaultRuntime,
-          hasPendingJobs: (rt) => !!rt.handle.sqlite.prepare("SELECT 1 FROM jobs WHERE state IN ('queued', 'running') LIMIT 1").get(),
-        })
-        setMultisite({ install, pool, dataRoot, legacySiteId: siteId, rootDomain: process.env.SITEBUILDER_SITES_ROOT_DOMAIN ?? null })
-        setSessionsRevokedListener((userId) => revokeInstallSessionsFor(install, userId))
-        console.info(JSON.stringify({ level: 'info', msg: 'multisite on (stage 6): sessions in install.db, sites under /s/<slug>', dataRoot }))
-      }
+      const dataRoot = process.env.SITEBUILDER_SITES_DATA_ROOT ?? dirname(installPath)
+      const pool = new SitePool({
+        cap: Number(process.env.SITEBUILDER_SITE_POOL_CAP ?? 32),
+        dataRoot,
+        install,
+        migrations: () => files,
+        legacy: tryDefaultRuntime,
+        hasPendingJobs: (rt) => !!rt.handle.sqlite.prepare("SELECT 1 FROM jobs WHERE state IN ('queued', 'running') LIMIT 1").get(),
+      })
+      setMultisite({ install, pool, dataRoot, legacySiteId: siteId, rootDomain: process.env.SITEBUILDER_SITES_ROOT_DOMAIN ?? null })
+      setSessionsRevokedListener((userId) => revokeInstallSessionsFor(install, userId))
+      console.info(JSON.stringify({ level: 'info', msg: 'multisite on (stage 6): sessions in install.db, sites under /s/<slug>', dataRoot }))
     } else {
-      console.error(JSON.stringify({ level: 'error', msg: 'SITEBUILDER_ROLES_FROM_INSTALL is set but there is no site yet; roles stay in the site file' }))
+      console.error(JSON.stringify({ level: 'error', msg: 'SITEBUILDER_MULTISITE is set but there is no site yet; multisite stays off until setup' }))
     }
   }
 })

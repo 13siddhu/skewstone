@@ -53,11 +53,11 @@ export function writeAccess(ctx: ServiceCtx, userId: string, patch: { role?: Rol
   })()
 }
 
-/** A person's role and operator flag on this site, from install.db. Null when install.db does not know them. */
+/** A person's role and operator flag on this site, from install.db (a removed membership keeps its role). Null when install.db does not know them. */
 export function accessOf(ctx: ServiceCtx, userId: string): { role: Role; isOperator: boolean } | null {
   const install = installOf(ctx)
   const identity = install.prepare('SELECT platform_operator FROM identities WHERE id = ?').get(userId) as { platform_operator: number } | undefined
   if (!identity) return null
-  const m = install.prepare("SELECT role FROM memberships WHERE identity_id = ? AND site_id = ? AND status <> 'removed'").get(userId, ctx.siteId) as { role: Role } | undefined
+  const m = install.prepare("SELECT role FROM memberships WHERE identity_id = ? AND site_id = ?").get(userId, ctx.siteId) as { role: Role } | undefined
   return { role: m?.role ?? 'none', isOperator: identity.platform_operator === 1 }
 }

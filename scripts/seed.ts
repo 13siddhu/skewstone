@@ -9,6 +9,7 @@ import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { randomBytes } from 'node:crypto'
 import { eq } from 'drizzle-orm'
+import { actorFor } from '../server/services/multisite/principal'
 import { openSiteWithInstall } from '../server/services/install-db'
 import { loadMigrationsFromDir } from '../server/db/migrations-fs'
 import { pages, siteParts, templates, users } from '../server/db/schema'
@@ -19,7 +20,6 @@ import { STARTER_TEMPLATES } from '../server/services/seed-data'
 import { createEmbed, createSite, listEmbeds } from '../server/services/site'
 import { siteIdOfFile } from '../server/services/site-runtime'
 import { createSitePart, publishUntouchedStarterPart } from '../server/services/site-parts'
-import { actorOf } from '../shared/roles'
 import { createTemplate } from '../server/services/templates'
 import { CallToAction, Hero, Quote } from '../shared/blocks/library'
 import { createDefaultRegistry } from '../shared/blocks/registry'
@@ -43,7 +43,7 @@ if (!admin) {
   log(`created admin ${email}`)
   if (!process.env.SEED_ADMIN_PASSWORD) log(`generated password (shown once, change it after signing in): ${password}`)
 } else log(`admin ${email} already exists`)
-const actor: ActingAs = actorOf(admin)
+const actor: ActingAs = actorFor(ctx, admin.id)!
 
 const haveTemplates = new Set(db.select({ key: templates.key }).from(templates).all().map((t) => t.key))
 for (const [key, rules] of Object.entries(STARTER_TEMPLATES)) {

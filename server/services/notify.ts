@@ -1,10 +1,11 @@
 // In-app notifications plus email jobs. See docs/16-operations.md#email.
-import { and, eq, inArray } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { newId } from '../../shared/ids'
 import type { Role } from '../../shared/roles'
 import { notifications, users } from '../db/schema'
 import { iso, type ServiceCtx } from './context'
 import { enqueueJob } from './jobs'
+import { accessOf } from './people-access'
 
 export type NotificationKind = 'review_requested' | 'sent_back' | 'published' | 'publish_failed' | 'emergency_rollback' | 'backup_failed' | 'agent_change' | 'agent_paused' | 'soul_proposal'
 
@@ -12,9 +13,13 @@ export function usersWithRoles(ctx: ServiceCtx, roles: Role[]): string[] {
   return ctx.db
     .select({ id: users.id })
     .from(users)
-    .where(and(eq(users.siteId, ctx.siteId), eq(users.status, 'active'), inArray(users.role, roles)))
+    .where(and(eq(users.siteId, ctx.siteId), eq(users.status, 'active')))
     .all()
     .map((u) => u.id)
+    .filter((id) => {
+      const access = accessOf(ctx, id)
+      return !!access && roles.includes(access.role)
+    })
 }
 
 export function notify(

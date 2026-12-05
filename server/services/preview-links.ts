@@ -8,7 +8,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { and, desc, eq, isNull } from 'drizzle-orm'
 import { newId } from '../../shared/ids'
-import { actorOf, can } from '../../shared/roles'
+import { can } from '../../shared/roles'
 import { readSettings } from '../../shared/settings'
 import { pages, previewLinks, siteParts, sites, users, versions, type PreviewLinkPin, type PreviewLinkSubject } from '../db/schema'
 import { audit } from './audit'
@@ -17,6 +17,7 @@ import { AppError, forbidden, notFound } from './errors'
 import { changeTargets, refreshChange, requireChange } from './agent/changes'
 import { requirePage } from './pages'
 import { requireSitePart } from './site-parts'
+import { actorFor } from './multisite/principal'
 
 export const PREVIEW_LINK_DEFAULT_DAYS = 7
 export const PREVIEW_LINK_MAX_DAYS = 30
@@ -172,7 +173,8 @@ export function checkLink(ctx: ServiceCtx, row: PreviewLinkRow): LinkCheck {
   if (row.revokedAt) return { ok: false, state: 'revoked' }
   if (Date.parse(row.expiresAt) <= ctx.now().getTime()) return { ok: false, state: 'expired' }
   const creator = ctx.db.select().from(users).where(eq(users.id, row.createdBy)).get()
-  if (!creator || creator.status !== 'active' || !canShareSubject(actorOf(creator), row.subjectType)) return { ok: false, state: 'ended' }
+  const creatorActor = creator && creator.status === 'active' ? actorFor(ctx, creator.id) : null
+  if (!creatorActor || !canShareSubject(creatorActor, row.subjectType)) return { ok: false, state: 'ended' }
 
   if (row.subjectType === 'change') {
     let change

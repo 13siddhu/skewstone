@@ -8,6 +8,7 @@ import { DEMO_EMAIL } from '../../shared/demo'
 import { createDefaultRegistry } from '../../shared/blocks/registry'
 import { HOSTED_FONTS } from '../../shared/fonts'
 import { richTextFromParagraphs } from '../../shared/richtext'
+import { accessOf } from '../../server/services/people-access'
 import { openSiteWithInstall } from '../../server/services/install-db'
 import { loadMigrationsFromDir } from '../../server/db/migrations-fs'
 import { pages, users } from '../../server/db/schema'
@@ -30,7 +31,7 @@ const { db, sqlite } = openSiteWithInstall(join(golden, 'sitebuilder.db'), loadM
 const site = { id: siteIdOfFile(db)! }
 const ctx: ServiceCtx = { db, siteId: site.id, registry: createDefaultRegistry(), now: () => new Date() }
 const u = db.select().from(users).where(eq(users.email, DEMO_EMAIL)).get()!
-const actor: ActingAs = { id: u.id, role: u.role, isOperator: false }
+const actor: ActingAs = { id: u.id, role: accessOf(ctx, u.id)!.role, isOperator: false }
 ctx.registry = await applyPluginRegistry(ctx)
 const handlers: JobHandlers = {
   publish: createPublishHandler(createFileReleaseWriter(join(golden, 'site'), { mediaDir: join(golden, 'media') })),

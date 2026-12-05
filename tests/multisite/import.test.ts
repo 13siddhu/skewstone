@@ -13,7 +13,7 @@ import { importSite } from '../../server/services/multisite/import'
 import { checkInstallLogin } from '../../server/services/multisite/install-sessions'
 import { linkInstall } from '../../server/services/install-db'
 import { openInstallDb, syncInstallFromSite } from '../../server/services/multisite/phase1'
-import { enableRolesFromInstall, principalOnSite, setPrincipalSource } from '../../server/services/multisite/principal'
+import { principalOnSite } from '../../server/services/multisite/principal'
 import { SitePool } from '../../server/services/site-pool'
 import { SiteRuntime } from '../../server/services/site-runtime'
 import { createDefaultRegistry } from '../../shared/blocks/registry'
@@ -34,11 +34,9 @@ beforeEach(() => {
   syncInstallFromSite(target.handle.sqlite, install)
   const legacy = new SiteRuntime(target.ctx.siteId, { root: target.dir, db: target.path, media: join(target.dir, 'media') }, target.handle, createDefaultRegistry())
   pool = new SitePool({ cap: 8, dataRoot: target.dir, migrations: loadMigrationsFromDir, install, legacy: () => legacy })
-  enableRolesFromInstall(install, target.ctx.siteId)
 })
 
 afterEach(() => {
-  setPrincipalSource(null)
   pool.closeAll()
   install.close()
   target.close()

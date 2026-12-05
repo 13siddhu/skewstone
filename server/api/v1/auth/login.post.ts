@@ -11,6 +11,7 @@ import { useMultisite } from '../../../services/multisite/state'
 import { defineApi, parseBody, secureCookies, SESSION_COOKIE } from '../../../utils/api'
 import { clientIp } from '../../../utils/client-ip'
 import { hit } from '../../../utils/rate-limit'
+import { accessOf } from '../../../services/people-access'
 
 const schema = z.object({
   email: z.string().trim().email().max(254),
@@ -54,6 +55,7 @@ export default defineApi(async (event, ctx) => {
   if (demoMode()) demoLoginSucceeded(ip)
   const { token, expiresAt } = createSession(ctx, user.id)
   setCookie(event, SESSION_COOKIE, token, { httpOnly: true, secure: secureCookies(), sameSite: 'strict', path: '/', expires: new Date(expiresAt) })
-  audit(ctx, { id: user.id, role: user.role, isOperator: user.isOperator }, 'auth.login')
-  return { user: { id: user.id, name: user.name, email: user.email, role: user.role, isOperator: user.isOperator } }
+  const access = accessOf(ctx, user.id) ?? { role: 'none' as const, isOperator: false }
+  audit(ctx, { id: user.id, ...access }, 'auth.login')
+  return { user: { id: user.id, name: user.name, email: user.email, ...access } }
 })

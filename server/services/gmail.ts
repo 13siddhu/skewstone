@@ -9,7 +9,8 @@ import { iso, type ActingAs, type ServiceCtx } from './context'
 import type { EmailMessage, Mailer } from './email'
 import { AppError, forbidden } from './errors'
 import { readSettings } from '../../shared/settings'
-import { actorOf, can } from '../../shared/roles'
+import { can } from '../../shared/roles'
+import { actorFor } from './multisite/principal'
 
 export const GMAIL_SEND_SCOPE = 'https://www.googleapis.com/auth/gmail.send'
 export const GMAIL_EMAIL_SCOPE = 'https://www.googleapis.com/auth/userinfo.email'
@@ -200,7 +201,7 @@ export async function finishGoogleConnect(ctx: ServiceCtx, actor: ActingAs | und
   const settings = readSettings(site.settings)
   const mail = { ...settings.mail, googleAccount: email, from: settings.mail.from ?? email }
   ctx.db.update(sites).set({ settings: { ...settings, mail } }).where(eq(sites.id, ctx.siteId)).run()
-  const as: ActingAs = actorOf(user)
+  const as: ActingAs = actorFor(ctx, user.id) ?? { id: user.id, role: 'none', isOperator: false }
   audit(ctx, as, 'mail.google_connected', { type: 'site', id: ctx.siteId }, { email })
   return { email }
 }

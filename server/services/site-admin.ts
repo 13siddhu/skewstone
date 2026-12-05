@@ -1,6 +1,7 @@
 // Admin reads and writes that used to live inside API route handlers. They live here so that the builder's routes, the
 // builder assistant and the agent gateway all reach the same code and the same `can` check (ADR 0005, amended 2 Dec
 // 2026: full equality of tools). Nothing here returns a secret: secrets are write-only.
+import { accessOf } from './people-access'
 import { inviteToSite } from './multisite/invites'
 import { useMultisite } from './multisite/state'
 import { and, desc, eq, sql } from 'drizzle-orm'
@@ -25,13 +26,13 @@ export function requireRight(actor: ActingAs, action: Action): ActingAs {
 
 export function listUsers(ctx: ServiceCtx, actor: ActingAs) {
   requireRight(actor, 'users.manage')
-  return {
-    items: ctx.db
-      .select({ id: users.id, email: users.email, name: users.name, role: users.role, isOperator: users.isOperator, status: users.status, lastLoginAt: users.lastLoginAt })
-      .from(users)
-      .where(eq(users.siteId, ctx.siteId))
-      .all(),
-  }
+  // Names and status come from the site's people; role and operator flag from install.db.
+  const rows = ctx.db
+    .select({ id: users.id, email: users.email, name: users.name, status: users.status, lastLoginAt: users.lastLoginAt })
+    .from(users)
+    .where(eq(users.siteId, ctx.siteId))
+    .all()
+  return { items: rows.map((r) => ({ ...r, ...(accessOf(ctx, r.id) ?? { role: 'none' as const, isOperator: false }) })) }
 }
 
 /** Invite a person and queue their invite email. Only an operator may set the operator flag (the service says 403 otherwise). */

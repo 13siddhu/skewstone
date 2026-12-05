@@ -6,13 +6,15 @@
 import type Database from 'better-sqlite3'
 import type { ServiceCtx } from '../context'
 import { AppError } from '../errors'
+import { CORPORATE_NAME, seedCorporate } from '../demo-corporate'
 import { RIVERSIDE_NAME, seedRiverside } from '../demo-riverside'
 import type { SitePool } from '../site-pool'
 import { v2SitePaths } from './site-paths'
 import { discardSite, provisionSite } from './sites'
 
 export const SITE_TEMPLATES = {
-  riverside: { name: RIVERSIDE_NAME, description: 'The fictional Riverside Community Pantry from the public demo: five pages, photos, plugins and brand.' },
+  riverside: { name: RIVERSIDE_NAME, description: 'The fictional Riverside Community Pantry from the public demo: five pages, photos, plugins and brand.', seed: (...a: Parameters<typeof seedRiverside>) => seedRiverside(...a) },
+  lumenvale: { name: CORPORATE_NAME, description: 'Lumenvale Group, a fictional infrastructure company: home, about, services, a dated news section and contact.', seed: (...a: Parameters<typeof seedCorporate>) => seedCorporate(...a) },
 } as const
 
 export type SiteTemplateKey = keyof typeof SITE_TEMPLATES
@@ -49,7 +51,7 @@ export async function provisionFromTemplate(
     const rt = pool.get({ id: created.siteId, slug: created.slug, storageRef: 'v2', status: 'provisioning' })
     const ctx: ServiceCtx = rt.ctx(now)
     const paths = v2SitePaths(dataRoot, created.siteId)
-    await seedRiverside(ctx, { id: input.adminIdentityId, role: 'admin', isOperator: false }, { mediaDir: paths.media, siteRoot: paths.root, adminUrl: input.adminUrl })
+    await meta.seed(ctx, { id: input.adminIdentityId, role: 'admin', isOperator: false }, { mediaDir: paths.media, siteRoot: paths.root, adminUrl: input.adminUrl })
     install.prepare(`UPDATE sites SET status = 'active' WHERE id = ?`).run(created.siteId)
     install
       .prepare(`INSERT INTO audit_events (at, actor_identity_id, site_id, action, detail) VALUES (?, ?, ?, 'site.template_applied', ?)`)

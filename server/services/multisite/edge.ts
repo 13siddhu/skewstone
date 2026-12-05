@@ -68,8 +68,11 @@ function siteBlock(site: SiteRow, primary: string, redirects: string[], paths: {
 ${indent(headers, 2)}
 
   location / {
-    # Pages publish as /about/index.html and link as /about: serve that path directly, no slash redirect.
-    try_files $uri $uri/index.html $uri/ =404;
+    # A page publishes as /about/index.html and links as /about. Rewrite a slash-less page path to its directory form
+    # internally (no 301), so the index module hands the header maps above <dir>/index.html. Never put "$uri/index.html"
+    # in try_files: for "/" and "/about/" it builds "//index.html", the maps miss, and the page gets the default CSP.
+    rewrite ^(/[^.]*[^/])$ $1/ last;
+    try_files $uri $uri/ $uri/index.html =404;
   }
 
   location ~* ^/media/(.+\\.svg)$ {

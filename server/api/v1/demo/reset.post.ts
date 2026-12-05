@@ -4,8 +4,10 @@ import { getCookie, setCookie, setResponseHeader, setResponseStatus } from 'h3'
 import { DEMO_EMAIL } from '../../../../shared/demo'
 import { createSession } from '../../../services/auth'
 import { demoMode } from '../../../services/demo-mode'
+import { ensureSandboxMultisite } from '../../../services/demo-multisite'
 import { DEMO_COOKIE, DEMO_IDLE_MS, cookieDomain, currentSandbox, resetDemoSandbox, runInSandbox } from '../../../services/demo-sandbox'
 import { AppError } from '../../../services/errors'
+import { createInstallSession } from '../../../services/multisite/install-sessions'
 import { users } from '../../../db/schema'
 import { secureCookies, SESSION_COOKIE } from '../../../utils/api'
 import { clientIp } from '../../../utils/client-ip'
@@ -48,7 +50,14 @@ export default defineEventHandler((event) => {
     }
     throw error
   }
+  const ms = ensureSandboxMultisite(next)
   const { token, expiresAt } = runInSandbox(next, () => {
+    if (ms) {
+      // A whole-install sandbox signs in through its own install.db.
+      const identity = ms.install.prepare('SELECT id FROM identities WHERE email = ?').get(DEMO_EMAIL) as { id: string } | undefined
+      if (!identity) throw new AppError('not_set_up', 'Demo user is missing from this sandbox.')
+      return createInstallSession(ms.install, identity.id)
+    }
     const ctx = useServiceCtx()
     const user = ctx.db.select().from(users).where(and(eq(users.siteId, ctx.siteId), eq(users.email, DEMO_EMAIL))).get()
     if (!user) throw new AppError('not_set_up', 'Demo user is missing from this sandbox.')

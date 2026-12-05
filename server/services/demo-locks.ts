@@ -21,6 +21,9 @@ export function demoMutationRefusal(method: string, path: string): string | null
   if (bare === '/api/v1/users' || bare.startsWith('/api/v1/users/')) return 'User changes are turned off on the public demo.'
   if (bare === '/api/v1/backups' || bare.startsWith('/api/v1/backups/')) return 'Backups are turned off on the public demo.'
   if (bare.startsWith('/api/v1/settings/secrets')) return 'Secrets are turned off on the public demo.'
+  // Multisite: the demo install keeps its two sites and their addresses; DNS is not the visitor's to change.
+  if (bare === '/api/v1/domains' || bare.startsWith('/api/v1/domains/')) return 'Domain changes are turned off on the public demo.'
+  if (bare === '/api/v1/sites' || bare.startsWith('/api/v1/sites/')) return 'Creating sites is turned off on the public demo.'
   if (bare.includes('/suggest-alt')) return 'AI suggestions are turned off on the public demo.'
   return null
 }

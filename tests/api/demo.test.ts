@@ -289,6 +289,26 @@ describe('demo mode over HTTP', () => {
     expect(statusAfter.body.lastReset).toBe(reset.body.lastReset)
   })
 
+  it('signs the visitor in as operator of a whole install with both demo sites', async () => {
+    const jar = new Jar(demo.baseUrl)
+    const ip = '203.0.113.31'
+    expect((await jar.req('POST', '/api/v1/auth/login', loginBody(), { forwardedFor: ip })).status).toBe(200)
+    const me = await jar.req('GET', '/api/v1/auth/me', undefined, { origin: null, forwardedFor: ip })
+    expect(me.status).toBe(200)
+    expect(me.body.user.isOperator).toBe(true)
+    const slugs = (me.body.sites as { slug: string }[]).map((s) => s.slug).sort()
+    expect(slugs).toEqual(['lumenvale', 'riverside-community-pantry'])
+    const corp = await jar.req('GET', '/api/v1/s/lumenvale/pages', undefined, { origin: null, forwardedFor: ip })
+    expect(corp.status).toBe(200)
+    expect((corp.body.items as { path: string }[]).map((p) => p.path)).toContain('/news')
+    const domains = await jar.req('GET', '/api/v1/s/lumenvale/domains', undefined, { origin: null, forwardedFor: ip })
+    expect(domains.status).toBe(200)
+    expect(JSON.stringify(domains.body)).toContain('demo.skewstone.com')
+    // The two sites and their addresses stay as they are.
+    expect((await jar.req('POST', '/api/v1/s/lumenvale/domains', { hostname: 'www.example.org' }, { forwardedFor: ip })).status).toBe(403)
+    expect((await jar.req('POST', '/api/v1/sites', { name: 'Extra', slug: 'extra' }, { forwardedFor: ip })).status).toBe(403)
+  })
+
   it('keeps plugin sections when two visitors each publish in their own sandbox', async () => {
     const visitors = [
       { jar: new Jar(demo.baseUrl), ip: '203.0.113.61', title: 'Give food, visitor A' },

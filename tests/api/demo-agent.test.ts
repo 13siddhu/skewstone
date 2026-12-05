@@ -82,7 +82,7 @@ class Visitor {
 }
 
 const mcpCall = (baseUrl: string, token: string, method: string, params?: unknown, extra: { host?: string; headers?: Record<string, string> } = {}) =>
-  raw(baseUrl, 'POST', '/agent/mcp', { host: extra.host ?? DOOR_HOST, headers: { authorization: `Bearer ${token}`, ...(extra.headers ?? {}) }, body: { jsonrpc: '2.0', id: 1, method, params } })
+  raw(baseUrl, 'POST', '/agent/s/riverside-community-pantry/mcp', { host: extra.host ?? DOOR_HOST, headers: { authorization: `Bearer ${token}`, ...(extra.headers ?? {}) }, body: { jsonrpc: '2.0', id: 1, method, params } })
 
 describe('demo agent door', () => {
   let door: TestServer
@@ -164,6 +164,8 @@ describe('demo agent door', () => {
     const init = await mcpCall(door.baseUrl, secret, 'initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1' } })
     expect(init.status).toBe(200)
     expect(init.body.result.serverInfo.name).toBe('sitebuilder')
+    // The demo is a multisite install: the unprefixed address is gone there, as on any multisite install.
+    expect((await raw(door.baseUrl, 'POST', '/agent/mcp', { host: DOOR_HOST, headers: { authorization: `Bearer ${secret}` }, body: {} })).status).toBe(410)
     const pages = await mcpCall(door.baseUrl, secret, 'tools/call', { name: 'list_pages', arguments: {} }, { headers: { cookie: `sb_demo=${b.sandbox}` } })
     expect(pages.status).toBe(200)
     const text = JSON.stringify(pages.body.result)

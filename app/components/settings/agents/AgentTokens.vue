@@ -97,7 +97,7 @@ defineExpose({ reload: load })
     <p v-if="loading" class="text-gray-500 dark:text-gray-400">Loading tokens…</p>
     <template v-else>
       <FwbAlert v-if="privateDoor" type="info" class="mb-4" data-testid="demo-agent-door">
-        On the public demo, agents connect through a private address that only the Skewstone team's network can reach<template v-if="agentOrigin">: <code class="break-all">{{ agentOrigin }}/agent/mcp</code></template>. A token works only on this copy of the demo. It stops working when you reset the demo, after two hours without use, or after 24 hours. Up to three tokens, with lower rate limits.
+        On the public demo, agents connect through a private address that only the Skewstone team's network can reach<template v-if="agentOrigin">: <code class="break-all">{{ mcpAddress }}</code></template>. A token works only on this copy of the demo. It stops working when you reset the demo, after two hours without use, or after 24 hours. Up to three tokens, with lower rate limits.
       </FwbAlert>
       <FwbAlert v-else-if="!gatewayEnabled" type="warning" class="mb-4">
         The agent gateway is switched off on this server, so no token works yet. Set <code>SITEBUILDER_AGENT_GATEWAY=1</code> and restart. You can still make and edit tokens here.

@@ -7,11 +7,12 @@ import { AppError } from '../services/errors'
 import { tryDefaultRuntime } from '../utils/state'
 
 export default defineEventHandler((event) => {
-  if (demoMode()) return
   if (event.context.siteMissing) {
     setResponseStatus(event, 404)
     return new AppError('not_found', 'That site was not found.').toBody()
   }
+  // Demo mode: site #1 comes from the visitor's sandbox (useServiceCtx); other sites were picked from its install.
+  if (demoMode()) return
   if (event.context.site) return
   const runtime = tryDefaultRuntime()
   if (runtime) event.context.site = runtime

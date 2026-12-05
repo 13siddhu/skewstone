@@ -26,6 +26,7 @@ import type { MigrationFile } from '../db/migrate'
 import { loadMigrationsFromDir } from '../db/migrations-fs'
 import { sites } from '../db/schema'
 import { AppError } from './errors'
+import type { Multisite } from './multisite/state'
 
 export const DEMO_COOKIE = 'sb_demo'
 export const DEMO_IDLE_MS = 2 * 60 * 60 * 1000
@@ -60,6 +61,11 @@ export interface Sandbox {
   meta: SandboxMeta
   /** Enabled plugins of this sandbox's own database, loaded on first use. Never shared between sandboxes. */
   plugins?: SandboxPlugins
+  /**
+   * Stage 8: a sandbox copied from a multisite golden carries its own install.db and sites (see demo-multisite.ts).
+   * Undefined until opened; null when this sandbox has no install.db (a single-site golden).
+   */
+  multisite?: Multisite | null
 }
 
 const als = new AsyncLocalStorage<Sandbox>()
@@ -96,6 +102,11 @@ export function goldenPath(): string {
 
 function sandboxesPath(): string {
   return join(demoRoot(), 'sandboxes')
+}
+
+/** The migrations sandboxes are opened with (also used for a sandbox's other sites). */
+export function demoMigrationFiles(): MigrationFile[] {
+  return migrationsFiles()
 }
 
 function migrationsFiles(): MigrationFile[] {
@@ -209,6 +220,12 @@ function copyGolden(dest: string) {
 }
 
 function closeHandle(sandbox: Sandbox) {
+  try {
+    sandbox.multisite?.pool.closeAll()
+    sandbox.multisite?.install.close()
+  } catch {
+    // Already closed.
+  }
   try {
     sandbox.handle.sqlite.close()
   } catch {

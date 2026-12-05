@@ -35,7 +35,11 @@ export default defineApi(async (event, ctx) => {
   const ms = useMultisite()
   if (ms) {
     const identity = checkInstallLogin(ms.install, email, password)
-    if (!identity) throw new AppError('unauthenticated', "That email and password don't match.")
+    if (!identity) {
+      if (demoMode()) demoLoginFailed(ip)
+      throw new AppError('unauthenticated', "That email and password don't match.")
+    }
+    if (demoMode()) demoLoginSucceeded(ip)
     const { token, expiresAt } = createInstallSession(ms.install, identity.id)
     setCookie(event, SESSION_COOKIE, token, { httpOnly: true, secure: secureCookies(), sameSite: 'strict', path: '/', expires: new Date(expiresAt) })
     const actor = principalOnSite(ms.install, identity.id, ctx.siteId)

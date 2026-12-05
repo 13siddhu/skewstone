@@ -15,8 +15,8 @@ const handlers = { publish: createPublishHandler(), purge_cache: { run: () => ({
 const STRIP: BannerDoc = {
   schemaVersion: 1,
   enabled: true,
-  message: 'Report an ill or injured animal in Udaipur',
-  link: { label: 'Get help', target: { type: 'url', url: 'https://www.animalaidunlimited.org/report-an-animal/' } },
+  message: 'Report an ill or injured animal',
+  link: { label: 'Get help', target: { type: 'url', url: 'https://www.example.org/report-an-animal/' } },
   tone: 'info',
 }
 const menu = (label: string): MenuDoc => ({ schemaVersion: 1, items: [{ id: 'b_item0001', label, target: { type: 'url', url: '/' }, children: [] }] })
@@ -40,8 +40,8 @@ describe('the top strip (banner) on the header screen', () => {
     const out = await renderSitePartPreview(s.ctx, { parts: [{ partId: header, doc: headerDoc }, { partId: banner, doc: STRIP }] })
     expect(out.page?.id).toBe(pageId)
     expect(out.html).toContain('class="banner banner-info"')
-    expect(out.html).toContain('Report an ill or injured animal in Udaipur')
-    expect(out.html).toContain('href="https://www.animalaidunlimited.org/report-an-animal/">Get help</a>')
+    expect(out.html).toContain('Report an ill or injured animal')
+    expect(out.html).toContain('href="https://www.example.org/report-an-animal/">Get help</a>')
     expect(out.html).toContain('site-header-mega')
   })
 
@@ -74,7 +74,7 @@ describe('the top strip (banner) on the header screen', () => {
     }
     const { html } = await renderPageHtml({ doc: emptyPageDoc('Home'), pageId: 'pg_home', versionId: 'ver_1', path: '/', site })
     // The exact banner markup expected by live sites.
-    expect(html).toContain('<div class="banner banner-info" role="status">Report an ill or injured animal in Udaipur<!--[--> <a href="https://www.animalaidunlimited.org/report-an-animal/">Get help</a><!--]--></div>')
+    expect(html).toContain('<div class="banner banner-info" role="status">Report an ill or injured animal<!--[--> <a href="https://www.example.org/report-an-animal/">Get help</a><!--]--></div>')
   })
 
   it('can be added from the header screen, starting switched off and not live', async () => {

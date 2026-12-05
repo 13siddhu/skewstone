@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { PLACEHOLDER_MARK } from '../shared/page-brief'
 import { classifyTrustMedia, collectTrustStrip, isTrustMedia } from '../shared/trust-marks'
 
-const candidPng = { id: 'med_candid_png', filename: 'candid-seal.png', alt: 'Candid seal for Animal Aid Unlimited', kind: 'image' }
-const candidSvg = { id: 'med_candid_svg', filename: 'candid-seal.svg', alt: 'Candid seal for Animal Aid Unlimited', kind: 'svg' }
+const candidPng = { id: 'med_candid_png', filename: 'candid-seal.png', alt: 'Candid seal for the charity', kind: 'image' }
+const candidSvg = { id: 'med_candid_svg', filename: 'candid-seal.svg', alt: 'Candid seal for the charity', kind: 'svg' }
 const navigator = { id: 'med_nav', filename: 'charity-navigator-three-star.png', alt: 'Charity Navigator Three-Star Rating badge', kind: 'image' }
 const kayak = { id: 'med_kayak', filename: 'featured-on-kayak.png', alt: 'Featured on Kayak', kind: 'image' }
 const puppy = { id: 'med_puppy', filename: 'hero-poster.jpg', alt: 'A rescued puppy wrapped in a blanket in the hospital', kind: 'image' }
@@ -43,11 +43,11 @@ describe('collectTrustStrip', () => {
       existing: [
         {
           heading: 'Give with confidence',
-          intro: 'Animal Aid Unlimited’s current public marks, grouped so regulator ratings stay separate from travel recommendations.',
+          intro: 'The charity’s current public marks, grouped so regulator ratings stay separate from travel recommendations.',
           items: [
             {
               name: 'Candid',
-              logo: { media: candidPng.id, alt: 'Candid seal for Animal Aid Unlimited' },
+              logo: { media: candidPng.id, alt: 'Candid seal for the charity' },
               href: 'https://app.candid.org/profile/8069592/animal-aid-unlimited-71-0884843',
               group: 'Rated by',
             },
@@ -68,7 +68,7 @@ describe('collectTrustStrip', () => {
         },
       ],
     })
-    expect(strip!.intro).toContain('Animal Aid Unlimited')
+    expect(strip!.intro).toContain('The charity')
     expect(strip!.items.map((i) => i.name)).toEqual(['Candid', 'Charity Navigator', 'Kayak', 'Tripadvisor'])
     const candid = strip!.items.find((i) => i.name === 'Candid')!
     expect(candid.logo?.media).toBe(candidSvg.id)

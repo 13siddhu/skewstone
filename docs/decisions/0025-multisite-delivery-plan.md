@@ -2,7 +2,7 @@
 
 - **Status:** Accepted (3 Dec 2026, Spencer: "yeah, that all sounds good. lets do it")
 - **Date:** 2026-12-03
-- **Builds on:** [ADR 0021](0021-multisite.md) (multisite is core: what and why), [multisite-scoping.md](../multisite-scoping.md) (module list, gate tests), [ADR 0024](0024-skewstone-com-own-install.md) (skewstone.com as a second install on CT 119)
+- **Builds on:** [ADR 0021](0021-multisite.md) (multisite is core: what and why), [multisite-scoping.md](../multisite-scoping.md) (module list, gate tests), [ADR 0024](0024-skewstone-com-own-install.md) (skewstone.com as a second install on the internal host)
 - **Changes nothing decided in 0021.** It turns 0021's phases 0 to 7 into stages that each ship alone, puts the smallest first, and adds the one stage 0021 does not have: moving skewstone.com off its own install.
 
 ## Context
@@ -29,7 +29,7 @@ Each stage is done when its acceptance tests pass and `npm test`, `npm run typec
 | 4 | Per-site plugins | Block registry and plugin runtimes per `SiteRuntime`; two versions of a plugin coexist | 3 to 5 days | 3 |
 | 5 | Front door | Generated `edge/sites.conf` and `hosts.map` from `install.db`; site-prefixed cache tags; built-in `<slug>.<root>`; manual domain mode | 5 to 10 days | 4 (minus Cloudflare for SaaS) |
 | 6 | Second site and the switcher | Provisioning (v2 layout, template copy), `/s/<slug>` builder and API routes, the admin site switcher, handle pool, worker over all sites, per-site backups | 5 to 10 days | 5 |
-| 7 | skewstone.com moves in | `scripts/site.ts import` turns a standalone install (site file, media, releases) into a v2 site; identities merged by email; secrets re-encrypted; CT 119's second install retired after soak | 2 to 3 days, plus an ops window Spencer approves | new |
+| 7 | skewstone.com moves in | `scripts/site.ts import` turns a standalone install (site file, media, releases) into a v2 site; identities merged by email; secrets re-encrypted; the second install on the internal host retired after soak | 2 to 3 days, plus an ops window Spencer approves | new |
 | 8 | Domains UI, demo as a site, contract | Site settings > Domains with Cloudflare for SaaS (needs Spencer's OK to create hostnames), demo and showcase from a template, then drop legacy columns and aliases | 8 to 12 days | 4 (rest), 6, 7 |
 
 ### Progress (updated 3 Dec 2026)
@@ -45,7 +45,7 @@ Each stage is done when its acceptance tests pass and `npm test`, `npm run typec
 | 7 skewstone.com moves in | Planned | |
 | 8 Domains UI, demo as a site, contract | Planned | |
 
-The internal install on CT 119 is live on stage 6 (3 Dec 2026), with the wildcard `*.skewstone.com` record and tunnel rule in place; see [how-to/multisite-go-live.md](../how-to/multisite-go-live.md). Stage 6 also has the create-site screen (PR #65) and invites onto a site (PR #66). Still missing: a Domains screen (stage 8). The "Context" section below is how things stood when this record was written.
+The internal install is live on stage 6 (3 Dec 2026), with the wildcard `*.skewstone.com` record and tunnel rule in place; see [how-to/multisite-go-live.md](../how-to/multisite-go-live.md). Stage 6 also has the create-site screen (PR #65) and invites onto a site (PR #66). Still missing: a Domains screen (stage 8). The "Context" section below is how things stood when this record was written.
 
 Stages 4 and 5 can run in parallel once stage 3 lands. Total is about the same as the scoping estimate (6 to 11 weeks); what changes is that skewstone.com is in after stage 7 rather than after everything.
 
@@ -78,11 +78,11 @@ Stages 4 and 5 can run in parallel once stage 3 lands. Total is about the same a
 - **Scope:** provisioning in the order in the scoping doc (reserve slug, create files, migrate, copy template, built-in domain and first admin, publish empty release, flip to active, sweep stuck ones). Builder URLs move under `/s/<slug>/…` with the old URLs as aliases to site #1. `useSite()` and a header switcher list the sites the person is a member of (all sites for a platform operator); a "choose a site" page when none is chosen; switching keeps the person on the same screen where it exists.
 - **Acceptance:** gate tests 1 (rest), 9, 10 and 11, and the Playwright spec (gate 12): one login, two sites, the switcher, role-limited UI per site, two tabs on two sites do not cross.
 
-### Stage 7: migrate skewstone.com off the second install on CT 119
+### Stage 7: migrate skewstone.com off the second install on the internal host
 
-1. `scripts/site.ts import --from <dir>` (site file, media, published releases) on a **copy** of the CT 119 data, never the live directory: creates a v2 site with a new slug, copies files, rewrites `site_id` if the id is already taken, merges users into `install.db.identities` by email (an existing identity keeps its password), re-encrypts stored secrets from the source install's key to this install's key (the source key is read from an env var or a file the operator points at, never printed or stored), and keeps agent tokens (they live in the site file).
+1. `scripts/site.ts import --from <dir>` (site file, media, published releases) on a **copy** of the internal host's data, never the live directory: creates a v2 site with a new slug, copies files, rewrites `site_id` if the id is already taken, merges users into `install.db.identities` by email (an existing identity keeps its password), re-encrypts stored secrets from the source install's key to this install's key (the source key is read from an env var or a file the operator points at, never printed or stored), and keeps agent tokens (they live in the site file).
 2. Acceptance: an import test from a fixture standalone install (content tables hash identically except `site_id`; secrets decrypt with the new key; a token from the old install works on the new site's gateway path; re-running is refused or a no-op).
-3. Cutover, each step with Spencer's OK: import on CT 119's internal install, publish site #2, point `publish-marketing.sh` at site #2's release, compare the published tree with the old one, then stop `skewstone-www` (keep its data for a soak period before removal). No DNS or tunnel change is needed while the edge still serves the copied release.
+3. Cutover, each step with Spencer's OK: import on the internal install, publish site #2, point `publish-marketing.sh` at site #2's release, compare the published tree with the old one, then stop `skewstone-www` (keep its data for a soak period before removal). No DNS or tunnel change is needed while the edge still serves the copied release.
 
 ### Stage 8: domains UI, demo as a site, contract
 
@@ -99,7 +99,7 @@ Stages 4 and 5 can run in parallel once stage 3 lands. Total is about the same a
 - **Builder URL shape (0021 open question 1): resolved 3 Dec 2026.** Spencer chose one builder hostname with the site in the path (`/s/<slug>`), which unblocks stage 6. Note: `/s/` is also the preview-link prefix, served only on the preview host; the builder host's nginx refuses `/s/` today, so going live needs that rule changed (see the go-live list in the stage 6 PR).
 - **Secrets are encrypted with one install key** (`SITEBUILDER_SECRET_KEY`). Two installs means two keys, so stage 7 must re-encrypt. Per-site keys are not proposed; one install key stays simpler.
 - **The process-wide demo path** (AsyncLocalStorage sandboxes) overlaps the runtime work in stage 2. Stage 2 keeps it working as is; stage 8 retires it.
-- **Two builders on CT 119 until stage 7** (ADR 0024) remain fine at about 90 MB each.
+- **Two builders on the internal host until stage 7** (ADR 0024) remain fine at about 90 MB each.
 
 ## Consequences
 

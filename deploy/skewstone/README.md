@@ -1,10 +1,10 @@
-# Skewstone demo host (CT 117)
+# Skewstone demo host
 
-This bundle is the demo builder and its local nginx role ports. Public marketing, docs, plugins and showcase are served from CT 119, not from here. The Cloudflare tunnels were retired on 5 Dec 2026; traffic arrives as proxied A records (demo, demo-admin and riverside to 5.135.204.33; everything else to 51.77.102.107 on CT 119). This bundle does not create DNS records or publish plugin packages.
+This bundle is the demo builder and its local nginx role ports. Public marketing, docs, plugins and showcase are served from the public marketing host, not from here. The Cloudflare tunnels were retired on 5 Dec 2026; traffic arrives as proxied A records (demo, demo-admin and riverside to the demo host; everything else to the public marketing host). This bundle does not create DNS records or publish plugin packages.
 
 | Host | Port | What it serves |
 | --- | --- | --- |
-| demo.skewstone.com, riverside.skewstone.com | 8084 | The two published demo sites (Lumenvale Group, Riverside), from nginx, not from Node. The Host picks the site through `/etc/nginx/skewstone-demo-{site,media}.map`. Reached publicly via `skewstone-demo-public.conf` on 5.135.204.33 |
+| demo.skewstone.com, riverside.skewstone.com | 8084 | The two published demo sites (Lumenvale Group, Riverside), from nginx, not from Node. The Host picks the site through `/etc/nginx/skewstone-demo-{site,media}.map`. Reached publicly via `skewstone-demo-public.conf` on the demo host's public address |
 | demo-admin.skewstone.com | 8085 | The builder, proxied to `127.0.0.1:3000`. `/agent/` answers 404 |
 | (private) tailnet only | 127.0.0.1:8086 | The demo agent door: only `/agent/`, published with `tailscale serve`, never on the public NIC ([ADR 0023](../../docs/decisions/0023-demo-agent-door.md)) |
 
@@ -45,7 +45,10 @@ Copy `docker-compose.yml` and `.env` to `/srv/skewstone` for the timer. Install 
 The demo moves only for big releases, from an annotated `vX.Y.Z` tag, never from a branch:
 
 ```bash
-DEMO_HOST_CMD='ssh pve-gra pct exec 117 --' deploy/skewstone/deploy-demo.sh v0.2.0
+# Reach the demo host through a Proxmox node (both must be set; there is no default):
+PVE=<proxmox-host> DEMO_CT=<container-id> deploy/skewstone/deploy-demo.sh v0.2.0
+# Or pass a command prefix:
+DEMO_HOST_CMD='ssh <proxmox-host> pct exec <container-id> --' deploy/skewstone/deploy-demo.sh v0.2.0
 ```
 
 It backs up first (`/root/backup-demo-pre-<tag>-<stamp>`: image tag `sitebuilder:rollback-<stamp>`, `golden.tar`, nginx config and maps, compose file), builds the image from the tag on the host, builds the golden snapshot in that image with the signed packages from `/srv/skewstone/plugins`, writes the host maps and checks `nginx -t`, then swaps golden and image, moves old sandboxes to `sandboxes.prev-<stamp>`, restarts the builder and reloads nginx. The previous golden stays as `golden.prev-<stamp>`.

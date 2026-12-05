@@ -13,7 +13,7 @@ import { emptyPageDoc, type PageDoc } from '../../shared/page'
 const shots = process.env.E2E_SHOTS_DIR ?? join(tmpdir(), 'sitebuilder-e2e-shots')
 const PAPER = 'rgb(255, 250, 243)'
 const ACCENT = 'rgb(181, 71, 29)'
-const MESSAGE = 'Report an ill or injured animal in Udaipur'
+const MESSAGE = 'Report an ill or injured animal'
 
 const LOGO = 'logo'
 const HERO = 'hero'
@@ -41,9 +41,9 @@ function group(id: string, label: string, links: string[], tiles: Tile[]) {
 const menu: MenuDoc = {
   schemaVersion: 1,
   items: [
-    group('b_aboutus', 'About us', ['Our values and mission', 'History of AAU', 'Meet the team', 'FAQs', 'Financial information'], [
+    group('b_aboutus', 'About us', ['Our values and mission', 'Our history', 'Meet the team', 'FAQs', 'Financial information'], [
       { id: 'b_avalues', label: 'Our values and mission', image: 'm-c2' },
-      { id: 'b_ahistory', label: 'History of AAU', image: 'm-g1' },
+      { id: 'b_ahistory', label: 'Our history', image: 'm-g1' },
       { id: 'b_ateam', label: 'Meet the team', image: 'm-g5' },
     ]),
     group('b_whatwedo', 'What we do', ['Rescue', 'Hospital and medical care', 'Street dog sterilization and rabies vaccination program', 'Sanctuary', 'Outreach and education', 'Cruelty response'], [
@@ -53,7 +53,7 @@ const menu: MenuDoc = {
       { id: 'b_wwsanct', label: 'Sanctuary', image: 'm-c3' },
       { id: 'b_wwoutre', label: 'Outreach and education', image: 'm-g3' },
     ]),
-    group('b_howtohelp', 'How to help', ['Donate', 'Volunteer', 'Sponsor', 'Adopt', 'Shop Animal Aid', 'Memorialize a pet', 'Create a legacy', 'Donate stock or cryptocurrency'], [
+    group('b_howtohelp', 'How to help', ['Donate', 'Volunteer', 'Sponsor', 'Adopt', 'Shop', 'Memorialize a pet', 'Create a legacy', 'Donate stock or cryptocurrency'], [
       { id: 'b_htdonate', label: 'Donate', image: 'm-c4' },
       { id: 'b_htvol', label: 'Volunteer', image: 'm-g5' },
       { id: 'b_htspons', label: 'Sponsor', image: 'm-c5' },
@@ -109,7 +109,7 @@ function site(withBanner: boolean): SiteRenderContext {
     cta: { label: 'Donate', target: { type: 'url', url: 'https://example.org/donate' }, icon: 'heart' },
   }
   return {
-    name: 'Animal Aid Unlimited',
+    name: 'Example Charity',
     origin: 'https://example.org',
     titlePattern: '{page} | {site}',
     allowIndexing: true,

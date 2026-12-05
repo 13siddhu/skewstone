@@ -210,7 +210,7 @@ describe('set_footer', () => {
       links_title: 'More',
       links_menu_key: 'main',
       legal_menu_key: 'main',
-      legal_text: '© 2026 Animal Aid',
+      legal_text: '© 2026 Example Charity',
       reason: REASON,
     })
     expect(r.result.changed).toEqual(['layout', 'tagline', 'linksMenuKey', 'legalMenuKey', 'contactTitle', 'linksTitle', 'legalText'])
@@ -221,12 +221,12 @@ describe('set_footer', () => {
       linksTitle: 'More',
       linksMenuKey: 'main',
       legalMenuKey: 'main',
-      legalText: '© 2026 Animal Aid',
+      legalText: '© 2026 Example Charity',
       contact: { email: 'old@example.org' },
     })
     const later = call(w, 'set_footer', { charity_number: '12345', change_id: r.change.id, reason: REASON })
     expect(later.result.changed).toEqual(['charityNumber'])
-    expect(later.result.footer_now).toMatchObject({ layout: 'columns', linksMenuKey: 'main', legalMenuKey: 'main', legalText: '© 2026 Animal Aid', charityNumber: '12345', contact: { email: 'old@example.org' } })
+    expect(later.result.footer_now).toMatchObject({ layout: 'columns', linksMenuKey: 'main', legalMenuKey: 'main', legalText: '© 2026 Example Charity', charityNumber: '12345', contact: { email: 'old@example.org' } })
     expect(await code(() => call(w, 'set_footer', { links_menu_key: 'no-such-menu', reason: REASON }))).toBe('validation_failed')
     expect(await code(() => call(w, 'set_footer', { legal_menu_key: 'no-such-menu', reason: REASON }))).toBe('validation_failed')
     expect(call(w, 'get_site_part', { kind: 'footer' }).document).toMatchObject({ linksMenuKey: 'main', legalMenuKey: 'main' })

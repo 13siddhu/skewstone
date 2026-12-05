@@ -59,7 +59,7 @@ Progress (17 November 2026): M1 is complete for the backend, the remaining AI to
 
 ## Phase 5: First pilot, a demo site (about 4 weeks)
 
-The first pilot is a demo of a charity website (Animal Aid Unlimited), built to show what the approach can do:
+The first pilot is a demo of a charity website, built to show what the approach can do:
 
 - **Two or three alternative designs** of the whole site, built from the same content with different themes (see [11-theming.md](11-theming.md)), so people can compare and pick a favourite.
 - Real content (stories, photos, video) from the charity's existing material.

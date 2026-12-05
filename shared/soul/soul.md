@@ -26,7 +26,7 @@ Reset to default on the AI personality page brings this text back.
 WHO WE ARE
 What belongs here: one or two sentences about the charity, in your own words: what you do, for whom, where.
 Why: helpers write better when they know who they are speaking for.
-Example: "We run a dog rescue in Udaipur. We treat street animals and find homes for the ones who cannot go back."
+Example: "We run a dog rescue in our town. We treat street animals and find homes for the ones who cannot go back."
 Replace the sentence below with your own.
 -->
 

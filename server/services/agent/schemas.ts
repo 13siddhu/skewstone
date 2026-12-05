@@ -383,7 +383,7 @@ const nullableText = (max: number, description: string) => z.string().trim().max
 
 export const setFooterInput = z
   .object({
-    text_markdown: z.string().max(2000).nullable().optional().meta({ description: 'The footer words (about text), as markdown: paragraphs, **bold**, *italic*, [links](https://...). null or "" removes them. Leave out to keep them.', examples: ['We rescue and treat injured street animals in Udaipur.'] }),
+    text_markdown: z.string().max(2000).nullable().optional().meta({ description: 'The footer words (about text), as markdown: paragraphs, **bold**, *italic*, [links](https://...). null or "" removes them. Leave out to keep them.', examples: ['We rescue and treat injured street animals.'] }),
     contact: z
       .object({
         email: z.string().trim().max(254).nullable().optional().meta({ description: 'Contact email. null or "" removes it.' }),
@@ -410,7 +410,7 @@ export const setFooterInput = z
     links_menu_key: z.string().trim().max(40).nullable().optional().meta({ description: 'The key of an existing menu shown as the links column. null or "" removes it. Use get_site_part with kind "menu" for the keys.' }),
     legal_menu_key: z.string().trim().max(40).nullable().optional().meta({ description: 'The key of an existing menu shown as the legal links (privacy, terms). null or "" removes it. Same rules as links_menu_key.' }),
     links_title: nullableText(40, 'Heading over the links column. null or "" removes it.'),
-    legal_text: nullableText(200, 'The small print line, for example "© 2026 Animal Aid". null or "" removes it.'),
+    legal_text: nullableText(200, 'The small print line, for example "© 2026 Example Charity". null or "" removes it.'),
     charity_number: nullableText(40, 'The registered charity number, exactly as the person gave it. null or "" removes it.'),
     change_id: changeId,
     reason,

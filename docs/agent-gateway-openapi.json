@@ -3851,7 +3851,7 @@
                   "text_markdown": {
                     "description": "The footer words (about text), as markdown: paragraphs, **bold**, *italic*, [links](https://...). null or \"\" removes them. Leave out to keep them.",
                     "examples": [
-                      "We rescue and treat injured street animals in Udaipur."
+                      "We rescue and treat injured street animals."
                     ],
                     "anyOf": [
                       {
@@ -4033,7 +4033,7 @@
                     ]
                   },
                   "legal_text": {
-                    "description": "The small print line, for example \"© 2026 Animal Aid\". null or \"\" removes it.",
+                    "description": "The small print line, for example \"© 2026 Example Charity\". null or \"\" removes it.",
                     "anyOf": [
                       {
                         "type": "string",

@@ -35,7 +35,7 @@ async function renderHtml(): Promise<string> {
       type: 'ImpactTiers',
       v: 1,
       props: {
-        eyebrow: 'Udaipur, India',
+        eyebrow: 'Our town',
         heading: 'How your gift is spent',
         intro: 'Every gift reaches a street animal in need. Pick an amount to see what it could help provide.',
         layout: 'picker',

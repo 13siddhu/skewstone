@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
-# Deploy unkn0wn1/skewstone (origin/main or a ref) to the skewstone-www install on CT 119 (the skewstone.com rebuild).
-# Tailnet only (tailscale serve: admin :8447, site :8448). Never touches CT 117/118,
+# Deploy unkn0wn1/skewstone (origin/main or a ref) to the skewstone-www install (the skewstone.com rebuild).
+# Tailnet only (tailscale serve: admin :8447, site :8448). Never touches the demo or showcase hosts,
 # the skewstone-internal project, Cloudflare or DNS. Backs up the DB before every deploy.
-#   ./deploy.sh [ref]     default origin/main      Env: PVE (ssh host of the Proxmox node, default pve-gra), CT (119)
+#   ./deploy.sh [ref]     default origin/main
+#   Env: PVE (ssh host of the Proxmox node) and CT (container id) are required; there is no default.
 set -euo pipefail
-PVE=${PVE:-pve-gra}; CT=${CT:-119}
+: "${PVE:?Set PVE to the Proxmox SSH host}"
+: "${CT:?Set CT to the destination container id}"
 REPO=${REPO:-$(git -C "$(dirname "$0")" rev-parse --show-toplevel)}
 REF=${1:-origin/main}
 git -C "$REPO" fetch -q origin
@@ -31,4 +33,4 @@ docker compose ps --format '{{.Name}} {{.Image}} {{.Status}}'
 ls -dt /opt/skewstone-www/src-* | tail -n +3 | xargs -r rm -rf
 docker images --format '{{.Repository}}:{{.Tag}}' | grep '^skewstone-www:' | grep -v ":$SHA\$" | grep -v ":\$PREV\$" | xargs -r docker rmi -f >/dev/null 2>&1 || true
 REMOTE
-echo "deployed $SHA to CT 119 (skewstone-www)"
+echo "deployed $SHA to CT $CT (skewstone-www)"

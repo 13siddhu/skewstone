@@ -16,7 +16,7 @@ Roles move into install.db, and every install gets one.
 - **Builder:** the live-site link uses the site's primary address from install.db (a confirmed custom domain, otherwise
   the built-in one).
 - **Public demo:** goldens and sandboxes carry install.db; the visitor is still operator of both demo sites. The demo
-  host no longer serves the tunnel-only marketing, docs and plugins vhosts (those live on CT 119).
+  host no longer serves the tunnel-only marketing, docs and plugins vhosts (those live on the public marketing host).
 
 ## v0.1.2 (2026-12-05)
 

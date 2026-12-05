@@ -473,7 +473,7 @@ describe('mega menu photo tiles', () => {
   })
 
   it('puts the banner message and a second Donate in the phone drawer only', async () => {
-    const message = 'Report an ill or injured animal in Udaipur'
+    const message = 'Report an ill or injured animal'
     const withLink = await render({
       header: { id: 'sp_header', doc: header({ style: 'mega', cta: { label: 'Donate', target: { type: 'url', url: 'https://example.org/donate' }, icon: 'heart' } }) },
       banner: {

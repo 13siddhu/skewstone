@@ -3,7 +3,7 @@
 **Type:** how-to. How to switch several sites on for an install, step by step, with a rollback for each step. What the
 flags do is in [16-operations.md](../16-operations.md#multisite).
 
-The internal install on CT 119 went through these steps on 3 Dec 2026, with the owner's approval for each step that
+The internal install went through these steps on 3 Dec 2026, with the owner's approval for each step that
 touches DNS or the tunnel. Do the same on any other install: take each step alone, and check before the next. All of it is off by
 default. Paths assume the standard compose install (`deploy/docker-compose.yml`), with `install.db` at
 `/var/lib/sitebuilder/data/install.db` in the container. New sites then live in `<data>/sites/<id>/`.
@@ -28,7 +28,7 @@ unreachable.
    builder, exactly as `location /` does. Builder pages for other sites are at `/s/<slug>/…`. Leave the preview host's
    `/s/` block alone (preview links use that prefix, on the preview host only). The builder host must keep overwriting
    `x-skewstone-surface` (it does today). The shipped template still answers 404 on `/s/`, so an install that turns
-   multisite on has to make this change itself. CT 119 does it with a small idempotent patch that its deploy script runs after copying the template.
+   multisite on has to make this change itself. The internal install does it with a small idempotent patch that its deploy script runs after copying the template.
 2. Create `<data>/edge` and generate the edge config once. After that the builder keeps it in step with install.db
    (at start, every 10 seconds and straight after a site is created; off with `SITEBUILDER_EDGE_SYNC=0`), and the nginx
    entrypoint reloads after `nginx -t` passes. To run it by hand:
@@ -44,14 +44,14 @@ unreachable.
 
 ## 3. DNS and tunnel (Cloudflare, only with explicit approval)
 - For `<slug>.skewstone.com` built-in addresses: a proxied wildcard `*.skewstone.com` CNAME to the existing tunnel, and
-  a matching `*.skewstone.com` ingress rule in cloudflared pointing at the install's nginx. CT 119 uses exactly this.
+  a matching `*.skewstone.com` ingress rule in cloudflared pointing at the install's nginx. The internal install uses exactly this.
   Without it, sites are reachable in the builder only, and get published with custom domains later.
 - Rollback: delete the wildcard record and the ingress rule.
 - `skewstone.com` and `www` stay as they are ([ADR 0024](../decisions/0024-skewstone-com-own-install.md), served from their own install until stage 7).
 
 ## 4. The edge and static hosts
-- CT 117 (edge, skewstone.com marketing copy): no change unless step 3 routes the wildcard through it.
-- CT 118: no change expected (confirm before going live).
+- The public edge (skewstone.com marketing copy): no change unless step 3 routes the wildcard through it.
+- The showcase host: no change expected (confirm before going live).
 
 ## 5. Smoke test after go-live
 Sign in once, create a site as a platform operator (Settings, Sites, or `POST /api/v1/sites`), switch to it with the site

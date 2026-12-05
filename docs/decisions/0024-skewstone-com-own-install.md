@@ -16,7 +16,7 @@ provisioning): 5 to 11 engineer-weeks by the scoping estimate.
 
 ## Decision
 
-Run skewstone.com as a **second Skewstone install on the same host** as the internal install (CT 119): its own
+Run skewstone.com as a **second Skewstone install on the same host** as the internal install: its own
 Compose project (`skewstone-www`), directory, `.env` and secret key, database, media, published tree, users, agent
 tokens and plugins, on its own loopback port, routed by the host's nginx. It uses the same image as the other
 install, built from `main`.
@@ -47,6 +47,6 @@ install, built from `main`.
 
 ## Go-live (3 Dec 2026)
 
-The install runs on CT 119 (`deploy/skewstone-www/`). `publish-marketing.sh` copies its published release and media
-renditions to `/srv/skewstone/marketing` on CT 117, which the existing tunnel already serves as skewstone.com, so no
+The install runs on the same host as the internal builder (`deploy/skewstone-www/`). `publish-marketing.sh` copies its published release and media
+renditions to `/srv/skewstone/marketing` on the public edge, which already serves skewstone.com, so no
 Cloudflare or DNS change was needed. The old hand-written page in `site/marketing/` was retired.

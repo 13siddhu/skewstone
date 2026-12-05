@@ -96,8 +96,8 @@ describe('skewstone nginx', () => {
     // OnUnitActiveSec alone never fires until the service has run once
     expect(timer).toMatch(/^On(Boot|Active)Sec=/m)
     expect(ingress).toContain('retired')
-    expect(ingress).toContain('5.135.204.33')
-    expect(ingress).toContain('51.77.102.107')
+    expect(ingress).toContain('203.0.113.10')
+    expect(ingress).toContain('203.0.113.20')
     expect(ingress).not.toContain('tunnel:')
     expect(ingress).not.toContain('credentials')
   })

@@ -19,16 +19,16 @@ describe('badge HTML sanitiser', () => {
     const snippet = `
       <div id="TA_rated696" class="TA_rated">
         <ul id="test" class="TA_links">
-          <li><a target="_blank" href="https://www.tripadvisor.in/Attraction_Review-g297672-d12501287-Reviews-Animal_Aid_Unlimited-Udaipur_Udaipur_District_Rajasthan.html"><img src="https://static.tacdn.com/img2/brand_refresh/Tripadvisor_lockup_horizontal_registered.png" alt="TripAdvisor"></a></li>
+          <li><a target="_blank" href="https://www.tripadvisor.in/Attraction_Review-g000000-d00000000-Reviews-Example_Attraction-Example_City.html"><img src="https://static.tacdn.com/img2/brand_refresh/Tripadvisor_lockup_horizontal_registered.png" alt="TripAdvisor"></a></li>
         </ul>
       </div>
-      <script async src="https://www.jscache.com/wejs?wtype=rated&uniq=696&locationId=12501287&lang=en_IN"></script>
+      <script async src="https://www.jscache.com/wejs?wtype=rated&uniq=696&locationId=00000000&lang=en_IN"></script>
       <script>document.cookie</script>
     `
     const kept = sanitizeBadgeHtml(snippet)
     expect(kept.html).toContain('id="TA_rated696"')
-    expect(kept.html).toContain('https://www.jscache.com/wejs?wtype=rated&amp;uniq=696&amp;locationId=12501287&amp;lang=en_IN')
-    expect(kept.html).toContain('<script src="https://www.jscache.com/wejs?wtype=rated&amp;uniq=696&amp;locationId=12501287&amp;lang=en_IN" async></script>')
+    expect(kept.html).toContain('https://www.jscache.com/wejs?wtype=rated&amp;uniq=696&amp;locationId=00000000&amp;lang=en_IN')
+    expect(kept.html).toContain('<script src="https://www.jscache.com/wejs?wtype=rated&amp;uniq=696&amp;locationId=00000000&amp;lang=en_IN" async></script>')
     expect(kept.html).not.toContain('document.cookie')
     expect(kept.scriptSrcs[0]).toContain('www.jscache.com/wejs')
     expect(kept.imgSrcs[0]).toContain('static.tacdn.com')

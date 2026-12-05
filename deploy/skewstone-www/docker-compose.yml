@@ -1,4 +1,4 @@
-# skewstone.com as its own Skewstone install on CT 119, beside skewstone-internal (ADR 0024: a second install on the
+# skewstone.com as its own Skewstone install, beside skewstone-internal (ADR 0024: a second install on the
 # same host until multisite phase 5). Own DB, media, published files, users, tokens and plugins. Tailnet only.
 # Image is built by deploy-www.sh from the box; SKEWSTONE_IMAGE pins the revision.
 name: skewstone-www

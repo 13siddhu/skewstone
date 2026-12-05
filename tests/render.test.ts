@@ -634,7 +634,7 @@ http {
   })
 
   it('renders grouped trust marks, opens CSP for a TripAdvisor badge script, and keeps logos quiet', async () => {
-    const badge = '<div id="TA_rated696" class="TA_rated"><ul class="TA_links"><li><a href="https://www.tripadvisor.in/Attraction_Review-g297672-d12501287-Reviews-Animal_Aid_Unlimited-Udaipur_Udaipur_District_Rajasthan.html"><img src="https://static.tacdn.com/img2/brand_refresh/Tripadvisor_lockup_horizontal_registered.png" alt="TripAdvisor"></a></li></ul></div><script async src="https://www.jscache.com/wejs?wtype=rated&uniq=696&locationId=12501287"></script>'
+    const badge = '<div id="TA_rated696" class="TA_rated"><ul class="TA_links"><li><a href="https://www.tripadvisor.in/Attraction_Review-g000000-d00000000-Reviews-Example_Attraction-Example_City.html"><img src="https://static.tacdn.com/img2/brand_refresh/Tripadvisor_lockup_horizontal_registered.png" alt="TripAdvisor"></a></li></ul></div><script async src="https://www.jscache.com/wejs?wtype=rated&uniq=696&locationId=00000000"></script>'
     const doc = emptyPageDoc('Trust')
     doc.blocks = [
       {

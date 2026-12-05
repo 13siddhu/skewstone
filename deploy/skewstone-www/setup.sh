@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One-off: create /srv/skewstone-www on CT 119. Backs up host config first. Never prints secrets.
+# One-off: create /srv/skewstone-www on the www host. Backs up host config first. Never prints secrets.
 set -euo pipefail
 TS=$(date +%Y%m%d-%H%M%S)
 B=/root/backup-pre-www-$TS; mkdir -p $B
@@ -14,7 +14,7 @@ cp /tmp/www/docker-compose.yml .
 cp /srv/skewstone-internal/deploy/* deploy/
 if [ ! -f .env ]; then
   umask 077
-  { echo "# skewstone-www on CT 119: skewstone.com rebuild. Tailnet only. No Cloudflare."
+  { echo "# skewstone-www: skewstone.com rebuild. Tailnet only. No Cloudflare."
     echo "SITEBUILDER_SECRET_KEY=$(openssl rand -base64 32)"
     echo "SITEBUILDER_ORIGIN=${WWW_ORIGIN:?set WWW_ORIGIN, the https address of the admin port on your tailnet}"
     echo "PUBLIC_HOST=site.skewstone-www"

@@ -68,7 +68,8 @@ function siteBlock(site: SiteRow, primary: string, redirects: string[], paths: {
 ${indent(headers, 2)}
 
   location / {
-    try_files $uri $uri/ $uri/index.html =404;
+    # Pages publish as /about/index.html and link as /about: serve that path directly, no slash redirect.
+    try_files $uri $uri/index.html $uri/ =404;
   }
 
   location ~* ^/media/(.+\\.svg)$ {

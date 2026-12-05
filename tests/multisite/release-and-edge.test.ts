@@ -114,6 +114,12 @@ describe('gate test 6 (edge half): generated nginx config', () => {
     expect(conf).toContain(`default "${A}:shell";`)
   })
 
+  it('serves a page at its clean URL (/about from /about/index.html) without a trailing-slash redirect', () => {
+    const conf = renderSitesConf(twoSites(), { sitesRoot: '/srv/sites' })
+    expect(conf).toContain('try_files $uri $uri/index.html $uri/ =404;')
+    expect(conf).not.toContain('try_files $uri $uri/ $uri/index.html =404;')
+  })
+
   it('sends non-primary domains a 301 to the primary and leaves pending domains out', () => {
     const conf = renderSitesConf(twoSites(), { sitesRoot: '/srv/sites' })
     expect(conf).toMatch(/server_name alpha\.skewstone\.com;\n  return 301 https:\/\/www\.alpha\.org\$request_uri;/)

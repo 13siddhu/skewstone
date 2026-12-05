@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { auditEvents } from '../../server/db/schema'
 import { authenticateAgent, createAgentToken } from '../../server/services/agent/tokens'
 import { syncInstallFromSite } from '../../server/services/multisite/phase1'
-import { enableRolesFromInstall, principalOnSite, resolveActor, rolesFromInstallEnabled, setPrincipalSource } from '../../server/services/multisite/principal'
+import { principalOnSite, resolveActor } from '../../server/services/multisite/principal'
 import { inviteUser, updateUser } from '../../server/services/users'
 import { can, canOnSite, ROLES } from '../../shared/roles'
 import { setup } from '../helpers'
@@ -15,7 +15,6 @@ import { setup } from '../helpers'
 const B = 'site_BBBBBBBBBBBBBBBBBBBBBBBBBB'
 const installs: Database.Database[] = []
 afterEach(() => {
-  setPrincipalSource(null)
   for (const db of installs.splice(0)) db.close()
 })
 
@@ -86,27 +85,22 @@ describe('gate test 2: roles by membership from install.db', () => {
 })
 
 describe('the switch: resolveActor and the mirror', () => {
-  it('is off by default and reads the site file row', () => {
+  it('reads the role from install.db', () => {
     const w = world()
-    expect(rolesFromInstallEnabled({})).toBe(false)
-    expect(rolesFromInstallEnabled({ SITEBUILDER_ROLES_FROM_INSTALL: '1' })).toBe(false)
-    expect(rolesFromInstallEnabled({ SITEBUILDER_ROLES_FROM_INSTALL: '1', SITEBUILDER_INSTALL_DB: '/x/install.db' })).toBe(true)
-    expect(resolveActor(w.ctx, { id: w.editor.id, role: 'editor', isOperator: false })).toMatchObject({ role: 'editor' })
+    expect(resolveActor(w.ctx, { id: w.editor.id })).toMatchObject({ role: 'editor' })
   })
 
-  it('when on, the role comes from install.db, not the site row', () => {
+  it('install.db is the authority, not the site row', () => {
     const w = world()
-    enableRolesFromInstall(w.install, w.A)
     w.install.prepare('UPDATE memberships SET role = ? WHERE identity_id = ? AND site_id = ?').run('admin', w.editor.id, w.A)
-    expect(resolveActor(w.ctx, { id: w.editor.id, role: 'editor', isOperator: false })).toMatchObject({ role: 'admin' })
+    expect(resolveActor(w.ctx, { id: w.editor.id })).toMatchObject({ role: 'admin' })
     w.install.prepare("UPDATE memberships SET status = 'removed' WHERE identity_id = ? AND site_id = ?").run(w.editor.id, w.A)
-    expect(resolveActor(w.ctx, { id: w.editor.id, role: 'editor', isOperator: false })).toBeNull()
+    expect(resolveActor(w.ctx, { id: w.editor.id })).toBeNull()
   })
 
   it('mirrors a role change and a new person into install.db straight away, without touching site B', () => {
     const w = world()
     w.member(w.editor.id, B, 'publisher')
-    enableRolesFromInstall(w.install, w.A)
     updateUser(w.ctx, w.admin, w.editor.id, { role: 'admin' })
     expect(principalOnSite(w.install, w.editor.id, w.A)).toMatchObject({ role: 'admin' })
     expect(principalOnSite(w.install, w.editor.id, B)).toMatchObject({ role: 'publisher' })
@@ -117,7 +111,6 @@ describe('the switch: resolveActor and the mirror', () => {
 
   it('gate test 7 (one-site part): a token acts with its owner role from install.db and stops when the membership is removed', () => {
     const w = world()
-    enableRolesFromInstall(w.install, w.A)
     const made = createAgentToken(w.ctx, w.admin, { name: 'agent', access: 'draft', ownerUserId: w.publisher.id })
     expect(authenticateAgent(w.ctx, made.secret, null).actor.role).toBe('publisher')
     w.install.prepare('UPDATE memberships SET role = ? WHERE identity_id = ? AND site_id = ?').run('editor', w.publisher.id, w.A)

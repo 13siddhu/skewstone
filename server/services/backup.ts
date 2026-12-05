@@ -17,6 +17,7 @@ import { enqueueJob, type Job, type JobHandler } from './jobs'
 import { mediaPaths } from './media'
 import { notify } from './notify'
 import { s3ConfigFromEnv, s3Delete, s3Get, s3List, s3Put, type S3Config, type S3Object } from './s3'
+import { accessOf } from './people-access'
 
 export const BACKUP_FORMAT = 1
 export const BACKUP_FILE_SUFFIX = '.sbk'
@@ -306,9 +307,10 @@ export function operatorsToNotify(ctx: ServiceCtx): string[] {
   return ctx.db
     .select({ id: users.id })
     .from(users)
-    .where(and(eq(users.siteId, ctx.siteId), eq(users.status, 'active'), eq(users.isOperator, true)))
+    .where(and(eq(users.siteId, ctx.siteId), eq(users.status, 'active')))
     .all()
     .map((u) => u.id)
+    .filter((id) => accessOf(ctx, id)?.isOperator === true)
 }
 
 export function createBackupHandler(opts: { mediaDir: () => string; store?: BackupStore | null; getStore?: () => BackupStore | null; appVersion?: string }): JobHandler {

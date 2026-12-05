@@ -6,7 +6,7 @@ import { checkInstallLogin } from '../../server/services/multisite/install-sessi
 import { acceptSiteInvite } from '../../server/services/multisite/invites'
 import { linkInstall } from '../../server/services/install-db'
 import { openInstallDb, syncInstallFromSite } from '../../server/services/multisite/phase1'
-import { enableRolesFromInstall, notifyUsersChanged, principalOnSite, setPrincipalSource } from '../../server/services/multisite/principal'
+import { notifyUsersChanged, principalOnSite } from '../../server/services/multisite/principal'
 import { provisionSite } from '../../server/services/multisite/sites'
 import { setMultisite } from '../../server/services/multisite/state'
 import { inviteAndNotify } from '../../server/services/site-admin'
@@ -34,13 +34,11 @@ beforeEach(() => {
   setDbHandle(f.handle, f.path)
   const legacy = new SiteRuntime(f.ctx.siteId, { root: f.dir, db: f.path, media: join(f.dir, 'media') }, f.handle, createDefaultRegistry())
   pool = new SitePool({ cap: 8, dataRoot: f.dir, migrations: loadMigrationsFromDir, install, legacy: () => legacy })
-  enableRolesFromInstall(install, f.ctx.siteId)
   setMultisite({ install, pool, dataRoot: f.dir, legacySiteId: f.ctx.siteId, rootDomain: 'skewstone.com' })
 })
 
 afterEach(() => {
   setMultisite(null)
-  setPrincipalSource(null)
   install.close()
   f.close()
   process.env = { ...env }

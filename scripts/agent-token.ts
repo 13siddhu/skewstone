@@ -12,8 +12,9 @@
 //   SITEBUILDER_DB_PATH   database file (default .data/sitebuilder.db)
 import { readFileSync } from 'node:fs'
 import { eq } from 'drizzle-orm'
+import { actorFor } from '../server/services/multisite/principal'
 import { openSiteWithInstall } from '../server/services/install-db'
-import { actorOf, can } from '../shared/roles'
+import { can } from '../shared/roles'
 import { loadMigrationsFromDir } from '../server/db/migrations-fs'
 import { users } from '../server/db/schema'
 import type { ActingAs, ServiceCtx } from '../server/services/context'
@@ -50,8 +51,9 @@ const ctx: ServiceCtx = { db, siteId: siteId!, registry: createDefaultRegistry()
 
 const adminEmail = (arg('--admin') ?? process.env.SEED_ADMIN_EMAIL ?? 'admin@example.org').toLowerCase()
 const adminRow = db.select().from(users).where(eq(users.email, adminEmail)).get()
-if (!adminRow || !can(adminRow, 'users.manage')) fail(`No admin with the email ${adminEmail}. Pass --admin you@example.org.`)
-const admin: ActingAs = actorOf(adminRow!)
+const adminActor = adminRow ? actorFor(ctx, adminRow.id) : null
+if (!adminActor || !can(adminActor, 'users.manage')) fail(`No admin with the email ${adminEmail}. Pass --admin you@example.org.`)
+const admin: ActingAs = adminActor!
 
 if (command === 'create') {
   const name = arg('--name') ?? fail('Give --name "Claude, emergencies".')

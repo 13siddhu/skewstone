@@ -10,6 +10,10 @@ import { accessOf } from '../server/services/people-access'
 import { createSite } from '../server/services/site'
 import { updateUser } from '../server/services/users'
 import { createDefaultRegistry } from '../shared/blocks/registry'
+import { operatorsToNotify } from '../server/services/backup'
+import { usersWithRoles } from '../server/services/notify'
+import { resolveActor } from '../server/services/multisite/principal'
+import { listUsers } from '../server/services/site-admin'
 import { setup } from './helpers'
 
 const dirs: string[] = []
@@ -33,7 +37,7 @@ describe('install.db on every install', () => {
     updateUser(ctx, admin, editor.id, { role: 'publisher' })
     expect(accessOf(ctx, editor.id)?.role).toBe('publisher')
     updateUser(ctx, admin, editor.id, { status: 'deactivated' })
-    expect(accessOf(ctx, editor.id)?.role).toBe('none')
+    expect(accessOf(ctx, editor.id)?.role).toBe('publisher')
     const m = installOf(ctx).prepare('SELECT status FROM memberships WHERE identity_id = ?').get(editor.id) as { status: string }
     expect(m.status).toBe('removed')
   })
@@ -67,5 +71,20 @@ describe('install.db on every install', () => {
     syncLegacySite(sqlite, install)
     expect(accessOf(ctx, editor.id)?.role).toBe('admin')
     expect(accessOf(ctx, 'user_legacyonly')?.role).toBe('publisher')
+  })
+
+  it('reads roles from install.db: the people list, notifications, operators and sign-in all follow it', () => {
+    const { ctx, admin, editor, install } = setup()
+    install.prepare('UPDATE memberships SET role = ? WHERE identity_id = ?').run('publisher', editor.id)
+    install.prepare('UPDATE identities SET platform_operator = 1 WHERE id = ?').run(editor.id)
+    const row = listUsers(ctx, admin).items.find((u) => u.id === editor.id)
+    expect(row).toMatchObject({ role: 'publisher', isOperator: true })
+    expect(usersWithRoles(ctx, ['publisher'])).toContain(editor.id)
+    expect(usersWithRoles(ctx, ['editor'])).not.toContain(editor.id)
+    expect(operatorsToNotify(ctx)).toContain(editor.id)
+    expect(resolveActor(ctx, { id: editor.id })).toMatchObject({ isOperator: true })
+    install.prepare("UPDATE memberships SET status = 'removed' WHERE identity_id = ?").run(editor.id)
+    install.prepare('UPDATE identities SET platform_operator = 0 WHERE id = ?').run(editor.id)
+    expect(resolveActor(ctx, { id: editor.id })).toBeNull()
   })
 })

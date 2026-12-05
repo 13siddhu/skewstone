@@ -13,7 +13,7 @@ import { enqueueJob, type JobHandlers } from '../../server/services/jobs'
 import { checkInstallLogin, createInstallSession, installSessionIdentity } from '../../server/services/multisite/install-sessions'
 import { linkInstall } from '../../server/services/install-db'
 import { openInstallDb, syncInstallFromSite } from '../../server/services/multisite/phase1'
-import { enableRolesFromInstall, setPrincipalSource, setSessionsRevokedListener } from '../../server/services/multisite/principal'
+import { setSessionsRevokedListener } from '../../server/services/multisite/principal'
 import { addMember, provisionSite, sitesFor, sweepStuckProvisioning } from '../../server/services/multisite/sites'
 import { setMultisite } from '../../server/services/multisite/state'
 import { routeSiteRequest } from '../../server/services/multisite/route'
@@ -54,14 +54,12 @@ beforeEach(() => {
   setDbHandle(f.handle, f.path)
   legacy = new SiteRuntime(f.ctx.siteId, { root: f.dir, db: f.path, media: join(f.dir, 'media'), releases: join(f.dir, 'releases'), current: join(f.dir, 'current') } as never, f.handle, createDefaultRegistry())
   pool = new SitePool({ cap: 8, dataRoot: f.dir, migrations: loadMigrationsFromDir, install, legacy: () => legacy })
-  enableRolesFromInstall(install, f.ctx.siteId)
   setMultisite({ install, pool, dataRoot: f.dir, legacySiteId: f.ctx.siteId, rootDomain: 'skewstone.com' })
   setSessionsRevokedListener((id) => revokeInstallSessionsFor(install, id))
 })
 
 afterEach(() => {
   setMultisite(null)
-  setPrincipalSource(null)
   setSessionsRevokedListener(null)
   install.close()
   f.close()

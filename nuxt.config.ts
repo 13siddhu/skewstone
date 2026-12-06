@@ -50,6 +50,9 @@ export default defineNuxtConfig({
     '/brand/**': { ssr: false },
     '/templates/**': { ssr: false },
     '/settings/**': { ssr: false },
+    '/sections/**': { ssr: false },
+    // Rendered on the server, the session check had no cookie and sent people to the sign-in page.
+    '/account': { ssr: false },
     // Multisite stage 6: another site's builder, at /s/<slug>/… (the same pages, under a prefix).
     '/s/**': { ssr: false },
   },

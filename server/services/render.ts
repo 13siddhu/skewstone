@@ -4,7 +4,7 @@
 // step can replace the block components later (ADR 0004).
 import { publicOriginOf } from './site-host'
 import { createHash } from 'node:crypto'
-import { eq } from 'drizzle-orm'
+import { and, eq, isNull } from 'drizzle-orm'
 import { cloneVNode, createSSRApp, defineComponent, h, type VNode } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { sanitizeBadgeHtml } from '../../shared/badge-html'
@@ -25,6 +25,8 @@ import {
   thermoFigures,
   tubeLayout,
 } from '../../shared/thermometer'
+import { readEmbedChoices, type EmbedHostPolicy } from '../../shared/choices-embeds'
+import { resolveEmbed } from '../../shared/embeds'
 import { virtuousPrefill } from '../../shared/donate-prefill'
 import type { ImageRef } from '../../shared/blocks/define'
 import type { StoredBlock } from '../../shared/blocks/registry'
@@ -171,6 +173,8 @@ export interface SiteRenderContext {
    * that cannot be drawn shows a note instead of failing the whole page. Never set for a release. */
   preview?: boolean
   embeds: Record<string, EmbedCatalogEntry>
+  /** Generic iframe hosts. Missing means no generic host is allowed. */
+  embedPolicy?: EmbedHostPolicy
   /** When set, plugin blocks are drawn from this map and the process registry is left alone. */
   pluginBlocks?: Record<string, PluginBlockRuntime>
   /** The site's CSS per section type (component_settings): the release's pin, or the saved CSS in a preview. */
@@ -1376,34 +1380,25 @@ function renderEmbed(type: string, p: Record<string, unknown>, site: SiteRenderC
       ]),
     ])
   }
-  const src = embedSrc(embed)
-  if (src) {
-    const url = new URL(src)
-    bag.frameSrcs.add(`${url.protocol}//${url.host}`)
-  }
-  return h('section', { class: 'embed' + backgroundClass(p), id: anchor }, [
-    h('div', { class: 'wrap' }, [
-      heading,
-      src
-        ? h('iframe', {
-            class: 'embed-frame',
-            src,
-            title: embed.name || String(p.title ?? 'Embedded content'),
-            loading: 'lazy',
-            referrerpolicy: 'no-referrer',
-          })
-        : h('p', { class: 'embed-fallback' }, 'This embed is not available.'),
-    ]),
-  ])
-}
-
-function embedSrc(embed: EmbedCatalogEntry): string | null {
-  const id = String(embed.config.formId ?? embed.config.videoId ?? '')
-  if (!id) return null
-  if (embed.provider === 'youtube') return `https://www.youtube-nocookie.com/embed/${id}`
-  if (embed.provider === 'tally') return `https://tally.so/r/${id}`
-  if (embed.provider === 'google_forms') return `https://docs.google.com/forms/d/e/${id}/viewform?embedded=true`
-  return null
+  const config: Record<string, string> = {}
+  for (const [key, value] of Object.entries(embed.config)) if (typeof value === 'string') config[key] = value
+  const resolved = resolveEmbed(embed.provider, config, site.embedPolicy ?? {})
+  const src = resolved.ok ? resolved.view.src : null
+  const title = resolved.ok && resolved.view.sandbox ? embed.name.trim() : embed.name || String(p.title ?? 'Embedded content')
+  if (src) for (const origin of resolved.ok ? resolved.view.frameOrigins : []) bag.frameSrcs.add(origin)
+  const frame =
+    src && title
+      ? h('iframe', {
+          class: 'embed-frame',
+          src,
+          title,
+          loading: 'lazy',
+          referrerpolicy: resolved.ok ? resolved.view.referrerPolicy : 'no-referrer',
+          ...(resolved.ok && resolved.view.sandbox ? { sandbox: resolved.view.sandbox } : {}),
+          ...(resolved.ok && resolved.view.allow ? { allow: resolved.view.allow } : {}),
+        })
+      : h('p', { class: 'embed-fallback' }, 'This embed is not available.')
+  return h('section', { class: 'embed' + backgroundClass(p), id: anchor }, [h('div', { class: 'wrap' }, [heading, frame])])
 }
 
 /** The header owns the menu look (one place to choose it; Spencer, 21 Nov 2026). The brand pack's old menuStyle is
@@ -2309,7 +2304,7 @@ export function loadSiteRenderContext(ctx: ServiceCtx, manifest: ReleaseManifest
   }
 
   const embedCatalog: Record<string, EmbedCatalogEntry> = {}
-  for (const row of ctx.db.select().from(embeds).where(eq(embeds.siteId, ctx.siteId)).all()) {
+  for (const row of ctx.db.select().from(embeds).where(and(eq(embeds.siteId, ctx.siteId), isNull(embeds.archivedAt))).all()) {
     embedCatalog[row.id] = { id: row.id, provider: row.provider, name: row.name, config: row.config }
   }
 
@@ -2341,6 +2336,7 @@ export function loadSiteRenderContext(ctx: ServiceCtx, manifest: ReleaseManifest
     media: mediaCatalog,
     mediaComplete: true,
     embeds: embedCatalog,
+    embedPolicy: readEmbedChoices(settings.choices),
     pluginBlocks: pluginRuntimesFor(ctx.siteId),
     componentCss: manifest.componentCss ?? {},
     glass: glassRenderConfig(settings.glass?.enabled === true, manifest.componentGlass ?? {}),

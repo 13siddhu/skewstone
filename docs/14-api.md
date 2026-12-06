@@ -107,8 +107,9 @@ Same pattern as pages: `GET /site-parts`, `GET /site-parts/:id`, `GET /site-part
 | `PATCH /media/:id` | Editor+ | Alt text, decorative flag, focal point |
 | `POST /media/:id/crops` | Editor+ | Approve a crop: `{ ratio, rect }` |
 | `DELETE /media/:id` | Editor+ | Bin. Refused while in use on a live page |
-| `GET /embeds` | Editor+ | Registered forms and embeds by name |
-| `POST /embeds`, `PATCH /embeds/:id`, `DELETE /embeds/:id` | Editor+ | Register or change a form. Domain must be on the allow-list (Settings > Security, Admin) |
+| `GET /embeds` | Publisher+ | Registered forms and embeds, plus `allowedProviders`, `embedHosts` and `embedAnyHost` |
+| `POST /embeds` | Editor+ | Register one. When `allowedEmbedProviders` is set, the provider must be on it. A generic iframe host must be in `choices.embedHosts` unless `choices.embedAnyHost` is on |
+| `DELETE /embeds/:id` | Editor+ | Archive. Already published pages keep it until the next publish |
 
 ### Publishing, redirects, jobs
 

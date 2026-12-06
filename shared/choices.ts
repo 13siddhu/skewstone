@@ -1,6 +1,7 @@
 // Owner choices that used to be hard rules (no-nanny, 7 Dec 2026). Sensible defaults; the admin decides.
 // See docs/04-gui.md (Settings › Choices).
 import { z } from 'zod'
+import { embedChoicesSchema } from './choices-embeds'
 import { mediaChoicesSchema } from './choices-media'
 import { pluginChoicesSchema } from './choices-plugins'
 
@@ -43,6 +44,8 @@ export const choicesSchema = z
     ...mediaChoicesSchema.shape,
     /** G9: plugin install choices (shared/choices-plugins.ts). */
     plugins: pluginChoicesSchema,
+    /** G4: generic iframe hosts (shared/choices-embeds.ts). Defaults applied when the policy is read. */
+    ...embedChoicesSchema.shape,
   })
   .partial()
   .strict()

@@ -154,7 +154,7 @@ MCP `tools/list` shows the content group by default, plus `load_tools` (full des
 | [`create_redirect`](#create_redirect) | site_ops | manage | `POST /agent/v1/manage/redirects/create` | Add a redirect from an old address to a new one. |
 | [`delete_redirect`](#delete_redirect) | site_ops | manage | `POST /agent/v1/manage/redirects/delete` | Delete a redirect. |
 | [`list_embeds`](#list_embeds) | site_ops | read | `GET /agent/v1/manage/embeds` | List registered donation forms and embeds. |
-| [`create_embed`](#create_embed) | site_ops | manage | `POST /agent/v1/manage/embeds/create` | Register a donation form or embed (Virtuous, YouTube, Tally, Google Forms). |
+| [`create_embed`](#create_embed) | site_ops | manage | `POST /agent/v1/manage/embeds/create` | Register a donation form or embed. |
 | [`delete_page`](#delete_page) | site_ops | manage | `POST /agent/v1/manage/pages/delete` | Move a page to the bin (taking it offline if it was live). |
 | [`list_deleted_pages`](#list_deleted_pages) | site_ops | read | `GET /agent/v1/manage/pages/deleted` | List pages in the bin. |
 | [`restore_deleted_page`](#restore_deleted_page) | site_ops | manage | `POST /agent/v1/manage/pages/restore` | Bring a page back from the bin as a draft. |
@@ -1336,7 +1336,7 @@ Group: site_admin. Kind: manage. REST: `POST /agent/v1/manage/settings/update`.
 
 | Field | Type | Required | Meaning |
 | --- | --- | --- | --- |
-| `patch` | object | yes | Any subset of: name, primaryDomain (the public domain, like example.org), titlePattern, allowedEmbedProviders, tracking, seo, ai, mail, choices (maxVideoMb, maxDocumentMb). Only the fields you send change. |
+| `patch` | object | yes | Any subset of: name, primaryDomain (the public domain, like example.org), titlePattern, allowedEmbedProviders, tracking, seo, ai, mail, choices (maxVideoMb, maxDocumentMb, embedHosts, embedAnyHost). Only the fields you send change. |
 | `reason` | string (max 500 chars) | yes | Who asked and what they asked, in one or two plain sentences of your own. Recorded in the audit log. Never put a secret or website text here. |
 
 ### Description sent to the AI
@@ -2424,7 +2424,7 @@ Example: {}
 
 ## create_embed
 
-**Register a donation form or embed (Virtuous, YouTube, Tally, Google Forms).**
+**Register a donation form or embed.**
 
 Group: site_ops. Kind: manage. REST: `POST /agent/v1/manage/embeds/create`.
 
@@ -2432,16 +2432,16 @@ Group: site_ops. Kind: manage. REST: `POST /agent/v1/manage/embeds/create`.
 
 | Field | Type | Required | Meaning |
 | --- | --- | --- | --- |
-| `provider` | string (max 40 chars) | yes | virtuous, youtube, tally or google_forms. |
+| `provider` | string (max 40 chars) | yes | virtuous, youtube, vimeo, google_maps, calendly, mailchimp, eventbrite, tally, google_forms, iframe. |
 | `name` | string (max 100 chars) | yes | A name, in plain words. |
-| `config` | object | yes | Provider fields, for example { "formId": "..." }. |
+| `config` | object | yes | formId, videoId, url or eventId. |
 | `reason` | string (max 500 chars) | yes | Who asked and what they asked, in one or two plain sentences of your own. Recorded in the audit log. Never put a secret or website text here. |
 
 ### Description sent to the AI
 
 ```text
-Register a donation form or embed (Virtuous, YouTube, Tally, Google Forms). Registers an embed so sections can use it. The provider must be allowed in settings.
-Use when: The person gave you a form or video id to register.
+Register a donation form or embed. Registers an embed for sections.
+Use when: The person gave you an id or address to register.
 Not when: It is already registered (list_embeds).
 Effect: LIVE. It becomes available to sections; pages change only when edited and published. Not enforced, just good practice: this changes who can get in or what is exposed, so say what you will change and let the person confirm first.
 Who: Draft tokens (not read-only). Needs the same right the owner has in the builder; only an owner deny rule for "manage_redirects" closes it.

@@ -18,3 +18,11 @@ Published sites are **fully static**: HTML, CSS, JS and media generated at publi
 - Rollback is switching the symlink back to an earlier release.
 - Anything dynamic (donation forms, search, sign-ups) must come from embeds or small client-side islands, not server code on the public site.
 - Publish time grows with site size. Partial rebuilds of changed pages are needed for larger sites. (Addressed by [ADR 0004](0004-incremental-publish.md): compile once, render only changed pages.)
+
+## Amendment, 7 Dec 2026
+
+Dynamic pieces stay embeds or small client-side islands. The built-in presets (YouTube, Vimeo, Google Maps, Calendly, Mailchimp signup, Eventbrite, Tally, Google Forms) are iframes only. No third-party script is added for them. Eventbrite is the checkout iframe at `/checkout-external?eid=`. There is no widget script. If Eventbrite refuses to be framed, the visitor sees that inside the frame.
+
+A generic iframe frames an https URL. The owner lists hostnames in `choices.embedHosts` (default `[]`) or turns on `choices.embedAnyHost` (default `false`). `http:`, `javascript:` and `data:` stay refused. The generic frame is sandboxed (`allow-scripts allow-same-origin allow-forms allow-popups`) and needs a title.
+
+CSP `frame-src` gains an origin only on pages that render that embed. A site that uses no embeds keeps `frame-src 'none'`.

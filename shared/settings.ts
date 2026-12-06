@@ -8,7 +8,7 @@ import { choicesSchema } from './choices'
 
 const id = (re: RegExp, example: string) => z.string().trim().regex(re, `Should look like ${example}.`)
 
-export const EMBED_PROVIDER_KEYS = ['virtuous', 'youtube', 'tally', 'google_forms'] as const
+export const EMBED_PROVIDER_KEYS = ['virtuous', 'youtube', 'tally', 'google_forms', 'vimeo', 'google_maps', 'calendly', 'mailchimp', 'eventbrite', 'iframe'] as const
 
 export const trackingSchema = z
   .object({

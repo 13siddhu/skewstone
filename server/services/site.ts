@@ -1,11 +1,14 @@
 // Site setup helpers (one site per install, ADR 0007), embeds and site parts.
 import { and, eq, isNull } from 'drizzle-orm'
+import { readEmbedChoices } from '../../shared/choices-embeds'
+import { resolveEmbed } from '../../shared/embeds'
 import { newId } from '../../shared/ids'
 import { can } from '../../shared/roles'
+import { EMBED_PROVIDER_KEYS, readSettings } from '../../shared/settings'
 import { embeds, siteParts, sites } from '../db/schema'
 import { audit } from './audit'
 import { iso, type ActingAs, type ServiceCtx } from './context'
-import { AppError, forbidden } from './errors'
+import { AppError, forbidden, notFound } from './errors'
 
 export function createSite(ctx: Omit<ServiceCtx, 'siteId'>, input: { name: string; primaryDomain?: string; settings?: Record<string, unknown>; id?: string }): string {
   // One site per database file (ADR 0021): a second site gets its own file, never a second row here.
@@ -16,31 +19,51 @@ export function createSite(ctx: Omit<ServiceCtx, 'siteId'>, input: { name: strin
   return id
 }
 
-export const EMBED_PROVIDERS: Record<string, { domains: string[]; configKeys: string[] }> = {
-  virtuous: { domains: ['virtuoussoftware.com', 'virtuous.org'], configKeys: ['formId'] },
-  youtube: { domains: ['youtube-nocookie.com'], configKeys: ['videoId'] },
-  tally: { domains: ['tally.so'], configKeys: ['formId'] },
-  google_forms: { domains: ['docs.google.com'], configKeys: ['formId'] },
-}
-
 export function listEmbeds(ctx: ServiceCtx) {
   return ctx.db.select().from(embeds).where(and(eq(embeds.siteId, ctx.siteId), isNull(embeds.archivedAt))).all()
 }
 
+function siteEmbedSettings(ctx: ServiceCtx) {
+  const raw = ctx.db.select({ s: sites.settings }).from(sites).where(eq(sites.id, ctx.siteId)).get()?.s
+  return readSettings(raw)
+}
+
+/** What the Forms screen needs without opening the rest of Settings. */
+export function embedScreen(ctx: ServiceCtx) {
+  const settings = siteEmbedSettings(ctx)
+  const policy = readEmbedChoices(settings.choices)
+  const allowed = settings.allowedEmbedProviders
+  return {
+    items: listEmbeds(ctx),
+    allowedProviders: allowed ? EMBED_PROVIDER_KEYS.filter((key) => allowed.includes(key)) : [...EMBED_PROVIDER_KEYS],
+    embedHosts: policy.embedHosts,
+    embedAnyHost: policy.embedAnyHost,
+  }
+}
+
 export function createEmbed(ctx: ServiceCtx, actor: ActingAs, input: { provider: string; name: string; config: Record<string, string> }) {
   if (!can(actor, 'embed.manage')) throw forbidden()
-  const provider = EMBED_PROVIDERS[input.provider]
-  if (!provider) throw new AppError('validation_failed', `"${input.provider}" isn't a supported provider.`, [{ path: 'provider', message: 'Not supported.' }])
-  const allowed = ((ctx.db.select({ s: sites.settings }).from(sites).where(eq(sites.id, ctx.siteId)).get()?.s ?? {}) as { allowedEmbedProviders?: string[] }).allowedEmbedProviders
-  if (allowed && !allowed.includes(input.provider)) throw forbidden('An admin needs to allow this provider in Settings > Security first.')
-  for (const key of provider.configKeys) {
-    const v = input.config[key]
-    if (!v || !/^[A-Za-z0-9_-]{1,100}$/.test(v)) throw new AppError('validation_failed', `Add a valid ${key}.`, [{ path: `config.${key}`, message: 'Letters, numbers, dashes and underscores only.' }])
+  const name = input.name.trim()
+  if (!name || name.length > 100) throw new AppError('validation_failed', 'Add a name.', [{ path: 'name', message: 'Add a name.' }])
+  const settings = siteEmbedSettings(ctx)
+  const resolved = resolveEmbed(input.provider, input.config, readEmbedChoices(settings.choices))
+  if (!resolved.ok) throw new AppError('validation_failed', resolved.error, [{ path: resolved.path, message: resolved.error }])
+  const allowed = settings.allowedEmbedProviders
+  if (allowed && !allowed.includes(input.provider as (typeof EMBED_PROVIDER_KEYS)[number])) {
+    throw forbidden('An admin needs to allow this provider in Settings > Security first.')
   }
   const id = newId('embed', ctx.now().getTime())
-  const config = Object.fromEntries(provider.configKeys.map((k) => [k, input.config[k]!]))
-  ctx.db.insert(embeds).values({ id, siteId: ctx.siteId, provider: input.provider, name: input.name.trim(), config, createdBy: actor.id, createdAt: iso(ctx) }).run()
+  ctx.db.insert(embeds).values({ id, siteId: ctx.siteId, provider: input.provider, name, config: resolved.view.config, createdBy: actor.id, createdAt: iso(ctx) }).run()
   audit(ctx, actor, 'embed.created', { type: 'embed', id }, { provider: input.provider })
   return { id }
+}
+
+export function archiveEmbed(ctx: ServiceCtx, actor: ActingAs, id: string) {
+  if (!can(actor, 'embed.manage')) throw forbidden()
+  const row = ctx.db.select().from(embeds).where(and(eq(embeds.id, id), eq(embeds.siteId, ctx.siteId), isNull(embeds.archivedAt))).get()
+  if (!row) throw notFound('Embed')
+  ctx.db.update(embeds).set({ archivedAt: iso(ctx) }).where(eq(embeds.id, id)).run()
+  audit(ctx, actor, 'embed.archived', { type: 'embed', id }, { provider: row.provider })
+  return { ok: true }
 }
 

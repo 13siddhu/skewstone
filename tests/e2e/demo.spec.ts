@@ -7,6 +7,8 @@ test.describe.configure({ mode: 'serial', timeout: 180_000 })
 let demo: DemoServer
 
 test.beforeAll(async () => {
+  // Building the demo golden site renders every sample page and photo; that takes over a minute on a small runner.
+  test.setTimeout(240_000)
   demo = await startDemoServer()
 })
 

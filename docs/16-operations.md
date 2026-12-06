@@ -8,7 +8,7 @@
   - `builder`: the Nuxt app (GUI, API) and the job worker,
   - `nginx`: serves `current/` and media to Cloudflare,
   - volumes: `data/` (SQLite database), `media/` (originals and renditions), `releases/` (release folders and the `current` symlink),
-  - an environment file with `SITEBUILDER_SECRET_KEY`, the builder origin and the Cloudflare Access audience tag. Google Workspace mail is connected in the setup wizard or Settings, not with SMTP host settings.
+  - an environment file with `SITEBUILDER_SECRET_KEY`, the builder origin and the Cloudflare Access audience tag. Google Workspace mail is connected in Settings, not with SMTP host settings.
 - An install script (`deploy/install.sh --dir /srv/sitebuilder`) creates the data, media and site folders, writes an environment file and a secret key, then prints the `docker compose` command to build and start the containers. Fill in the Cloudflare Access audience and zone id in `.env` before starting. The public hostname and the builder hostname share the nginx container; Access should be enabled only on the builder hostname.
 - Back up `SITEBUILDER_SECRET_KEY` separately, at install. It is not included in site backups.
 - A plain systemd install is documented in `deploy/systemd.md` for people who prefer it, but is not the tested path.
@@ -29,7 +29,7 @@ From [ADR 0009](decisions/0009-sqlite-drizzle-and-jobs.md):
 
 Outbound email is needed for invites, password resets and approvals, so it is part of v1. The transport is decided in [ADR 0015](decisions/0015-gmail-workspace-mail.md).
 
-- **v1: Google Workspace**, through the Gmail API. In the setup wizard or Settings > Integrations, add a Google OAuth client (id and secret) and connect a Workspace account such as `noreply@`. No app passwords, and no SMTP settings in v1. SMTP or Postmark can be added later behind the same mail-transport interface.
+- **v1: Google Workspace**, through the Gmail API. In Settings > Integrations, add a Google OAuth client (id and secret) and connect a Workspace account such as `noreply@`. No app passwords, and no SMTP settings in v1. SMTP or Postmark can be added later behind the same mail-transport interface.
 - The OAuth client needs the Gmail API enabled and this redirect URI: `{builder origin}/api/v1/settings/mail/google/callback`. The scopes are send-only, plus reading the account's email so Settings can show who is connected. Refresh and access tokens are stored encrypted at rest and are never shown again.
 - The from address defaults to the connected account and can be set in Settings (it must be a send-as address Google will accept).
 - Settings has a **test-send**, so the operator can confirm mail works before inviting anyone.
@@ -113,8 +113,8 @@ Glass is off unless an admin turns it on for a site. To stop it quickly: set `SI
 
 ## Upgrades
 
-- Releases follow semantic versioning. Release notes say what changed in the block API ([ADR 0006](decisions/0006-site-layer.md)).
-- Upgrade: take a backup, pull the new image, start it. On start the builder runs database migrations, migrates section documents forward where a section type changed, recompiles the render bundle with the site layer, and re-renders the whole site as a release (which can be rolled back).
+- Releases follow semantic versioning; how a release is cut is in [releasing.md](releasing.md). Release notes say what changed in the block API ([ADR 0006](decisions/0006-site-layer.md)).
+- Upgrade: take a backup, check out the new tag and rebuild the image (`docker compose build`; no image is published yet), then start it. On start the builder runs database migrations, migrates section documents forward where a section type changed, recompiles the render bundle with the site layer, and re-renders the whole site as a release (which can be rolled back).
 - If a migration fails, the builder does not start and the previous image can be run again against the backup.
 
 ## When the AI provider is down

@@ -60,6 +60,7 @@ links keep working. Each opens with a status line; "Draft" means the direction i
 | [12-ai-harness.md](12-ai-harness.md) | How the AI is wrapped and kept on remit |
 | [15-security.md](15-security.md) | Builder, public site, origin, secrets and AI security |
 | [16-operations.md](16-operations.md) | Install, jobs, email, backups, monitoring, upgrades |
+| [releasing.md](releasing.md) | CI, protected main, cutting a release and tagging |
 | [18-user-journeys.md](18-user-journeys.md) | The core journeys the GUI must make easy |
 | [19-admin-redesign.md](19-admin-redesign.md) | The admin redesign |
 | [agent-gateway-plan.md](agent-gateway-plan.md) | How the gateway was planned (history; the reference is agent-gateway.md) |

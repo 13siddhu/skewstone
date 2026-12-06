@@ -166,7 +166,8 @@ test.describe('official plugin catalogue', () => {
     await match.getByRole('button', { name: 'Install' }).click()
     await expect(page.getByText('Installed and turned on.')).toBeVisible({ timeout: 20_000 })
     const installed = page.locator('article').filter({ has: page.getByRole('heading', { name: 'Match thermometer', exact: true }) })
-    await expect(installed).toContainText('match-thermometer, version 1.0.0, Official')
+    const shipped = JSON.parse(readFileSync(join(process.cwd(), 'plugins/official/match-thermometer/plugin.json'), 'utf8')) as { version: string }
+    await expect(installed).toContainText(`match-thermometer, version ${shipped.version}, Official`)
 
     const templates = await apiJson(page, base, 'GET', '/templates')
     const items = templates.items as { id: string; key: string }[]

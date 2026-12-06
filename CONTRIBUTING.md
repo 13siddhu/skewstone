@@ -2,7 +2,9 @@
 
 Skewstone is MIT licensed. Inbound equals outbound: contributions are MIT as well. See [LICENSE](LICENSE) and the [code of conduct](CODE_OF_CONDUCT.md).
 
-The repository is still called `sitebuilder`.
+The repository is `unkn0wn1/skewstone`. The npm package name and some environment variables still say `sitebuilder`.
+
+CI runs typecheck, unit tests and API tests on every pull request, and `main` only takes changes that pass. Releases are described in [docs/releasing.md](docs/releasing.md). Issues labelled `good first issue` are a good place to start.
 
 ## Setup
 

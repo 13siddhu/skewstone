@@ -12,7 +12,7 @@ npx create-skewstone-plugin check . --pack ../acme-note.tgz
 
 - `create-skewstone-plugin <dir> [options]` creates `<dir>` (it must be empty or missing). The folder name becomes the plugin id unless you pass `--id`.
   - `--id`, `--name`, `--block` (capitalised type, default `Note`), `--label`, `--description`
-  - `--category`: one of `Layout`, `Text`, `Media`, `Actions`, `Data`, `Embeds`
+  - `--category`: one of `Headers`, `Text`, `Media`, `Lists`, `Calls to action`, `Embeds` (quote the two-word one: `--category "Calls to action"`)
   - `--heading`: an optional Add-panel heading of its own (core 0.1.1 or newer)
 - `create-skewstone-plugin check <dir> [--pack <file.tgz>]` runs the manifest, template and CSS checks. With `--pack` it writes the archive and prints its content hash.
 

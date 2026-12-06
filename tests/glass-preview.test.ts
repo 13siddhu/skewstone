@@ -28,6 +28,7 @@ describe('liquid glass preview (ADR 0026)', () => {
     expect(page).toContain('[data-glass-item][aria-pressed="true"]')
     expect(page).toContain('.gp-set[data-state="success"] canvas')
     expect(page).toContain('brightness(0.42)')
+    expect(page).toContain('transform-origin: left center')
     for (const file of ['app/layouts/default.vue', 'app/layouts/builder.vue', 'app/app.vue']) expect(read(file)).not.toContain('liquid-glass')
   })
 

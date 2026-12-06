@@ -193,7 +193,10 @@ html.dark .gp {
   background-color: var(--gp-green);
   color: #fff;
 }
-.gp-set { justify-self: start; }
+/* The success swell scales the host; default origin is the centre, which walks the pill
+   off the column by about 12px. Origin left keeps the visual edge with the heading and
+   the amount group, and still lets the canvas bleed and the swell grow to the right. */
+.gp-set { justify-self: start; transform-origin: left center; }
 /* The success swell over-brightens a tinted fill (the green channel clips, and the pill goes mint).
    Dim only the glass canvas so the label stays white on the site green. CSS fallback is already .gp-cta. */
 .gp-set[data-state="success"] canvas { filter: brightness(0.42); }

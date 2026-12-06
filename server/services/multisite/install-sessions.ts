@@ -16,13 +16,13 @@ function row(install: Database.Database, where: string, arg: string): InstallIde
   return r ? { id: r.id, email: r.email, name: r.name, status: r.status, platformOperator: r.platform_operator === 1 } : null
 }
 
-export function checkInstallLogin(install: Database.Database, email: string, password: string, now = new Date()): InstallIdentity | null {
+/** Password check only. The sign-in time is written when the session is created. */
+export function checkInstallLogin(install: Database.Database, email: string, password: string): InstallIdentity | null {
   const r = install.prepare('SELECT id, password_hash, status FROM identities WHERE email = ?').get(email.trim().toLowerCase()) as
     | { id: string; password_hash: string | null; status: string }
     | undefined
   const ok = verifyPassword(password, r?.password_hash ?? DUMMY)
   if (!r || !ok || r.status !== 'active') return null
-  install.prepare('UPDATE identities SET last_login_at = ? WHERE id = ?').run(now.toISOString(), r.id)
   return row(install, 'id = ?', r.id)
 }
 

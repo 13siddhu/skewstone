@@ -8,7 +8,7 @@
 - **Ids** are prefixed, sortable random strings (for example `pg_01JD...` for a page, `ver_...` for a version). The prefix makes ids readable in logs and stops one kind of id being used as another.
 - **Timestamps** are ISO 8601 text in UTC. The GUI shows them in the user's time zone.
 - **JSON** columns hold documents (page content, settings, manifests) as text.
-- **Every table has `site_id`** except `sites` itself. With multisite on ([ADR 0021](decisions/0021-multisite.md), stages 1 to 6 built), each site has its own database file (`sites/<id>/site.db`; the first site keeps its original `sitebuilder.db`), so isolation comes from the file, not from a `WHERE` clause. A small `install.db` holds the people (`identities`), their roles per site (`memberships`), sessions, the directory of `sites` and their `domains`. The tables below describe a site's own file.
+- **Every table has `site_id`** except `sites` itself. With multisite on ([ADR 0021](decisions/0021-multisite.md), stages 1 to 6 built), each site has its own database file (`sites/<id>/site.db`; the first site keeps its original `sitebuilder.db`), so isolation comes from the file, not from a `WHERE` clause. A small `install.db` holds the people (`identities`), their roles per site (`memberships`), sessions, the directory of `sites` and their `domains`. Identities carry the same optional `totp` column as `users`. Multisite sign-in reads that one; a single-site install reads `users.totp`. The tables below describe a site's own file.
 - Soft delete (`deleted_at`) for anything that goes to the bin.
 
 ## Entities
@@ -46,7 +46,7 @@ erDiagram
 | Table | Holds |
 | --- | --- |
 | `sites` | Name, primary domain, locale, settings (workflow, SEO defaults, allowed embed domains, tracking integrations) |
-| `users` | Email, name, role (`publisher`, `editor`, `admin`, or `none` for an operator with no site role; `approver` became `admin` in migration 0010), `is_operator` (full access), status (`invited`, `active`, `deactivated`), password hash (scrypt) |
+| `users` | Email, name, role (`publisher`, `editor`, `admin`, or `none` for an operator with no site role; `approver` became `admin` in migration 0010), `is_operator` (full access), status (`invited`, `active`, `deactivated`), password hash (scrypt). Optional `totp` is an AES-256-GCM ciphertext of the two-factor secret and hashed recovery codes, or null when two-factor sign-in is off |
 | `sessions` | Hashed session token, user, expiry, last seen. The raw token only ever lives in the cookie |
 | `auth_tokens` | Hashed one-time tokens for invites and password resets, with expiry and used time |
 | `pages` | Slug, full path, parent, locale, template, title, workflow state, `draft_version_id`, `published_version_id`, `draft_revision`, system page flag, bin |

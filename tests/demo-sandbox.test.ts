@@ -364,6 +364,7 @@ describe('demo locks', () => {
       ['DELETE', '/api/v1/agent/webhook'],
       ['POST', '/api/v1/users'],
       ['PATCH', '/api/v1/users/usr_1'],
+      ['POST', '/api/v1/auth/totp/start'],
       ['DELETE', '/api/v1/users/usr_1'],
       ['POST', '/api/v1/backups'],
       ['DELETE', '/api/v1/backups/bk_1'],

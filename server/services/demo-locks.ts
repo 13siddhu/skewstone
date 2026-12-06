@@ -19,6 +19,7 @@ export function demoMutationRefusal(method: string, path: string): string | null
   if (bare.startsWith('/api/v1/agent/webhook')) return 'Agent webhooks are turned off on the public demo.'
   if (bare.startsWith('/api/v1/agent/tokens') && !demoAgentConfigured()) return 'Agent tokens are turned off on the public demo.'
   if (bare === '/api/v1/users' || bare.startsWith('/api/v1/users/')) return 'User changes are turned off on the public demo.'
+  if (bare.startsWith('/api/v1/auth/totp')) return 'Two-factor sign-in is turned off on the public demo.'
   if (bare === '/api/v1/backups' || bare.startsWith('/api/v1/backups/')) return 'Backups are turned off on the public demo.'
   if (bare.startsWith('/api/v1/settings/secrets')) return 'Secrets are turned off on the public demo.'
   // Multisite: the demo install keeps its two sites and their addresses; DNS is not the visitor's to change.

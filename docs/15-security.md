@@ -9,19 +9,21 @@
 - Someone reaching the origin server directly, around Cloudflare.
 - The AI being talked, or tricked by content it reads, into doing something outside its task.
 - The builder's server being used to reach internal addresses (SSRF).
-- Secrets (AI key, Cloudflare token, Google OAuth client secret and mail tokens) leaking.
+- Secrets (AI key, Cloudflare token, Google OAuth client secret, mail tokens, and the two-factor secret) leaking.
 - Losing data (see [16-operations.md](16-operations.md#backups-and-restore)).
 
 ## The builder
 
-- **Cloudflare Access in front** of the builder hostname, required in production ([ADR 0007](decisions/0007-single-site-install.md)). The builder also checks the Access token (the `Cf-Access-Jwt-Assertion` header: signature against the team's published keys, issuer, audience and expiry) on every request except the health check, and refuses to start in production without the team domain and audience set.
-- **Own login as a second layer:** email and password, hashed with scrypt (Node's built-in crypto, no native add-on). Minimum 12 characters, checked against a short list of common passwords.
+- **Cloudflare Access in front** of the builder hostname is recommended, not required ([ADR 0007](decisions/0007-single-site-install.md)). When it is configured, the builder checks the Access token (the `Cf-Access-Jwt-Assertion` header: signature against the team's published keys, issuer, audience and expiry) on every request except the health check. Production still refuses to start until Access is set, or `SITEBUILDER_ALLOW_NO_ACCESS=1` is set on purpose.
+- **Own login:** email and password, hashed with scrypt (Node's built-in crypto, no native add-on). Minimum 12 characters, checked against a short list of common passwords.
+- **In-app TOTP, optional.** A person turns it on from Your account: the builder shows a base32 secret and an `otpauth://` URI (SHA-1, 6 digits, 30 seconds), they confirm with a code, then eight one-time recovery codes are shown once. The secret and the recovery-code hashes are one AES-256-GCM blob (the same `SITEBUILDER_SECRET_KEY` as other secrets), on `users.totp` for a single-site install and on `identities.totp` when multisite is on. Sign-in asks for the password first and, when two-factor is on, returns a signed challenge (5 minutes, no session). A second request with the 6-digit code or a recovery code creates the session. A code already used in its window is refused. A wrong code is audited. The public demo never asks for a code, and enrolment is refused there. An admin resets someone else from Settings › Users. An operator who is locked out runs `npm run reset-2fa -- <email>`.
+- **Amendment, 7 Dec 2026.** Cloudflare Access is recommended, not required. Optional in-app TOTP is the second factor when Access is not in front. The demo exception is unchanged.
 - **Sessions:** random 32-byte token in an `HttpOnly`, `Secure`, `SameSite=Strict` cookie. Only a SHA-256 hash is stored. 12-hour idle timeout, 14-day maximum. Password change or reset ends all other sessions.
 - **CSRF:** `SameSite=Strict` cookies plus an `Origin` check on every request that changes something.
-- **Rate limits:** sign-in and password reset by IP and by email; AI messages per user. The IP is the last address in `X-Forwarded-For`. The shipped nginx sets that header to `$remote_addr` after Cloudflare real-ip, and does not append to a header the visitor sent.
+- **Rate limits:** sign-in and password reset by IP and by email; the two-factor code has the same limits, counted separately from the password; AI messages per user. The IP is the last address in `X-Forwarded-For`. The shipped nginx sets that header to `$remote_addr` after Cloudflare real-ip, and does not append to a header the visitor sent.
 - **Permissions** are checked in the API for every route and every AI tool call. Hidden buttons are never the protection.
 - **Builder Content Security Policy:** production admin HTML pages get a per-request nonce and `default-src 'self'; script-src 'self' 'nonce-...'`, `connect-src 'self'`, `frame-src 'self'`, `frame-ancestors 'none'`, `object-src 'none'` (server/utils/builder-csp.ts). Demo mode also allows `https://challenges.cloudflare.com` on `script-src`, `frame-src`, and `connect-src` for the Turnstile widget on the login page. The Forms and embeds screen (`/forms`) also allows `https:` on `frame-src` so its live preview can show the address just typed. `script-src` stays `'self'`. Other builder pages stay `frame-src 'self'`. Preview frames of a page draft are `sandbox="allow-same-origin"` with no `allow-scripts`, so nothing inside a preview runs or can call the admin API.
-- **Audit log** of sign-ins, role changes, publishes (with who and how: a person, the assistant or an agent token), rollbacks, settings and secret changes, and every AI tool call.
+- **Audit log** of sign-ins, two-factor enable, disable, failure and reset (`auth.totp_enabled`, `auth.totp_disabled`, `auth.totp_failed`, `auth.totp_reset`; the code itself is not stored), role changes, publishes (with who and how: a person, the assistant or an agent token), rollbacks, settings and secret changes, and every AI tool call.
 
 ## The public site
 
@@ -43,7 +45,7 @@
 
 ## Secrets
 
-- Integration secrets (AI key, Cloudflare token, Google OAuth client secret, and Gmail OAuth tokens) are stored in the `secrets` table, **encrypted with AES-256-GCM**. Gmail refresh and access tokens are written only by the OAuth callback, never by the secrets API, and are never returned.
+- Integration secrets (AI key, Cloudflare token, Google OAuth client secret, and Gmail OAuth tokens) are stored in the `secrets` table, **encrypted with AES-256-GCM**. Gmail refresh and access tokens are written only by the OAuth callback, never by the secrets API, and are never returned. The two-factor blob is the same encryption, stored on the user (or the install identity) rather than in `secrets`. The plaintext secret is shown once when someone turns it on. Recovery codes are shown once and stored only as SHA-256 hashes.
 - The encryption key is **`SITEBUILDER_SECRET_KEY`**, set in the server's environment file (outside the database and outside the repo), created by the installer.
 - **Backups:** `SITEBUILDER_SECRET_KEY` is never in a backup; keep it separately. Restoring secrets needs it; without it a restore can go ahead with `--without-secrets` and the secrets are re-entered (content is not affected). Backups can also be encrypted with a separate backup key ([ADR 0028](decisions/0028-local-backups.md)).
 - Secrets are write-only in the API and the GUI. They are never sent to the browser and never shown in logs.

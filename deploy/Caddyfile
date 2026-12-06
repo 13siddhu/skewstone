@@ -1,0 +1,7 @@
+# Optional HTTPS front door (profile "https" in docker-compose.yml). Caddy gets and renews Let's Encrypt
+# certificates for these hostnames on its own; point their DNS at this server first. *.localhost names get
+# Caddy's local certificates, which is handy for trying it out.
+{$PUBLIC_HOST}, {$BUILDER_HOST}, {$PREVIEW_HOST} {
+	encode zstd gzip
+	reverse_proxy nginx:80
+}

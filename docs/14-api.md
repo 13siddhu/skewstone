@@ -36,7 +36,7 @@ One shape for every error, written so the GUI can show `message` to a person as 
 | 404 | `not_found` | No such thing on this site |
 | 409 | `conflict` | Someone else changed the same thing since `baseRevision` (body includes `current` and `conflicts`) |
 | 409 | `invalid_state` | For example publishing while a publish is already in flight |
-| 429 | `rate_limited` | Too many attempts (sign-in, AI messages) |
+| 429 | `rate_limited` | Too many attempts (sign-in, the two-factor code, AI messages) |
 | 500 | `internal` | Something broke. A reference id is included and logged |
 
 ## Endpoints (v1)
@@ -45,13 +45,19 @@ One shape for every error, written so the GUI can show `message` to a person as 
 
 | Method and path | Who | Does |
 | --- | --- | --- |
-| `POST /auth/login` | Anyone | Email and password, sets the session cookie. Rate limited |
+| `POST /auth/login` | Anyone | Email and password. Sets the session cookie, or returns `{ twoFactorRequired: true, challenge }` when that person has two-factor on (no cookie yet). The public demo never asks for a code. Rate limited |
+| `POST /auth/login/totp` | Challenge from login | `{ challenge, code }`: a 6-digit code or a recovery code. Sets the session cookie. Rate limited separately from the password |
+| `GET /auth/totp` | Signed in | `{ enabled }` |
+| `POST /auth/totp/start` | Signed in | Begins enrolment. Returns the base32 secret and the `otpauth://` URI. Not on the public demo |
+| `POST /auth/totp/confirm` | Signed in | `{ code }`. Turns two-factor on and returns 8 recovery codes, once |
+| `POST /auth/totp/disable` | Signed in | `{ password }` or `{ code }`. Turns two-factor off |
 | `POST /auth/logout` | Signed in | Ends the session |
 | `GET /auth/me` | Signed in | Current user, role, operator flag |
 | `POST /auth/invite/accept` | Invite token | Set name and password |
 | `POST /auth/password/reset-request` | Anyone | Always answers the same way, emails a link if the account exists |
 | `POST /auth/password/reset` | Reset token | New password, ends other sessions |
-| `GET /users` | Admin | List users |
+| `GET /users` | Admin | List users. Each item includes `totpEnabled`. The ciphertext is never returned |
+| `POST /users/:id/totp/reset` | Admin | Turn off another person's two-factor sign-in. Resetting yourself is `409 invalid_state` (turn it off from your own account) |
 | `POST /users` | Admin | Invite a user with a role. On the first site this sends an email. On any other site, a brand-new person gets `inviteUrl` (a one-time `/invite#token=…` link, valid 7 days, shown once); someone who already has an account is added and can sign in. `isOperator: true`, or the role `none` (an operator with no site role), needs an operator and is only accepted on the first site: anyone else gets 403 |
 | `PATCH /users/:id` | Admin | Change role or status. Setting or clearing `isOperator`, or setting the role `none`, needs an operator: anyone else gets 403, including on their own account |
 | `GET /users/:id/tokens` | Admin, or the person | A person's AI tokens that are not revoked (metadata only, never a secret) |

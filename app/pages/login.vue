@@ -4,9 +4,12 @@ import { ApiError } from '../utils/api'
 
 definePageMeta({ layout: 'default' })
 
-const { user, login } = useSession()
+const { user, login, loginTotp } = useSession()
 const email = ref('')
 const password = ref('')
+const code = ref('')
+const challenge = ref('')
+const step = ref<'password' | 'code'>('password')
 const error = ref('')
 const busy = ref(false)
 const route = useRoute()
@@ -77,11 +80,29 @@ onMounted(async () => {
   if (user.value) await navigateTo('/pages')
 })
 
+function usePasswordStep() {
+  step.value = 'password'
+  challenge.value = ''
+  code.value = ''
+  error.value = ''
+}
+
 async function submit() {
   error.value = ''
   busy.value = true
   try {
-    await login(email.value.trim(), password.value, turnstileToken.value || undefined)
+    if (step.value === 'code') {
+      await loginTotp(challenge.value, code.value.trim())
+    } else {
+      const result = await login(email.value.trim(), password.value, turnstileToken.value || undefined)
+      if (result.twoFactorRequired) {
+        challenge.value = result.challenge
+        step.value = 'code'
+        code.value = ''
+        busy.value = false
+        return
+      }
+    }
   } catch (err) {
     error.value = err instanceof ApiError ? err.message : "That email and password don't match."
     turnstileToken.value = ''
@@ -109,18 +130,22 @@ async function submit() {
     <div class="w-full max-w-md rounded-2xl border border-gray-200/80 bg-white p-8 shadow-xl shadow-gray-900/5 dark:border-gray-800 dark:bg-gray-900">
       <div class="mb-6 flex items-start justify-between gap-3">
         <div>
-          <h1 class="mb-1 text-2xl font-semibold tracking-tight text-gray-900 dark:text-white">Sign in</h1>
-          <p class="m-0 text-gray-600 dark:text-gray-400">Use your Skewstone account.</p>
+          <h1 class="mb-1 text-2xl font-semibold tracking-tight text-gray-900 dark:text-white">{{ step === 'code' ? 'Enter your code' : 'Sign in' }}</h1>
+          <p class="m-0 text-gray-600 dark:text-gray-400">{{ step === 'code' ? 'Type the 6-digit code from your authenticator app, or a recovery code.' : 'Use your Skewstone account.' }}</p>
           <p v-if="demo" class="m-0 mt-3 text-sm text-gray-600 dark:text-gray-400">Public demo login: <span class="font-medium text-gray-900 dark:text-white">{{ email }}</span> / <span class="font-medium text-gray-900 dark:text-white">skewstone-demo</span>. This password is published on purpose. Each visitor has their own copy, and the demo resets.</p>
         </div>
         <BuilderThemeToggle />
       </div>
       <form class="flex flex-col gap-4" @submit.prevent="submit">
-        <FwbInput v-model="email" type="email" autocomplete="username" label="Email" required />
-        <FwbInput v-model="password" type="password" autocomplete="current-password" label="Password" required />
-        <div v-if="demo && turnstileSiteKey" id="turnstile-widget"></div>
+        <FwbInput v-if="step === 'password'" v-model="email" type="email" autocomplete="username" label="Email" required />
+        <FwbInput v-if="step === 'password'" v-model="password" type="password" autocomplete="current-password" label="Password" required />
+        <label v-else class="grid gap-1 text-sm font-medium text-gray-900 dark:text-gray-100">Authentication code
+          <input v-model="code" required autocomplete="one-time-code" inputmode="numeric" data-testid="login-otp" class="rounded-lg border border-gray-300 bg-white px-3 py-2 font-normal tracking-widest dark:border-gray-600 dark:bg-gray-800">
+        </label>
+        <div v-if="step === 'password' && demo && turnstileSiteKey" id="turnstile-widget"></div>
         <FwbAlert v-if="error" type="danger">{{ error }}</FwbAlert>
-        <FwbButton type="submit" class="w-full" :disabled="busy || (demo && !!turnstileSiteKey && !turnstileToken)">{{ busy ? 'Signing in…' : 'Sign in' }}</FwbButton>
+        <FwbButton type="submit" class="w-full" :disabled="busy || (step === 'password' && demo && !!turnstileSiteKey && !turnstileToken)">{{ busy ? 'Signing in…' : 'Sign in' }}</FwbButton>
+        <button v-if="step === 'code'" type="button" class="text-sm text-gray-600 underline dark:text-gray-400" @click="usePasswordStep">Use a different account</button>
       </form>
     </div>
   </div>

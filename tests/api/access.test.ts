@@ -6,7 +6,7 @@ import { startServer, type TestServer } from './server'
 let server: TestServer
 
 beforeAll(async () => {
-  server = await startServer({ SITEBUILDER_ALLOW_NO_ACCESS: '', SITEBUILDER_ACCESS_AUD: 'test-aud', SITEBUILDER_ACCESS_TEAM_DOMAIN: 'example-team' })
+  server = await startServer({ SITEBUILDER_ACCESS_AUD: 'test-aud', SITEBUILDER_ACCESS_TEAM_DOMAIN: 'example-team' })
 })
 afterAll(async () => {
   await server?.stop()
@@ -33,7 +33,16 @@ describe('Cloudflare Access over HTTP', () => {
     expect((await fetch(`${server.baseUrl}/`, { headers: { 'x-skewstone-surface': 'preview' } })).status).toBe(403)
   })
 
-  it('refuses to start in production without Access settings', async () => {
-    await expect(startServer({ SITEBUILDER_ALLOW_NO_ACCESS: '' }, { seed: false })).rejects.toThrow(/SITEBUILDER_ACCESS_TEAM_DOMAIN/)
+  it('refuses to start with only one of the two Access settings', async () => {
+    await expect(startServer({ SITEBUILDER_ACCESS_AUD: 'test-aud', SITEBUILDER_ACCESS_TEAM_DOMAIN: '' }, { seed: false })).rejects.toThrow(/SITEBUILDER_ACCESS_TEAM_DOMAIN/)
+  })
+
+  it('starts in production without Access and serves the sign-in page', async () => {
+    const plain = await startServer()
+    try {
+      expect((await fetch(`${plain.baseUrl}/login`)).status).toBe(200)
+    } finally {
+      await plain.stop()
+    }
   })
 })

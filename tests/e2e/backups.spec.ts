@@ -35,7 +35,7 @@ test('Settings › Backups: set the folder, back up, see ok; the key is shown on
     await expect(page.getByTestId('backup-key')).toHaveText(/^[A-Za-z0-9+/]{43}=$/)
     await page.getByRole('button', { name: 'I have stored it' }).click()
     await expect(page.getByRole('dialog')).toHaveCount(0)
-    await expect(page.getByText(/^Key [0-9a-f]{16}/)).toBeVisible()
+    await expect(page.locator('p', { hasText: /^\s*Key [0-9a-f]{16}/ })).toBeVisible()
   }
   await page.getByRole('button', { name: 'Replace key…' }).click()
   await expect(page.getByRole('dialog')).toContainText('still need the current key')

@@ -6,8 +6,8 @@ import { hostedFontFiles } from '../../shared/fonts'
 import { HOSTED_FONT_DATA } from './fonts-data'
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync, linkSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
-import { eq } from 'drizzle-orm'
-import { redirects, releases, type ReleaseManifest } from '../db/schema'
+import { and, eq } from 'drizzle-orm'
+import { pluginFiles, plugins, redirects, releases, type ReleaseManifest } from '../db/schema'
 import type { ServiceCtx } from './context'
 import type { ReleaseWriter } from './publish'
 import { BRAND_ICON_FILES, buildBrandIcons } from './brand-icons'
@@ -205,6 +205,90 @@ function writeSiteFiles(ctx: ServiceCtx, dest: string, manifest: ReleaseManifest
   const maps = redirectsMap(rows)
   writeNew(join(dest, 'redirects.map'), maps.uri)
   writeNew(join(dest, 'redirect-status.map'), maps.status)
+  syncPluginScripts(ctx, dest, manifest)
+}
+
+/** A script path from a page tag. `.` and `..` never leave the plugin directory. */
+function safePluginScriptPath(path: string): boolean {
+  if (!path.endsWith('.js') || path.includes('\\') || path.includes('\0')) return false
+  const parts = path.split('/')
+  if (parts.length < 1 || parts.length > 4) return false
+  return parts.every((part) => part !== '.' && part !== '..' && /^[A-Za-z0-9._~-]+$/.test(part))
+}
+
+function referencedPluginScripts(dest: string, manifest: ReleaseManifest): Map<string, Set<string>> {
+  const wanted = new Map<string, Set<string>>()
+  for (const entry of Object.values(manifest.pages)) {
+    const file = join(dest, htmlPathFor(entry.path))
+    if (!existsSync(file)) continue
+    const html = readFileSync(file, 'utf8')
+    const tagRe = /<script src="\/plugins\/([a-z][a-z0-9-]{1,31})\/([^"]+\.js)" defer><\/script>/g
+    for (const match of html.matchAll(tagRe)) {
+      const pluginId = match[1]
+      const archivePath = match[2]
+      if (!pluginId || !archivePath || !safePluginScriptPath(archivePath)) continue
+      let set = wanted.get(pluginId)
+      if (!set) wanted.set(pluginId, (set = new Set()))
+      set.add(archivePath)
+    }
+  }
+  return wanted
+}
+
+function prunePluginDir(dir: string, prefix: string, keep: Set<string>) {
+  for (const name of readdirSync(dir)) {
+    const path = join(dir, name)
+    const rel = prefix ? `${prefix}/${name}` : name
+    const st = lstatSync(path)
+    if (st.isDirectory()) {
+      prunePluginDir(path, rel, keep)
+      if (readdirSync(path).length === 0) rmSync(path)
+    } else if (!keep.has(rel)) {
+      unlinkSync(path)
+    }
+  }
+}
+
+/**
+ * Copy referenced script files from enabled plugins into this release, at plugins/<id>/<path>.
+ * Pages that do not reference a script drop it. A hard link from the previous release is only unlinked here.
+ */
+function syncPluginScripts(ctx: ServiceCtx, dest: string, manifest: ReleaseManifest) {
+  const referenced = referencedPluginScripts(dest, manifest)
+  const rows = ctx.db.select().from(plugins).where(and(eq(plugins.siteId, ctx.siteId), eq(plugins.status, 'enabled'))).all()
+  const keep = new Map<string, Set<string>>()
+  for (const row of rows) {
+    const declaredRaw = (row.manifestJson as { scripts?: unknown } | null)?.scripts
+    const declared = new Set(Array.isArray(declaredRaw) ? declaredRaw.filter((item): item is string => typeof item === 'string') : [])
+    const want = referenced.get(row.pluginId)
+    if (!want || declared.size === 0) continue
+    const stored = ctx.db.select().from(pluginFiles).where(and(eq(pluginFiles.siteId, ctx.siteId), eq(pluginFiles.pluginId, row.pluginId))).all()
+    const byPath = new Map(stored.map((file) => [file.path, file.bytes]))
+    for (const archivePath of want) {
+      if (!declared.has(archivePath)) continue
+      const bytes = byPath.get(archivePath)
+      if (!bytes) continue
+      writeNew(join(dest, 'plugins', row.pluginId, archivePath), Buffer.isBuffer(bytes) ? bytes : Buffer.from(bytes))
+      let set = keep.get(row.pluginId)
+      if (!set) keep.set(row.pluginId, (set = new Set()))
+      set.add(archivePath)
+    }
+  }
+  const root = join(dest, 'plugins')
+  if (keep.size === 0) {
+    if (existsSync(root)) rmSync(root, { recursive: true, force: true })
+    return
+  }
+  if (!existsSync(root)) return
+  for (const name of readdirSync(root)) {
+    const dir = join(root, name)
+    const set = keep.get(name)
+    if (!set) {
+      rmSync(dir, { recursive: true, force: true })
+      continue
+    }
+    if (lstatSync(dir).isDirectory()) prunePluginDir(dir, '', set)
+  }
 }
 
 function unescapeHtml(s: string): string {

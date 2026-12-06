@@ -14,6 +14,7 @@ function manifest(): PluginManifest {
     sitebuilder: '>=0.1.0 <0.2.0',
     permissions: ['blocks'],
     csp: { img: [], frame: [], script: [], connect: [], font: [] },
+    scripts: [],
     head: [],
     blocks: [{
       type: 'Note',

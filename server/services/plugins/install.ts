@@ -9,8 +9,10 @@ import { parseManifest, type PluginManifest, type PluginOrigin } from '../../../
 import { compileObjectSchema } from '../../../shared/plugins/schema-subset'
 import { compareSemver } from '../../../shared/plugins/semver'
 import { SIGNATURE_UNREADABLE, decideTrust } from '../../../shared/plugins/signature'
+import { readPluginChoices } from '../../../shared/choices-plugins'
 import { can } from '../../../shared/roles'
-import { pluginFiles, pluginSettings, plugins, versions } from '../../db/schema'
+import { readSettings } from '../../../shared/settings'
+import { pluginFiles, pluginSettings, plugins, sites, versions } from '../../db/schema'
 import { audit } from '../audit'
 import { inTx, iso, type ActingAs, type ServiceCtx } from '../context'
 import { AppError, forbidden } from '../errors'
@@ -33,6 +35,39 @@ export type InstallResult =
       origins: PluginOrigin[]
       permissions: string[]
     }
+  | {
+      status: 'needs_trust'
+      pluginId: string
+      version: string
+      trust: PluginTrust
+      scripts: string[]
+      origins: PluginOrigin[]
+      permissions: string[]
+      /** True when the retry should also send confirmOrigins. Nothing is stored yet. */
+      needsOriginConfirm: boolean
+    }
+  | {
+      status: 'needs_origin_confirm'
+      pluginId: string
+      version: string
+      trust: PluginTrust
+      origins: PluginOrigin[]
+      permissions: string[]
+    }
+
+export interface InstallPluginOptions {
+  /** The person agreed this self-installed package may run its own JavaScript. Official packages skip this. */
+  trustScripts?: boolean
+  /** The person agreed to the external addresses. Used when the site lets the installer confirm them. */
+  confirmOrigins?: boolean
+  repository?: { via: 'repository'; repo: string }
+}
+
+/** Default on: only an explicit false makes an operator approve external addresses. */
+export function adminConfirmsPluginOrigins(ctx: ServiceCtx): boolean {
+  const row = ctx.db.select({ settings: sites.settings }).from(sites).where(eq(sites.id, ctx.siteId)).get()
+  return readPluginChoices(readSettings(row?.settings).choices).adminConfirmsOrigins
+}
 
 function reject(issues: FieldIssue[]): never {
   throw new AppError('validation_failed', issues[0]?.message ?? 'The plugin was rejected.', issues)
@@ -130,14 +165,12 @@ export async function installPluginArchive(
   actor: ActingAs,
   archive: Buffer,
   signature: Buffer | null,
-  repository?: { via: 'repository'; repo: string },
+  options?: InstallPluginOptions,
 ): Promise<InstallResult> {
   if (!can(actor, 'plugin.install')) throw forbidden()
   const prepared = await preparePluginArchive(archive, signature)
   const { files, hashed, manifest, origins, verdict } = prepared
 
-  const needsOwner = origins.length > 0 && !actor.isOperator
-  const status: 'pending_owner' | 'enabled' = needsOwner ? 'pending_owner' : 'enabled'
   const existing = ctx.db
     .select()
     .from(plugins)
@@ -154,6 +187,41 @@ export async function installPluginArchive(
     for (const block of storedBlockVersions(doc.doc)) {
       const cap = incoming.get(block.type)
       if (cap !== undefined && block.v > cap) reject([{ path: 'version', message: 'Stored sections use a newer version of this block.' }])
+    }
+  }
+
+  const repository = options?.repository
+  const shipsScripts = manifest.scripts.length > 0 || manifest.csp.script.length > 0
+  const confirmsOrigins = adminConfirmsPluginOrigins(ctx)
+  const needsOriginConfirm = origins.length > 0 && !actor.isOperator && confirmsOrigins
+  // Trust is about the author, not the role. Official packages skip it: the signature is the trust.
+  if (shipsScripts && verdict.trust !== 'official' && options?.trustScripts !== true) {
+    return {
+      status: 'needs_trust',
+      pluginId: manifest.id,
+      version: manifest.version,
+      trust: verdict.trust,
+      scripts: manifest.scripts,
+      origins,
+      permissions: manifest.permissions,
+      needsOriginConfirm,
+    }
+  }
+  let status: 'pending_owner' | 'enabled' = 'enabled'
+  if (origins.length > 0 && !actor.isOperator) {
+    if (confirmsOrigins) {
+      if (options?.confirmOrigins !== true) {
+        return {
+          status: 'needs_origin_confirm',
+          pluginId: manifest.id,
+          version: manifest.version,
+          trust: verdict.trust,
+          origins,
+          permissions: manifest.permissions,
+        }
+      }
+    } else {
+      status = 'pending_owner'
     }
   }
 

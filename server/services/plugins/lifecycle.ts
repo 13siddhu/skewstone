@@ -13,13 +13,12 @@ import { audit } from '../audit'
 import { inTx, iso, type ActingAs, type ServiceCtx } from '../context'
 import { AppError, forbidden, notFound } from '../errors'
 import { queuePluginRebuild } from '../publish'
-import { installPluginArchive, type InstallResult } from './install'
+import { adminConfirmsPluginOrigins, installPluginArchive, type InstallResult } from './install'
 import { allowPluginBlocksOnPageTypes } from './page-types'
 import { officialKeys } from './official-keys'
 import { applyPluginRegistry } from './load'
 import { getPluginRuntime } from './runtime'
 
-const SCRIPT_MESSAGE = 'This plugin asks to load scripts. Version 1 plugins cannot add scripts.'
 const CONFIRM_PHRASE = 'remove plugin data'
 
 export type TrustLabel = 'Official' | 'Self-installed'
@@ -39,6 +38,8 @@ export interface PluginListItem {
   trust: TrustLabel
   permissions: string[]
   origins: PluginOrigin[]
+  /** Archive paths of same-origin scripts this package ships. Empty when there are none. */
+  scripts: string[]
   status: 'enabled' | 'disabled' | 'pending_owner'
   settings: PluginSettingField[]
   /** Block types this plugin adds, as stored on pages ("plugin-id/Type"). */
@@ -75,6 +76,7 @@ function asManifest(row: PluginRow): PluginManifest {
       sitebuilder: row.coreRange,
       permissions: row.permissionsJson as PluginManifest['permissions'],
       csp: { img: [], frame: [], script: [], connect: [], font: [] },
+      scripts: [],
       blocks: [],
       head: [],
     }
@@ -96,7 +98,7 @@ function originsOf(row: PluginRow): PluginOrigin[] {
   const manifest = asManifest(row)
   const csp = cspOf(manifest)
   const origins: PluginOrigin[] = []
-  for (const directive of ['img', 'frame', 'connect', 'font'] as const) {
+  for (const directive of ['img', 'frame', 'script', 'connect', 'font'] as const) {
     for (const origin of csp[directive]) origins.push({ directive, origin })
   }
   for (const entry of manifest.head ?? []) {
@@ -105,12 +107,6 @@ function originsOf(row: PluginRow): PluginOrigin[] {
     }
   }
   return origins
-}
-
-function assertNoScripts(row: PluginRow): void {
-  if (cspOf(asManifest(row)).script.length) {
-    throw new AppError('validation_failed', SCRIPT_MESSAGE, [{ path: 'csp.script', message: SCRIPT_MESSAGE }])
-  }
 }
 
 function assertLoaded(registry: BlockRegistry, manifest: PluginManifest): void {
@@ -236,6 +232,7 @@ export function listPlugins(ctx: ServiceCtx, actor: ActingAs): { plugins: Plugin
       trust: trustLabel(row.trust),
       permissions: row.permissionsJson,
       origins: originsOf(row),
+      scripts: asManifest(row).scripts ?? [],
       status: row.status,
       settings: settingFields(asManifest(row), docs.get(row.pluginId) ?? {}),
       blockTypes: asManifest(row).blocks.map((block) => `${row.pluginId}/${block.type}`),
@@ -256,7 +253,6 @@ export function listPlugins(ctx: ServiceCtx, actor: ActingAs): { plugins: Plugin
 
 async function turnOn(ctx: ServiceCtx, actor: ActingAs, row: PluginRow, action: 'plugin.enabled' | 'plugin.approved') {
   const manifest = asManifest(row)
-  assertNoScripts(row)
   inTx(ctx, () => {
     ctx.db.update(plugins).set({ status: 'enabled', statusMessage: null, updatedAt: iso(ctx) }).where(eq(plugins.id, row.id)).run()
     audit(ctx, actor, action, { type: 'plugin', id: row.id }, { pluginId: row.pluginId, version: row.version })
@@ -273,7 +269,10 @@ export async function enablePlugin(ctx: ServiceCtx, actor: ActingAs, id: string)
   requireInstaller(actor)
   const row = requirePlugin(ctx, id)
   if (row.status === 'enabled') throw new AppError('invalid_state', 'This plugin is already on.')
-  if ((row.status === 'pending_owner' || originsOf(row).length > 0) && !actor.isOperator) throw forbidden()
+  // A plugin waiting for an owner stays operator-only. A disabled plugin that asks for addresses can be
+  // turned back on by an admin when the site lets the installer confirm those addresses.
+  if (row.status === 'pending_owner' && !actor.isOperator) throw forbidden()
+  if (originsOf(row).length > 0 && !actor.isOperator && !adminConfirmsPluginOrigins(ctx)) throw forbidden()
   return turnOn(ctx, actor, row, 'plugin.enabled')
 }
 
@@ -428,7 +427,13 @@ async function approveProposal(ctx: ServiceCtx, actor: ActingAs, id: string): Pr
   if (row.status !== 'pending') throw new AppError('invalid_state', 'This proposal is not waiting for a decision.')
   const archive = bytesOf(row.archive)
   if (!archive) throw new AppError('validation_failed', 'This proposal has no archive.', [{ path: 'archive', message: 'This proposal has no archive.' }])
-  const result = await installPluginArchive(ctx, actor, archive, bytesOf(row.signature))
+  // Approve is the person's confirm for scripts. Origins are confirmed here only when the site lets the installer do that.
+  const confirmOrigins = adminConfirmsPluginOrigins(ctx) && !actor.isOperator
+  const result = await installPluginArchive(ctx, actor, archive, bytesOf(row.signature), {
+    trustScripts: true,
+    ...(confirmOrigins ? { confirmOrigins: true } : {}),
+  })
+  if (result.status === 'needs_trust' || result.status === 'needs_origin_confirm') return result
   ctx.db
     .update(pluginProposals)
     .set({ status: 'approved', decidedBy: actor.id, decidedAt: iso(ctx) })

@@ -47,20 +47,52 @@ describe('plugin manifests', () => {
     expect(parsed.value.origins).toEqual([])
   })
 
-  it('rejects an extra key, a bad id, script origins and an http origin', () => {
+  it('rejects an extra key, a bad id and an http origin', () => {
     expect(issuesOf({ ...manifest(), marketplace: true })).toContainEqual({ path: 'marketplace', message: 'This field is not allowed.' })
 
     const badId = issuesOf(manifest({ id: 'NOT-OK' }))
     expect(badId).toContainEqual({ path: 'id', message: 'Use a short name: a letter, then lowercase letters, numbers or hyphens.' })
     expect(JSON.stringify(badId).includes('NOT-OK')).toBe(false)
 
-    const scripts = issuesOf(manifest({ csp: { img: [], frame: [], script: ['https://cdn.example'], connect: [], font: [] } }))
-    expect(scripts.some((issue) => issue.message === 'This plugin asks to load scripts. Version 1 plugins cannot add scripts.')).toBe(true)
-    expect(JSON.stringify(scripts).includes('cdn.example')).toBe(false)
-
     const http = issuesOf(manifest({ csp: { img: ['http://images.example'], frame: [], script: [], connect: [], font: [] } }))
     expect(http).toContainEqual({ path: 'csp.img.0', message: 'Use an https address with a host and no path.' })
     expect(JSON.stringify(http).includes('images.example')).toBe(false)
+  })
+
+  it('accepts a script origin and a listed script file', () => {
+    const withJs = new Map(files)
+    withJs.set('assets/widget.js', Buffer.from('var end = "</script>"\n'))
+    const parsed = parseManifest(manifest({
+      scripts: ['assets/widget.js'],
+      csp: { img: [], frame: [], script: ['https://cdn.example'], connect: [], font: [] },
+    }), withJs)
+    expect(parsed.ok).toBe(true)
+    if (!parsed.ok) return
+    expect(parsed.value.manifest.scripts).toEqual(['assets/widget.js'])
+    expect(parsed.value.origins).toEqual([{ directive: 'script', origin: 'https://cdn.example' }])
+
+    const originOnly = parseManifest(manifest({ csp: { img: [], frame: [], script: ['https://cdn.example'], connect: [], font: [] } }), files)
+    expect(originOnly.ok).toBe(true)
+    if (!originOnly.ok) return
+    expect(originOnly.value.manifest.scripts).toEqual([])
+
+    const missing = issuesOf(manifest({ scripts: ['assets/widget.js'] }))
+    expect(missing).toContainEqual({ path: 'scripts.0', message: 'This file is not in the archive.' })
+
+    const extra = new Map(withJs)
+    extra.set('other.js', Buffer.from('nope'))
+    const undeclared = parseManifest(manifest({ scripts: ['assets/widget.js'] }), extra)
+    expect(undeclared.ok).toBe(false)
+    if (undeclared.ok) return
+    expect(undeclared.issues).toContainEqual({ path: 'other.js', message: 'A script file must be listed in scripts.' })
+
+    const breakout = issuesOf(manifest({ scripts: ['../widget.js'] }))
+    expect(breakout).toContainEqual({ path: 'scripts.0', message: 'Use a path like assets/widget.js, with no spaces or symbols.' })
+    const spaced = issuesOf(manifest({ scripts: ['assets/my widget.js'] }))
+    expect(spaced).toContainEqual({ path: 'scripts.0', message: 'Use a path like assets/widget.js, with no spaces or symbols.' })
+
+    const badOrigin = issuesOf(manifest({ csp: { img: [], frame: [], script: ['https://cdn.example/lib.js'], connect: [], font: [] } }))
+    expect(badOrigin).toContainEqual({ path: 'csp.script.0', message: 'Use an https address with a host and no path.' })
   })
 
   it('rejects a core range that excludes this version, banned schema and a migration gap', () => {

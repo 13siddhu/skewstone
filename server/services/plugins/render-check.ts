@@ -4,10 +4,11 @@ import { sanitizeCss } from '../../../shared/css/sanitize'
 import { emptyPageDoc } from '../../../shared/page'
 import type { PluginBlock, PluginManifest } from '../../../shared/plugins/manifest'
 import { compileObjectSchema } from '../../../shared/plugins/schema-subset'
+import { pluginScriptSrc } from '../../../shared/plugins/script-src'
 import { compileTemplate, TemplateRejected } from '../../../shared/plugins/template'
 import { settingInfo } from '../../../shared/plugins/check'
 import type { SiteRenderContext } from '../render'
-import { renderPageHtml } from '../render'
+import { escapeHtml, renderPageHtml } from '../render'
 import type { PluginBlockRuntime } from './runtime'
 
 export interface RenderCheckInput {
@@ -21,11 +22,12 @@ export type RenderCheckResult = { ok: true; blocks: PluginBlockRuntime[] } | { o
 
 const PAGE_CAP = "This page's plugin CSS is over the limit."
 
-export function judgePluginHtml(html: string): { ok: true } | { ok: false; path: '(render)'; message: string } {
+export function judgePluginHtml(html: string, allowedSrcs: readonly string[] = []): { ok: true } | { ok: false; path: '(render)'; message: string } {
   const lower = html.toLowerCase()
   if (lower.split('</style').length - 1 !== 1) return { ok: false, path: '(render)', message: PLUGIN_RENDER_UNSAFE }
   const bodyAt = lower.indexOf('<body')
-  const body = bodyAt >= 0 ? html.slice(bodyAt) : html
+  let body = bodyAt >= 0 ? html.slice(bodyAt) : html
+  for (const src of allowedSrcs) body = body.split(`<script src="${escapeHtml(src)}" defer></script>`).join('')
   if (/<script[\s>/]/i.test(body)) return { ok: false, path: '(render)', message: PLUGIN_RENDER_UNSAFE }
   if (/\son[a-z0-9:-]*\s*=/i.test(body)) return { ok: false, path: '(render)', message: PLUGIN_RENDER_UNSAFE }
   if (/\sstyle\s*=/i.test(body)) return { ok: false, path: '(render)', message: PLUGIN_RENDER_UNSAFE }
@@ -88,7 +90,8 @@ function compileBlock(manifest: PluginManifest, block: PluginBlock, files: Rende
     pluginId: manifest.id,
     css,
     head: manifest.head,
-    csp: { img: manifest.csp.img, frame: manifest.csp.frame, connect: manifest.csp.connect, font: manifest.csp.font },
+    csp: { img: manifest.csp.img, frame: manifest.csp.frame, script: manifest.csp.script, connect: manifest.csp.connect, font: manifest.csp.font },
+    scripts: manifest.scripts.map((path) => pluginScriptSrc(manifest.id, path)),
     settings: settings.values,
     computed: block.computed,
     ...(block.imageSlots ? { imageSlots: block.imageSlots } : {}),
@@ -131,7 +134,8 @@ export async function testRenderPlugin(input: RenderCheckInput): Promise<RenderC
         path: '/plugin-check',
         site: minimalSite({ [built.storedType]: built }),
       })
-      const verdict = judgePluginHtml(rendered.html)
+      const allowed = input.manifest.scripts.map((path) => pluginScriptSrc(input.manifest.id, path))
+      const verdict = judgePluginHtml(rendered.html, allowed)
       if (!verdict.ok) return verdict
     } catch (error) {
       return checkFailure(error, block.template, block.css)

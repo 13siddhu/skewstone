@@ -3,7 +3,7 @@ import { z } from 'zod'
 import type { BlockDefinition } from '../blocks/define'
 import { defineBlock } from '../blocks/define'
 import type { FieldIssue } from '../issues'
-import { PLUGIN_DESCRIBE_MAX, PLUGIN_MAX_BLOCKS } from './limits'
+import { PLUGIN_DESCRIBE_MAX, PLUGIN_MAX_BLOCKS, PLUGIN_MAX_SCRIPTS } from './limits'
 import { compileMigrations, migrationStepIssues, type MigrationMap } from './migrations'
 import { compileObjectSchema, resolveScalarProp, type CompiledField } from './schema-subset'
 import { parseSemver, satisfiesCore } from './semver'
@@ -65,7 +65,7 @@ export interface PluginHeadLink {
 export type PluginHead = PluginHeadMeta | PluginHeadLink
 
 export interface PluginOrigin {
-  directive: 'img' | 'frame' | 'connect' | 'font' | 'head'
+  directive: 'img' | 'frame' | 'script' | 'connect' | 'font' | 'head'
   origin: string
 }
 
@@ -76,6 +76,8 @@ export interface PluginManifest {
   sitebuilder: string
   permissions: PluginPermission[]
   csp: { img: string[]; frame: string[]; script: string[]; connect: string[]; font: string[] }
+  /** Archive paths of same-origin visitor scripts. Empty when the package ships none. */
+  scripts: string[]
   blocks: PluginBlock[]
   head: PluginHead[]
   settings?: Record<string, unknown>
@@ -87,7 +89,8 @@ export interface ParsedManifest {
   origins: PluginOrigin[]
 }
 
-const TOP_KEYS = ['id', 'name', 'version', 'sitebuilder', 'permissions', 'csp', 'blocks', 'head', 'settings', 'migrations']
+const TOP_KEYS = ['id', 'name', 'version', 'sitebuilder', 'permissions', 'csp', 'scripts', 'blocks', 'head', 'settings', 'migrations']
+const SCRIPT_SEGMENT = /^[A-Za-z0-9._~-]+$/
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -129,6 +132,33 @@ function fileReady(files: ReadonlyMap<string, Buffer> | null, path: string, issu
   else if (bytes.length === 0) issues.push({ path: issuePath, message: empty })
 }
 
+/** Same-origin script files. Absent means none. A path must stay inside a quoted src attribute. */
+function readScripts(raw: unknown, files: ReadonlyMap<string, Buffer> | null, issues: FieldIssue[]): string[] {
+  if (raw === undefined) return []
+  if (!Array.isArray(raw)) {
+    issues.push({ path: 'scripts', message: 'List the script files, or leave this field out.' })
+    return []
+  }
+  if (raw.length > PLUGIN_MAX_SCRIPTS) issues.push({ path: 'scripts', message: `List at most ${PLUGIN_MAX_SCRIPTS} script files, or leave this out.` })
+  const out: string[] = []
+  const seen = new Set<string>()
+  raw.forEach((entry, index) => {
+    const path = relativeFile(entry, '.js')
+    if (!path || path.split('/').some((part) => !SCRIPT_SEGMENT.test(part))) {
+      issues.push({ path: `scripts.${index}`, message: 'Use a path like assets/widget.js, with no spaces or symbols.' })
+      return
+    }
+    if (seen.has(path)) {
+      issues.push({ path: `scripts.${index}`, message: 'This script is listed twice.' })
+      return
+    }
+    seen.add(path)
+    fileReady(files, path, `scripts.${index}`, 'This script file is empty.', issues)
+    out.push(path)
+  })
+  return out
+}
+
 function readCsp(raw: unknown, issues: FieldIssue[]): PluginManifest['csp'] | null {
   if (!isRecord(raw)) {
     issues.push({ path: 'csp', message: 'List the addresses this plugin needs, or leave each list empty.' })
@@ -149,10 +179,6 @@ function readCsp(raw: unknown, issues: FieldIssue[]): PluginManifest['csp'] | nu
     if (!Array.isArray(value)) {
       issues.push({ path: `csp.${dir}`, message: 'This needs to be a list.' })
       ok = false
-      continue
-    }
-    if (dir === 'script') {
-      if (value.length > 0) issues.push({ path: 'csp.script', message: 'This plugin asks to load scripts. Version 1 plugins cannot add scripts.' })
       continue
     }
     value.forEach((entry, index) => {
@@ -489,11 +515,18 @@ export function parseManifest(raw: unknown, files: ReadonlyMap<string, Buffer> |
     }
   }
   const csp = readCsp(raw.csp, issues)
+  const scripts = readScripts(raw.scripts, files, issues)
+  if (files) {
+    const listed = new Set(scripts)
+    for (const path of files.keys()) {
+      if (path.endsWith('.js') && !listed.has(path)) issues.push({ path, message: 'A script file must be listed in scripts.' })
+    }
+  }
   const settingsCompiled = raw.settings === undefined ? null : compileObjectSchema(raw.settings, { path: 'settings', mode: 'settings' })
   if (settingsCompiled) issues.push(...settingsCompiled.issues)
   const stringSettings = stringSettingNames(isRecord(raw.settings) ? raw.settings : undefined)
-  const cspOrigins = new Set<string>(csp ? [...csp.img, ...csp.frame, ...csp.connect, ...csp.font] : [])
-  if (!Array.isArray(raw.blocks) || raw.blocks.length < 1 || raw.blocks.length > PLUGIN_MAX_BLOCKS) issues.push({ path: 'blocks', message: 'A plugin needs between 1 and 8 blocks.' })
+  const cspOrigins = new Set<string>(csp ? [...csp.img, ...csp.frame, ...csp.script, ...csp.connect, ...csp.font] : [])
+  if (!Array.isArray(raw.blocks) || raw.blocks.length < 1 || raw.blocks.length > PLUGIN_MAX_BLOCKS) issues.push({ path: 'blocks', message: `A plugin needs between 1 and ${PLUGIN_MAX_BLOCKS} blocks.` })
   const blocks: PluginBlock[] = []
   const seenTypes = new Set<string>()
   if (Array.isArray(raw.blocks)) {
@@ -552,6 +585,7 @@ export function parseManifest(raw: unknown, files: ReadonlyMap<string, Buffer> |
     sitebuilder: raw.sitebuilder,
     permissions,
     csp,
+    scripts,
     blocks,
     head,
     ...(isRecord(raw.settings) ? { settings: raw.settings } : {}),
@@ -562,7 +596,7 @@ export function parseManifest(raw: unknown, files: ReadonlyMap<string, Buffer> |
 
 function collectOrigins(csp: PluginManifest['csp'], head: PluginHead[]): PluginOrigin[] {
   const origins: PluginOrigin[] = []
-  for (const directive of ['img', 'frame', 'connect', 'font'] as const) {
+  for (const directive of ['img', 'frame', 'script', 'connect', 'font'] as const) {
     for (const origin of csp[directive]) origins.push({ directive, origin })
   }
   for (const entry of head) {

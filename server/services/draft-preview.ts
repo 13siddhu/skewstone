@@ -141,6 +141,7 @@ export function previewHtml(html: string, csp: string): string {
     .replace(/(["'(\s,])\/media\//g, `$1${PREVIEW_MEDIA_PREFIX}`)
     .replace(/src="\/(embed|header|hero|thermometer)\.js"/g, (_m, name: string) => `src="${PREVIEW_ASSET_PREFIX}${name}.js"`)
     .replace(/<script src="\/analytics\.js"[^>]*><\/script>/g, '')
+    .replace(/<script src="\/plugins\/[a-z][a-z0-9-]{1,31}\/[^"]+\.js" defer><\/script>/g, '')
     .replace(/<meta http-equiv="Content-Security-Policy" content="[^"]*">/, `<meta http-equiv="Content-Security-Policy" content="${policy.replace(/"/g, '&quot;')}">`)
 }
 

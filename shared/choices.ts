@@ -2,6 +2,7 @@
 // See docs/04-gui.md (Settings › Choices).
 import { z } from 'zod'
 import { mediaChoicesSchema } from './choices-media'
+import { pluginChoicesSchema } from './choices-plugins'
 
 export const CHECK_LEVELS = ['block', 'warn', 'off'] as const
 export type CheckLevel = (typeof CHECK_LEVELS)[number]
@@ -40,6 +41,8 @@ export const choicesSchema = z
     headHtml: z.string().max(CUSTOM_HTML_MAX).nullable(),
     /** G11: upload limits (shared/choices-media.ts); defaults applied when the limit is read. */
     ...mediaChoicesSchema.shape,
+    /** G9: plugin install choices (shared/choices-plugins.ts). */
+    plugins: pluginChoicesSchema,
   })
   .partial()
   .strict()

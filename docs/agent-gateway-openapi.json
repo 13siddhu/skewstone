@@ -5508,6 +5508,25 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "maxVideoMb": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 500
+                          },
+                          "maxDocumentMb": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 100
+                          },
+                          "plugins": {
+                            "type": "object",
+                            "properties": {
+                              "adminConfirmsOrigins": {
+                                "type": "boolean"
+                              }
+                            },
+                            "additionalProperties": false
                           }
                         },
                         "additionalProperties": false
@@ -5657,21 +5676,6 @@
                           }
                         },
                         "additionalProperties": false
-                      },
-                      "choices": {
-                        "type": "object",
-                        "properties": {
-                          "maxVideoMb": {
-                            "type": "integer",
-                            "minimum": 1,
-                            "maximum": 500
-                          },
-                          "maxDocumentMb": {
-                            "type": "integer",
-                            "minimum": 1,
-                            "maximum": 100
-                          }
-                        }
                       }
                     },
                     "additionalProperties": false,
@@ -8647,7 +8651,7 @@
                       "type": "string",
                       "maxLength": 524288
                     },
-                    "description": "Text files for one plugin, keyed by path inside the package. Only .json, .html, .css, .svg. At most 32 files and 512 KiB. Include plugin.json.",
+                    "description": "Text files for one plugin, keyed by path inside the package. Only .json, .html, .css, .svg, .js. At most 32 files and 512 KiB. Include plugin.json.",
                     "examples": [
                       {
                         "plugin.json": "{\"id\":\"acme-note\"}",
@@ -8676,7 +8680,7 @@
       "post": {
         "operationId": "install_plugin",
         "summary": "Install a declarative plugin from text files, as a self-installed plugin.",
-        "description": "Install a declarative plugin from text files, as a self-installed plugin. Packs the files and installs them the same way Settings, Plugins does (it checks the manifest and test-renders every block). Marked \"Self-installed\". A plugin that asks for outside origins waits for an operator to approve it.\nUse when: The person gave you a plugin's files and asked you to install it.\nNot when: The package has files other than json, html, css, svg (a person uploads that in Settings, Plugins).\nEffect: LIVE. The plugin is installed and, unless it needs an operator, turned on. Its sections are allowed on every page type straight away (no update_page_type needed); a page type with unpublished changes is skipped and listed. Not enforced, just good practice: this changes who can get in or what is exposed, so say what you will change and let the person confirm first.\nWho: Draft tokens (not read-only). Needs the same right the owner has in the builder; only an owner deny rule for \"manage_plugins\" closes it.\nReturns: `status` (enabled or pending_owner), `pluginId`, `version`, `pageTypes` (`allowed` keys, `skipped` with reasons).\nExample: {\"files\":{\"plugin.json\":\"{\\\"id\\\":\\\"acme-note\\\"}\",\"note.html\":\"<section>Hello</section>\"},\"reason\":\"The owner asked for a note section.\"}",
+        "description": "Install a declarative plugin from text files, as a self-installed plugin. Packs the files and installs them the same way Settings, Plugins does (it checks the manifest and test-renders every block). Marked \"Self-installed\". Shipped scripts return needs_trust until trust_scripts. Outside origins need confirm_origins, or an operator (pending_owner) if the site turned that off.\nUse when: The person gave you a plugin's files and asked you to install it.\nNot when: The package has files other than json, html, css, svg, js, or more than 32 text files or 512 KiB. A person uploads that in Settings, Plugins.\nEffect: LIVE. The plugin is installed and, unless it needs an operator, turned on. Its sections are allowed on every page type straight away (no update_page_type needed); a page type with unpublished changes is skipped and listed. Not enforced, just good practice: this changes who can get in or what is exposed, so say what you will change and let the person confirm first.\nWho: Draft tokens (not read-only). Needs the same right the owner has in the builder; only an owner deny rule for \"manage_plugins\" closes it.\nReturns: `status` (enabled, needs_trust, needs_origin_confirm or pending_owner), `pluginId`, `version`, `pageTypes` (`allowed` keys, `skipped` with reasons) when enabled.\nExample: {\"files\":{\"plugin.json\":\"{\\\"id\\\":\\\"acme-note\\\"}\",\"note.html\":\"<section>Hello</section>\"},\"reason\":\"The owner asked for a note section.\"}",
         "tags": [
           "Manage the site"
         ],
@@ -8687,7 +8691,7 @@
         ],
         "responses": {
           "200": {
-            "description": "`status` (enabled or pending_owner), `pluginId`, `version`, `pageTypes` (`allowed` keys, `skipped` with reasons).",
+            "description": "`status` (enabled, needs_trust, needs_origin_confirm or pending_owner), `pluginId`, `version`, `pageTypes` (`allowed` keys, `skipped` with reasons) when enabled.",
             "content": {
               "application/json": {
                 "schema": {
@@ -8747,13 +8751,21 @@
                       "type": "string",
                       "maxLength": 524288
                     },
-                    "description": "Text files for one plugin, keyed by path inside the package. Only .json, .html, .css, .svg. At most 32 files and 512 KiB. Include plugin.json.",
+                    "description": "Text files for one plugin, keyed by path inside the package. Only .json, .html, .css, .svg, .js. At most 32 files and 512 KiB. Include plugin.json.",
                     "examples": [
                       {
                         "plugin.json": "{\"id\":\"acme-note\"}",
                         "note.html": "<section>Hello</section>"
                       }
                     ]
+                  },
+                  "trust_scripts": {
+                    "description": "True only once the person agrees this self-installed plugin may run its own JavaScript on the public site.",
+                    "type": "boolean"
+                  },
+                  "confirm_origins": {
+                    "description": "True once the person agrees to the external addresses it asks for (when the site lets installers confirm them).",
+                    "type": "boolean"
                   },
                   "reason": {
                     "type": "string",
@@ -8787,7 +8799,7 @@
       "post": {
         "operationId": "install_plugin_from_repository",
         "summary": "Install a plugin from the signed plugin repository.",
-        "description": "Install a plugin from the signed plugin repository. Downloads, verifies the signature and installs the named version, the same as the Install button.\nUse when: The person chose a plugin from list_plugin_repository.\nNot when: You have your own files (install_plugin).\nEffect: LIVE. The plugin is installed, and its sections are allowed on every page type straight away (new sections only on an upgrade). Not enforced, just good practice: this changes who can get in or what is exposed, so say what you will change and let the person confirm first.\nWho: Draft tokens (not read-only). Needs the same right the owner has in the builder; only an owner deny rule for \"manage_plugins\" closes it.\nReturns: `status`, `pluginId`, `version`, `pageTypes` (`allowed`, `skipped`).\nExample: {\"plugin_id\":\"faq-accordion\",\"version\":\"1.0.0\",\"reason\":\"The owner chose the FAQ plugin.\"}",
+        "description": "Install a plugin from the signed plugin repository. Downloads, verifies the signature and installs the named version, the same as the Install button. trust_scripts and confirm_origins work as in install_plugin.\nUse when: The person chose a plugin from list_plugin_repository.\nNot when: You have your own files (install_plugin).\nEffect: LIVE. The plugin is installed, and its sections are allowed on every page type straight away (new sections only on an upgrade). Not enforced, just good practice: this changes who can get in or what is exposed, so say what you will change and let the person confirm first.\nWho: Draft tokens (not read-only). Needs the same right the owner has in the builder; only an owner deny rule for \"manage_plugins\" closes it.\nReturns: `status` (enabled, needs_trust, needs_origin_confirm or pending_owner), `pluginId`, `version`, `pageTypes` (`allowed`, `skipped`) when enabled.\nExample: {\"plugin_id\":\"faq-accordion\",\"version\":\"1.0.0\",\"reason\":\"The owner chose the FAQ plugin.\"}",
         "tags": [
           "Manage the site"
         ],
@@ -8798,7 +8810,7 @@
         ],
         "responses": {
           "200": {
-            "description": "`status`, `pluginId`, `version`, `pageTypes` (`allowed`, `skipped`).",
+            "description": "`status` (enabled, needs_trust, needs_origin_confirm or pending_owner), `pluginId`, `version`, `pageTypes` (`allowed`, `skipped`) when enabled.",
             "content": {
               "application/json": {
                 "schema": {
@@ -8860,6 +8872,14 @@
                     "description": "Optional: a different https plugin repository. Leave out for the official one.",
                     "type": "string",
                     "maxLength": 300
+                  },
+                  "trust_scripts": {
+                    "description": "True only once the person agrees this self-installed plugin may run its own JavaScript on the public site.",
+                    "type": "boolean"
+                  },
+                  "confirm_origins": {
+                    "description": "True once the person agrees to the external addresses it asks for (when the site lets installers confirm them).",
+                    "type": "boolean"
                   },
                   "reason": {
                     "type": "string",

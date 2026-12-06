@@ -4,7 +4,15 @@ import { AppError } from '../../../services/errors'
 import { installPluginArchive } from '../../../services/plugins/install'
 import { defineApi, requireCan } from '../../../utils/api'
 
-// Multipart fields are "archive" and an optional "signature". Not the media field name "file".
+// Multipart fields are "archive", an optional "signature", and optional trustScripts / confirmOrigins
+// ("true", "1" or "on"). Not the media field name "file".
+function formFlag(parts: { name?: string; data: Buffer }[] | undefined, name: string): boolean {
+  const part = parts?.find((item) => item.name === name)
+  if (!part?.data?.length) return false
+  const text = Buffer.from(part.data).toString('utf8').trim().toLowerCase()
+  return text === 'true' || text === '1' || text === 'on'
+}
+
 export default defineApi(async (event, ctx) => {
   const actor = requireCan(event, 'plugin.install')
   const length = Number(getRequestHeader(event, 'content-length') ?? 0)
@@ -22,5 +30,8 @@ export default defineApi(async (event, ctx) => {
     throw new AppError('validation_failed', 'That signature file is too big.', [{ path: 'signature', message: 'That signature file is too big.' }])
   }
   const signatureBytes = signature?.data?.length ? Buffer.from(signature.data) : null
-  return installPluginArchive(ctx, actor, Buffer.from(archive.data), signatureBytes)
+  return installPluginArchive(ctx, actor, Buffer.from(archive.data), signatureBytes, {
+    trustScripts: formFlag(parts, 'trustScripts'),
+    confirmOrigins: formFlag(parts, 'confirmOrigins'),
+  })
 })

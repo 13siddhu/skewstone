@@ -89,9 +89,14 @@ describe('plugin archives', () => {
     expect(missing.message).toBe('The archive must include plugin.json.')
   })
 
-  it('accepts 32 files', () => {
+  it('accepts the file cap and round-trips a script', () => {
     const files = [{ path: 'plugin.json', bytes: Buffer.from('{}') }]
     for (let index = 0; index < PLUGIN_MAX_FILES - 1; index++) files.push({ path: `n${index}.html`, bytes: Buffer.from('a') })
     expect(readTarGz(writeTarGz(files)).files).toHaveLength(PLUGIN_MAX_FILES)
+    const script = readTarGz(writeTarGz([
+      { path: 'plugin.json', bytes: Buffer.from('{}') },
+      { path: 'assets/widget.js', bytes: Buffer.from('var end = "</script>"\n') },
+    ]))
+    expect(script.files.find((file) => file.path === 'assets/widget.js')?.bytes.toString()).toBe('var end = "</script>"\n')
   })
 })

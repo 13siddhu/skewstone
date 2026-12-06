@@ -11,7 +11,9 @@ export interface PluginBlockRuntime {
   /** The site's own CSS for this plugin (Settings, Plugins), emitted after the package's. */
   siteCss?: string
   head: PluginHead[]
-  csp: { img: string[]; frame: string[]; connect: string[]; font: string[] }
+  csp: { img: string[]; frame: string[]; connect: string[]; font: string[]; script?: string[] }
+  /** Public paths of this plugin's same-origin scripts, once per plugin on a page. */
+  scripts?: string[]
   settings: Record<string, unknown>
   computed: ComputedField[]
   imageSlots?: Record<string, { width: number; height: number }>

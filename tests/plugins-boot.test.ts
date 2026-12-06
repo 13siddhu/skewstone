@@ -2,7 +2,7 @@ import { generateKeyPairSync } from 'node:crypto'
 import { gzipSync } from 'node:zlib'
 import { eq } from 'drizzle-orm'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { auditEvents, pluginFiles, pluginSettings, plugins, versions } from '../server/db/schema'
+import { auditEvents, pluginFiles, pluginSettings, plugins, sites, versions } from '../server/db/schema'
 import { installPluginArchive } from '../server/services/plugins/install'
 import { bootPlugins, effectiveBundleId } from '../server/services/plugins/load'
 import { clearPluginRuntimes, getPluginRuntime } from '../server/services/plugins/runtime'
@@ -21,6 +21,10 @@ afterEach(() => {
   setBlockRegistry(createDefaultRegistry())
   clearPluginRuntimes()
 })
+
+function ownerMustApproveOrigins(ctx: ReturnType<typeof setup>['ctx']) {
+  ctx.db.update(sites).set({ settings: { choices: { plugins: { adminConfirmsOrigins: false } } } }).where(eq(sites.id, ctx.siteId)).run()
+}
 
 function manifest(over: Record<string, unknown> = {}) {
   return {
@@ -182,6 +186,7 @@ describe('plugin install and boot', () => {
 
   it('holds a package that needs an origin until the owner installs one', async () => {
     const { ctx, admin } = setup()
+    ownerMustApproveOrigins(ctx)
     const waiting = manifest({
       id: 'origin-note',
       csp: { img: ['https://images.example'], frame: [], script: [], connect: [], font: [] },

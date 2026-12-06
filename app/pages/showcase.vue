@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import '@unkn0wn1/liquid-glass-vue/style.css'
-// Design preview: Liquid Glass (Vue port) in four places, shown on the Riverside pantry demo content.
+// Design preview: Liquid Glass (Vue port) on the Riverside pantry demo content.
 // Public, server-rendered. The components paint a plain CSS look on the server and draw the glass after mount,
 // so this page is complete without WebGL2 and with reduced motion.
 definePageMeta({ layout: false })
@@ -35,6 +35,9 @@ const panel = computed(() => panels[step.value])
 
 const amount = ref(25)
 const monthly = ref(false)
+const presets = [10, 25, 50, 100] as const
+// Sample only: the button confirms the figure on the page. Nothing is charged.
+const setGift = () => new Promise<void>((resolve) => setTimeout(resolve, 800))
 const impact = computed(() => {
   const bags = Math.max(1, Math.round(amount.value / 5))
   return `${bags} ${bags === 1 ? 'bag' : 'bags'} of groceries${monthly.value ? ' every month' : ''}`
@@ -74,10 +77,27 @@ const impact = computed(() => {
     <section id="give" class="gp-section gp-give" aria-labelledby="gp-give-title">
       <div class="gp-wrap gp-narrow">
         <h2 id="gp-give-title" class="gp-serif">Give food</h2>
-        <p class="gp-sub">Move the slider to see what a gift does. Sample figures; nothing is charged.</p>
+        <p class="gp-sub">Pick a usual amount or move the slider. Sample figures; nothing is charged.</p>
         <div class="gp-controls">
+          <GlassButtonGroup aria-label="Usual amounts" class="gp-presets">
+            <GlassButtonGroupItem
+              v-for="n in presets"
+              :key="n"
+              :aria-pressed="amount === n ? 'true' : 'false'"
+              :class="amount === n ? 'gp-preset-on' : undefined"
+              @click="amount = n"
+            >£{{ n }}</GlassButtonGroupItem>
+          </GlassButtonGroup>
           <GlassRangeSlider v-model="amount" label="Gift amount" :min="5" :max="100" :step="5" start-icon="none" show-value color="#2f6b4f" name="amount" />
           <GlassSwitch v-model="monthly" label="Give every month" color="#2f6b4f" name="monthly" />
+          <GlassActionButton
+            material="tinted"
+            class="gp-cta gp-set"
+            pending-label="Setting it"
+            success-label="That's set"
+            :reset-after="2200"
+            :on-action="setGift"
+          >Set this gift</GlassActionButton>
         </div>
         <p class="gp-impact" role="status">
           <strong>£{{ amount }}</strong> packs {{ impact }}.
@@ -165,6 +185,10 @@ html.dark .gp {
 }
 .gp-sub { margin: -0.5rem 0 2rem; color: var(--gp-muted); }
 .gp-controls { display: grid; gap: 1.75rem; }
+.gp-presets { justify-self: start; }
+/* The selected amount is already on the slider; this is only a quiet nudge on the preset. */
+.gp-preset-on { font-weight: 800; }
+.gp-set { justify-self: start; }
 .gp-impact { margin: 1.75rem 0 0; font-size: 1.15rem; }
 
 .gp-foot { padding: 1.5rem; text-align: center; font-size: 0.85rem; color: var(--gp-muted); background: var(--gp-cream); }

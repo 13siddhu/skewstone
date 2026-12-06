@@ -20,8 +20,7 @@ components cannot go there without breaking that rule. The only place the Nuxt m
 - Register the module in `nuxt.config.ts` with `css: false` and import the package stylesheet in one page,
   `app/pages/showcase.vue`. The package CSS carries its own copy of some Tailwind utilities, so keeping it off every
   other page means it cannot change the builder's look.
-- `/showcase` is a public, server-rendered page (no builder data on it, `noindex`). It shows glass in four places on
-  the Riverside pantry demo content: a call-to-action button, tabs, a card, and a switch with a slider.
+- `/showcase` is a public, server-rendered page (no builder data on it, `noindex`). It shows glass on the Riverside pantry demo content: a call-to-action button, tabs, a card, amount presets as a button group, a switch with a slider, and an action button that confirms a sample gift (nothing is charged).
 - The builder's content policy stays as it is. The glass needs `img-src data:` (icons are drawn from inline SVG into the
   canvas), which the policy already allows. It needs no `blob:` script, worker or `eval`, and no extra origin.
 
@@ -30,4 +29,4 @@ components cannot go there without breaking that rule. The only place the Nuxt m
 - Reduced motion is handled by the engine (springs and animations); the page works without WebGL2.
 - Removing the feature is one page, one config line, two dependencies and the `vendor/liquid-glass/` folder.
 - If glass should ever appear on a published site, that needs a new decision about shipping first-party script there.
-- The tarballs are 0.1.0 builds of the fork at commit 8d0dcfe; refresh them by re-packing and updating the lockfile.
+- The tarballs are 0.1.0 builds of the fork; refresh them by re-packing and updating the lockfile. After the Button Group and Action Button port they also include those two components.

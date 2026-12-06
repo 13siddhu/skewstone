@@ -22,6 +22,9 @@ describe('liquid glass preview (ADR 0026)', () => {
     expect(config).toMatch(/liquidGlass:\s*\{\s*css:\s*false\s*\}/)
     const page = read('app/pages/showcase.vue')
     expect(page).toContain("import '@unkn0wn1/liquid-glass-vue/style.css'")
+    expect(page).toContain('GlassButtonGroup')
+    expect(page).toContain('GlassActionButton')
+    expect(page).toContain('nothing is charged')
     for (const file of ['app/layouts/default.vue', 'app/layouts/builder.vue', 'app/app.vue']) expect(read(file)).not.toContain('liquid-glass')
   })
 

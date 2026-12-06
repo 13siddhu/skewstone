@@ -35,7 +35,7 @@ export interface ImportInput {
   from: ImportSource
   slug: string
   name?: string
-  /** The source install's SITEBUILDER_SECRET_KEY and this install's. Needed only when the source stores secrets. */
+  /** The source install's SITEBUILDER_SECRET_KEY and this install's. Needed when the source stores secrets or two-factor sign-in. */
   sourceKey?: Buffer | null
   targetKey?: Buffer | null
   rootDomain?: string | null
@@ -145,13 +145,15 @@ export function importSite(install: Database.Database, pool: SitePool, dataRoot:
   const createdIds: string[] = []
   let secretCount = 0
   let tokenCount = 0
+  let rekey: { source: Buffer; target: Buffer } | null = null
   try {
     src.prepare('VACUUM INTO ?').run(paths.db)
     src.close()
     const db = new Database(paths.db)
     try {
       db.pragma('foreign_keys = OFF')
-      const users = db.prepare('SELECT id, email, name, status, password_hash, created_at, last_login_at FROM users').all() as Row[]
+      const userCols = new Set((db.prepare("SELECT name FROM pragma_table_info('users')").all() as { name: string }[]).map((c) => c.name))
+      const users = db.prepare(`SELECT id, email, name, status, password_hash, created_at, last_login_at${userCols.has('totp') ? ', totp' : ''} FROM users`).all() as Row[]
       const plan: { id: string; email: string; existing: boolean; row: Row }[] = []
       db.transaction(() => {
         if (siteId !== sourceSiteId) {
@@ -181,9 +183,15 @@ export function importSite(install: Database.Database, pool: SitePool, dataRoot:
           plan.push({ id, email, existing: !!found, row: u })
         }
         const secrets = db.prepare('SELECT id, ciphertext FROM secrets').all() as { id: string; ciphertext: string }[]
-        if (secrets.length) {
-          if (!input.sourceKey || !input.targetKey) throw new AppError('validation_failed', 'The source stores secrets: give its secret key (and this install\'s) so they can be re-encrypted.')
-          for (const s of secrets) db.prepare('UPDATE secrets SET ciphertext = ? WHERE id = ?').run(encryptSecret(input.targetKey, decryptSecret(input.sourceKey, s.ciphertext)), s.id)
+        const hasTotp = users.some((u) => typeof u.totp === 'string' && u.totp)
+        if (secrets.length || hasTotp) {
+          if (!input.sourceKey || !input.targetKey) {
+            throw new AppError('validation_failed', secrets.length
+              ? 'The source stores secrets: give its secret key (and this install\'s) so they can be re-encrypted.'
+              : 'This site stores two-factor sign-in. Give its secret key and this install\'s so it can be re-encrypted.')
+          }
+          rekey = { source: input.sourceKey, target: input.targetKey }
+          for (const s of secrets) db.prepare('UPDATE secrets SET ciphertext = ? WHERE id = ?').run(encryptSecret(rekey.target, decryptSecret(rekey.source, s.ciphertext)), s.id)
         }
         secretCount = secrets.length
         // install.db owns sign-in for v2 sites: the source's sessions and unused links mean nothing here.
@@ -198,9 +206,11 @@ export function importSite(install: Database.Database, pool: SitePool, dataRoot:
           const access = sourceAccess.get(String(u.id)) ?? { role: 'none', operator: false }
           const op = access.operator
           if (!p.existing) {
+            const rawTotp = typeof u.totp === 'string' && u.totp ? u.totp : null
+            const totp = rawTotp && rekey ? encryptSecret(rekey.target, decryptSecret(rekey.source, rawTotp)) : null
             install
-              .prepare('INSERT INTO identities (id, email, name, password_hash, status, platform_operator, created_at, last_login_at) VALUES (?, ?, ?, ?, ?, 0, ?, ?)')
-              .run(p.id, p.email, u.name, u.password_hash, u.status, u.created_at, u.last_login_at)
+              .prepare('INSERT INTO identities (id, email, name, password_hash, status, platform_operator, created_at, last_login_at, totp) VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?)')
+              .run(p.id, p.email, u.name, u.password_hash, u.status, u.created_at, u.last_login_at, totp)
             createdIds.push(p.id)
             if (op) people.operatorsNotPromoted++
           }

@@ -45,7 +45,6 @@ export async function startServer(extraEnv: Record<string, string> = {}, opts: {
     SITEBUILDER_SITE_ROOT: dir,
     SITEBUILDER_MAIL_OUTBOX: outbox,
     SITEBUILDER_ORIGIN: baseUrl,
-    SITEBUILDER_ALLOW_NO_ACCESS: '1',
     SITEBUILDER_INSECURE_COOKIES: '1',
     SITEBUILDER_SECRET_KEY: randomBytes(32).toString('base64'),
     SEED_ADMIN_EMAIL: ADMIN_EMAIL,

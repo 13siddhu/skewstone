@@ -19,7 +19,6 @@ if [ ! -f .env ]; then
     echo "SITEBUILDER_ORIGIN=${WWW_ORIGIN:?set WWW_ORIGIN, the https address of the admin port on your tailnet}"
     echo "PUBLIC_HOST=site.skewstone-www"
     echo "BUILDER_HOST=builder.skewstone-www"
-    echo "SITEBUILDER_ALLOW_NO_ACCESS=1"
     echo "SITEBUILDER_AGENT_GATEWAY=1"
     echo "SITEBUILDER_DEMO_MODE=0"
     echo "SITEBUILDER_DOCS_URL=https://docs.skewstone.com"

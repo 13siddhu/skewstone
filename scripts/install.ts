@@ -4,7 +4,7 @@ import { defaultOptionsFromArgs, installInstructions, prepareInstallDir } from '
 
 const args = process.argv.slice(2)
 if (args.includes('--help') || args.includes('-h')) {
-  console.log(`Usage: install.ts --dir /srv/sitebuilder [--origin https://builder.example.org] [--public-host example.org] [--builder-host builder.example.org] [--access-team https://team.cloudflareaccess.com] [--access-aud AUD] [--zone ZONE_ID] [--allow-no-access] [--force]`)
+  console.log(`Usage: install.ts --dir /srv/sitebuilder [--origin https://builder.example.org] [--public-host example.org] [--builder-host builder.example.org] [--access-team https://team.cloudflareaccess.com] [--access-aud AUD] [--zone ZONE_ID] [--force]`)
   process.exit(0)
 }
 const prepared = prepareInstallDir(defaultOptionsFromArgs(args))

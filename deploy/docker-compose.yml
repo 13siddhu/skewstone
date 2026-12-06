@@ -1,5 +1,5 @@
-# Supported install: one builder container and one nginx container (ADR 0007).
-# Run from the repo: ./deploy/install.sh --dir /srv/sitebuilder
+# Supported install: one builder container and one nginx container (ADR 0007), plus an optional Caddy container
+# for automatic HTTPS (`--profile https`). Quickest path: sudo ./deploy/quickstart.sh (see docs-site/guide/vps.md).
 name: sitebuilder
 
 services:
@@ -39,7 +39,32 @@ services:
       - ${SITEBUILDER_SITE_DIR}:/var/lib/sitebuilder/site:ro
       - ${SITEBUILDER_MEDIA_HOST_DIR}:/var/lib/sitebuilder/media:ro
       - ./nginx.conf.template:/etc/nginx/templates/default.conf.template:ro
-      - ./cloudflare-real-ip.conf:/etc/nginx/cloudflare-real-ip.conf:ro
+      - ${SITEBUILDER_REAL_IP_CONF:-./cloudflare-real-ip.conf}:/etc/nginx/cloudflare-real-ip.conf:ro
       - ./nginx-entrypoint.sh:/nginx-entrypoint.sh:ro
     entrypoint: ["/bin/sh", "/nginx-entrypoint.sh"]
     restart: unless-stopped
+
+  # Automatic HTTPS without Cloudflare. Start with: docker compose --profile https up -d
+  # Set SITEBUILDER_HTTP_PORT=127.0.0.1:8080 so nginx stays off the public port 80, and
+  # SITEBUILDER_REAL_IP_CONF=./proxy-real-ip.conf so rate limits see visitors, not Caddy.
+  caddy:
+    image: caddy:2-alpine
+    profiles: [https]
+    depends_on:
+      - nginx
+    ports:
+      - "${SITEBUILDER_CADDY_HTTP_PORT:-80}:80"
+      - "${SITEBUILDER_HTTPS_PORT:-443}:443"
+    environment:
+      PUBLIC_HOST: ${PUBLIC_HOST:?set PUBLIC_HOST}
+      BUILDER_HOST: ${BUILDER_HOST:?set BUILDER_HOST}
+      PREVIEW_HOST: ${PREVIEW_HOST:-preview.localhost}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    restart: unless-stopped
+
+volumes:
+  caddy-data:
+  caddy-config:

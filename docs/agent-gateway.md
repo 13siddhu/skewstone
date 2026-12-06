@@ -146,7 +146,7 @@ claude mcp add --transport http sitebuilder https://builder.example.org/agent/mc
   --header "Authorization: Bearer sbt_..."
 ```
 
-**Locally while developing.** Seed once (`SEED_SAMPLE_PAGES=1 npm run seed`), make a token (`npm run agent-token -- create --name Local --preset takedown`), and start the app with `SITEBUILDER_AGENT_GATEWAY=1 SITEBUILDER_ALLOW_NO_ACCESS=1 npm run dev` (or the built server, `node .output/server/index.mjs`; it needs the same two variables and the same `SITEBUILDER_DB_PATH` as the token command, if you set one). Then:
+**Locally while developing.** Seed once (`SEED_SAMPLE_PAGES=1 npm run seed`), make a token (`npm run agent-token -- create --name Local --preset takedown`), and start the app with `SITEBUILDER_AGENT_GATEWAY=1 npm run dev` (or the built server, `node .output/server/index.mjs`; it needs the same variable and the same `SITEBUILDER_DB_PATH` as the token command, if you set one). Then:
 
 ```bash
 claude mcp add --transport http sitebuilder-local http://localhost:3000/agent/mcp \

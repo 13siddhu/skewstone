@@ -9,7 +9,7 @@ import { loadMigrationsFromDir } from '../server/db/migrations-fs'
 import { sites } from '../server/db/schema'
 import { rebuildPublishedSite } from '../server/services/publish'
 import { createFileReleaseWriter } from '../server/services/release'
-import { createDefaultRegistry } from '../shared/blocks/registry'
+import { syncEnabledPlugins } from '../server/services/plugins/load'
 import type { ServiceCtx } from '../server/services/context'
 
 const dbPath = process.env.SITEBUILDER_DB_PATH ?? '.data/sitebuilder.db'
@@ -20,6 +20,8 @@ if (!site) {
   console.error('No site in this database.')
   process.exit(1)
 }
-const ctx: ServiceCtx = { db, siteId: site.id, registry: createDefaultRegistry(), now: () => new Date() }
+// Enabled plugins first (as the server does on boot), or plugin sections render as missing.
+const registry = await syncEnabledPlugins(db, site.id, new Date())
+const ctx: ServiceCtx = { db, siteId: site.id, registry, now: () => new Date() }
 const rebuilt = await rebuildPublishedSite(ctx, createFileReleaseWriter(siteRoot))
 console.log(`Re-rendered ${rebuilt.pages} live pages as ${rebuilt.releaseId}.`)

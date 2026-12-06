@@ -21,7 +21,7 @@ defineEmits<{ save: []; edit: [] }>()
       <legend class="px-1 text-sm font-medium text-gray-800 dark:text-gray-200">Liquid Glass</legend>
       <label class="flex items-center gap-2 text-sm text-gray-800 dark:text-gray-200">
         <input v-model="glassOn" type="checkbox" :disabled="!canGlass" data-testid="component-glass-on" class="rounded border-gray-300 dark:border-gray-600" />
-        Glass on {{ item.label }} {{ item.glassKind === 'card' ? 'cards' : 'buttons' }} (when glass is on for the site)
+        Glass on {{ item.label }} {{ item.glassKind === 'card' ? 'cards' : item.glassKind === 'lens' ? 'photos' : 'buttons' }} (when glass is on for the site)
       </label>
       <label class="flex items-center gap-2 text-sm text-gray-800 dark:text-gray-200">
         Tint

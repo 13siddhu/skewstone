@@ -8,7 +8,7 @@ export interface SectionTypeItem {
   defaults: Record<string, unknown>
   sample: Record<string, unknown>
   /** Liquid Glass (ADR 0027): only on the hookable types. Null glass: on, with the theme's colour. */
-  glassKind?: 'button' | 'card'
+  glassKind?: 'button' | 'card' | 'lens'
   glass?: { off?: boolean; tint?: string } | null
 }
 

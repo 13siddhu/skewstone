@@ -10,7 +10,7 @@ import { renderToString } from 'vue/server-renderer'
 import { sanitizeBadgeHtml } from '../../shared/badge-html'
 import { COMPONENT_CSS_PAGE_MAX_BYTES, CssRejected, PLUGIN_CSS_PAGE_MAX_BYTES, sanitizeCss, STYLE_MAX_BYTES } from '../../shared/css/sanitize'
 import { componentCss as componentCssFor } from '../../shared/css/component'
-import { GLASS_HOOK_CLASS, GLASS_STEP_ASIDE_CSS, GLASS_TYPES, isGlassType, type ComponentGlass, type GlassRenderConfig } from '../../shared/glass'
+import { GLASS_HOOKS, GLASS_PLUGIN_STEP_ASIDE_CSS, GLASS_STEP_ASIDE_CSS, isGlassType, type ComponentGlass, type GlassHookRule, type GlassRenderConfig } from '../../shared/glass'
 import { formatMoney, hasEnded, progressPercent, endOfUtcDay } from '../../shared/amounts'
 import {
   ENDED_TEXT,
@@ -194,6 +194,8 @@ interface Collector {
   needsThermometerJs: boolean
   /** A section got a data-glass hook: glass.js and the step-aside rules go on this page. */
   needsGlassJs: boolean
+  /** Plugin types hooked on this page: their step-aside rules follow the plugin CSS. */
+  glassPlugins: Set<string>
   /** Photos drawn with a focal point: class name to object-position, emitted into the page sheet. */
   focal: Map<string, string>
   /** Clock for server-rendered countdowns. Publish uses the real time. Goldens pass a fixed instant. */
@@ -204,7 +206,7 @@ interface Collector {
 }
 
 function newCollector(site: SiteRenderContext, now = new Date()): Collector {
-  return { media: new Set(), links: new Set(), linkedPageIds: new Set(), siteParts: new Set(), scriptSrcs: new Set(), styleSrcs: new Set(), frameSrcs: new Set(), imgSrcs: new Set(), fontSrcs: new Set(), connectSrcs: new Set(), needsEmbedJs: false, needsVirtuousEmbed: false, needsHeaderJs: false, needsHeroJs: false, needsThermometerJs: false, needsGlassJs: false, focal: new Map(), now, pageIdByPath: pageIdByPath(site.pagesById), origin: site.origin, aliases: site.pathAliases ?? new Map() }
+  return { media: new Set(), links: new Set(), linkedPageIds: new Set(), siteParts: new Set(), scriptSrcs: new Set(), styleSrcs: new Set(), frameSrcs: new Set(), imgSrcs: new Set(), fontSrcs: new Set(), connectSrcs: new Set(), needsEmbedJs: false, needsVirtuousEmbed: false, needsHeaderJs: false, needsHeroJs: false, needsThermometerJs: false, needsGlassJs: false, glassPlugins: new Set(), focal: new Map(), now, pageIdByPath: pageIdByPath(site.pagesById), origin: site.origin, aliases: site.pathAliases ?? new Map() }
 }
 
 /** Record an internal target and return the href that should be written (the live path, if known). */
@@ -423,25 +425,43 @@ function activeGlass(site: SiteRenderContext, type: string): ComponentGlass | nu
 /** data-glass on the type's hook elements (ADR 0027). Only when glass is active, so other pages stay byte-identical. */
 function withGlass(block: StoredBlock, site: SiteRenderContext, bag: Collector, vnode: VNode): VNode {
   if (!vnode || !activeGlass(site, block.type)) return vnode
-  const kind = GLASS_TYPES[block.type as keyof typeof GLASS_TYPES]
-  const token = GLASS_HOOK_CLASS[kind]
-  const visit = (node: unknown) => {
+  if (hookGlass(vnode, GLASS_HOOKS[block.type as keyof typeof GLASS_HOOKS], bag) && block.type.includes('/')) bag.glassPlugins.add(block.type)
+  return vnode
+}
+
+/** Walk a vnode tree and set data-glass where a rule matches. Nothing inside a card or a lens is hooked. True if any hook was set. */
+export function hookGlass(root: unknown, rules: readonly GlassHookRule[], bag: { needsGlassJs: boolean }): boolean {
+  let hooked = false
+  const visit = (node: unknown, parent: string[], within: Set<string>) => {
     if (!node || typeof node !== 'object') return
-    if (Array.isArray(node)) return node.forEach(visit)
+    if (Array.isArray(node)) return node.forEach((n) => visit(n, parent, within))
     const v = node as VNode
+    let cls: string[] = parent
+    let inside = within
     if (typeof v.type === 'string') {
-      const cls = typeof v.props?.class === 'string' ? v.props.class.split(/\s+/) : []
+      cls = typeof v.props?.class === 'string' ? v.props.class.split(/\s+/).filter(Boolean) : []
       // The film play button is a control over the photo, not a call to action.
-      if (cls.includes(token) && !cls.includes('btn-film')) {
-        v.props = { ...v.props, 'data-glass': kind }
+      const rule = cls.includes('btn-film')
+        ? undefined
+        : rules.find((r) => (r.cls ? cls.includes(r.cls) : true) && (r.tag ? v.type === r.tag : true) && (r.parent ? parent.includes(r.parent) : true) && (r.within ? within.has(r.within) : true) && (r.cls || r.tag))
+      if (rule) {
+        v.props = { ...v.props, 'data-glass': rule.kind }
         bag.needsGlassJs = true
+        hooked = true
         // No glass inside glass: a card's own button stays the theme's.
-        if (kind === 'card') return
+        if (rule.kind !== 'button') return
       }
+      if (cls.length) inside = new Set([...within, ...cls])
     }
-    if (Array.isArray(v.children)) v.children.forEach(visit)
+    if (Array.isArray(v.children)) v.children.forEach((c) => visit(c, cls, inside))
   }
-  visit(vnode)
+  visit(root, [], new Set())
+  return hooked
+}
+
+/** The header part's call-to-action buttons (not the hidden layout reserve copy), when glass is on for SiteHeader. */
+function withHeaderGlass(site: SiteRenderContext, bag: Collector, vnode: VNode | null): VNode | null {
+  if (vnode && activeGlass(site, 'SiteHeader')) hookGlass(vnode, GLASS_HOOKS.SiteHeader, bag)
   return vnode
 }
 
@@ -1703,7 +1723,7 @@ function renderShell(doc: PageDoc, site: SiteRenderContext, bag: Collector): VNo
   const barUtility = menuStyleOf(site) === 'hamburger' && site.menus[menuKey] ? utilityLink(site, bag, 'bar') : null
   const mobileNav = renderMobileNav(site, bag)
 
-  const headerNode = h('header', { class: headerClass(menuStyleOf(site), site.header?.doc.appearance, overHero, seeThrough) }, [
+  const headerNode = withHeaderGlass(site, bag, h('header', { class: headerClass(menuStyleOf(site), site.header?.doc.appearance, overHero, seeThrough) }, [
     h('div', { class: 'site-header-inner' }, [
       h('a', { class: 'site-title', href: '/' }, logoOrName(site, bag, { dark: site.header?.doc.appearance === 'dark' })),
       renderNav(site, bag),
@@ -1713,7 +1733,7 @@ function renderShell(doc: PageDoc, site: SiteRenderContext, bag: Collector): VNo
         : null,
       ...(mobileNav ? [mobileNav] : []),
     ]),
-  ])
+  ]))
   const mainNode = h(
     'main',
     { id: 'main' },
@@ -2041,7 +2061,7 @@ export async function renderPageHtml(input: {
   )
   const body = await renderToString(app)
   // Built after the body so the photos actually drawn decide the focal-point rules.
-  const css = (site.themeCss ?? THEME_CSS) + shellOptionCss(site) + carouselCss + videoHeroCss + thermometerCss + pickerCss + donateCss + rhythmCss + emitThemeCss(site.brand) + (bag.needsGlassJs ? GLASS_STEP_ASIDE_CSS : '') + heroSizeCss + emitSiteCss(site.brand) + pluginCss + doc.blocks.map((block) => emitSectionCss(block as StoredBlock, site)).join('') + focalCss(bag)
+  const css = (site.themeCss ?? THEME_CSS) + shellOptionCss(site) + carouselCss + videoHeroCss + thermometerCss + pickerCss + donateCss + rhythmCss + emitThemeCss(site.brand) + (bag.needsGlassJs ? GLASS_STEP_ASIDE_CSS : '') + heroSizeCss + emitSiteCss(site.brand) + pluginCss + [...bag.glassPlugins].map((type) => GLASS_PLUGIN_STEP_ASIDE_CSS[type] ?? '').join('') + doc.blocks.map((block) => emitSectionCss(block as StoredBlock, site)).join('') + focalCss(bag)
   if (css.toLowerCase().includes('</')) throw new CssRejected(1, 1, 'The generated CSS was rejected.')
   if (Buffer.byteLength(css, 'utf8') > STYLE_MAX_BYTES) throw new CssRejected(1, 1, `This page CSS is over the ${STYLE_MAX_BYTES.toLocaleString('en-GB')} byte limit.`)
   const csp = buildCsp(bag, site.tracking, css)

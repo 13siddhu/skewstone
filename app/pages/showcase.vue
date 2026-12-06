@@ -186,9 +186,17 @@ html.dark .gp {
 .gp-sub { margin: -0.5rem 0 2rem; color: var(--gp-muted); }
 .gp-controls { display: grid; gap: 1.75rem; }
 .gp-presets { justify-self: start; }
-/* The selected amount is already on the slider; this is only a quiet nudge on the preset. */
-.gp-preset-on { font-weight: 800; }
+/* Selected amount: a filled site-green pill. Works in the CSS fallback and once the glass is on
+   (the items sit above the group's canvas, so this fill is not washed out). */
+.gp-presets [data-glass-item][aria-pressed="true"],
+.gp-preset-on {
+  background-color: var(--gp-green);
+  color: #fff;
+}
 .gp-set { justify-self: start; }
+/* The success swell over-brightens a tinted fill (the green channel clips, and the pill goes mint).
+   Dim only the glass canvas so the label stays white on the site green. CSS fallback is already .gp-cta. */
+.gp-set[data-state="success"] canvas { filter: brightness(0.42); }
 .gp-impact { margin: 1.75rem 0 0; font-size: 1.15rem; }
 
 .gp-foot { padding: 1.5rem; text-align: center; font-size: 0.85rem; color: var(--gp-muted); background: var(--gp-cream); }

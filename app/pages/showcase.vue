@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import '@unkn0wn1/liquid-glass-vue/style.css'
-// Design preview: Liquid Glass (Vue port) on the Riverside pantry demo content.
+// Public Skewstone showcase: Liquid Glass (Vue port) on the Riverside pantry demo content (served at showcase.skewstone.com).
 // Public, server-rendered. The components paint a plain CSS look on the server and draw the glass after mount,
 // so this page is complete without WebGL2 and with reduced motion.
 definePageMeta({ layout: false })
-useHead({ title: 'Glass preview · Skewstone', meta: [{ name: 'robots', content: 'noindex' }] })
+useHead({ title: 'Riverside pantry · Skewstone showcase with Liquid Glass', meta: [{ name: 'robots', content: 'noindex' }] })
 
 const steps = [
   { value: 'get', label: 'Get food' },
@@ -47,7 +47,7 @@ const impact = computed(() => {
 <template>
   <main class="gp">
     <section class="gp-hero" aria-labelledby="gp-title">
-      <p class="gp-demo">This is a design preview with fictional content. It is not part of the published showcase.</p>
+      <p class="gp-demo">Public Skewstone demo with Liquid Glass. The Riverside pantry and everything on this page are fictional.</p>
       <div class="gp-hero-in">
         <h1 id="gp-title" class="gp-serif">Fresh food<br>for Riverside</h1>
         <p class="gp-lede">The pantry team shares groceries from 18 Harbour Lane, Riverside.</p>

@@ -10,7 +10,8 @@ Releases follow semantic versioning ([docs/16-operations.md](docs/16-operations.
   out with `--sk-glass: off`. User CSS always wins. Off pages are byte-identical. No CSP change. Migration 0014 adds
   `component_settings.glass`. Kill switch: `SITEBUILDER_GLASS=off`.
 - **Builder:** a public design preview page at `/showcase` with Liquid Glass components (Vue port, vendored tarballs under
-  `vendor/liquid-glass/`, ADR 0026). Published sites are unchanged.
+  `vendor/liquid-glass/`, ADR 0026; full component library from the fork at 437ae92). It is the public showcase at
+  showcase.skewstone.com, with a banner saying the content is fictional. Published sites are unchanged.
 - **Block API:** no changes.
 
 ## v0.1.3 (2026-12-05)

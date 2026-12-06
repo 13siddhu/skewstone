@@ -29,7 +29,7 @@ Not in core: a payments engine, ecommerce, memberships or visitor accounts, foru
 - **Speed first.** Static output, tiny pages, images resized automatically, a built-in speed advisor.
 - **Guardrails by design.** The AI does not write its own HTML or JavaScript: it places a Custom HTML section only with code the person gave it, and only when an admin has turned custom HTML on. It may set section CSS through the same sanitiser and scope as a person, and that CSS goes live when the page is published. It does not write site-wide CSS. It can only assemble approved blocks inside a locked brand, and nothing goes live until a person (or their own token, acting as them) publishes it. Its token has its owner's rights, so an admin's agent can install a plugin (`install_plugin`) just as that admin could; a Self-installed plugin that ships scripts still needs an explicit trust confirm.
 - **Own your site.** Self-hostable on one small server, with no platform lock-in.
-- **No payments engine in core.** Donations go through embeds (for example Virtuous forms) or links to the provider.
+- **No payments engine in core.** Donations go through embeds (for example Virtuous forms) or a Stripe donation section that links to your own Stripe Payment Links ([guide](docs-site/guide/stripe-donations.md)). Skewstone holds no Stripe keys.
 
 ## Stack (locked in so far)
 

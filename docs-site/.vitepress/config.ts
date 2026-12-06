@@ -21,6 +21,7 @@ export default defineConfig({
           { text: 'Get started', link: '/guide/getting-started' },
           { text: 'Connect an AI by MCP', link: '/guide/connect-ai' },
           { text: 'Editing overview', link: '/guide/editing' },
+          { text: 'Take donations with Stripe', link: '/guide/stripe-donations' },
           { text: 'Review and publish', link: '/guide/review-and-publish' },
           { text: 'Plugins', link: '/guide/plugins' },
           { text: 'Several sites', link: '/guide/multisite' },

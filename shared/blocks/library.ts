@@ -5,6 +5,7 @@ import { richTextDoc, richTextFromParagraphs } from '../richtext'
 import { safeHref } from '../richtext'
 import { sanitizeBadgeHtml } from '../badge-html'
 import { defineBlock, embedId, imageRef, linkRef, mediaId, sectionBackground, text, tone } from './define'
+import { stripePaymentLink } from '../stripe-links'
 import { INSTANT_PATTERN } from '../thermometer'
 import { HERO_SIZES } from '../theme-css'
 
@@ -862,6 +863,81 @@ export const MatchThermometer = defineBlock({
   },
 })
 
+const stripeTier = z
+  .object({
+    amount: text({ max: 24, required: true }),
+    impact: text({ max: 200, required: true }),
+    href: stripePaymentLink,
+  })
+  .strict()
+
+const PLACEHOLDER_PAYMENT_LINK = 'https://buy.stripe.com/test_00000000000000'
+const PLACEHOLDER_DONATE_LINK = 'https://donate.stripe.com/test_00000000000000'
+
+/** Links to the owner's Stripe Payment Links. No API, no keys, no script. */
+export const StripeDonation = defineBlock({
+  type: 'StripeDonation',
+  version: 1,
+  label: 'Stripe donation',
+  category: 'Calls to action',
+  ai: {
+    purpose: 'Gift amounts that link to the owner’s own Stripe Payment Links.',
+    useWhen: 'The person has Stripe Payment Links (test or live) and wants donors to give on Stripe. One link per amount. Use this instead of DonationEmbed when there is no registered form.',
+    pairsWith: ['ImpactTiers', 'DonationEmbed', 'CallToAction', 'TrustStrip'],
+    avoidWhen: 'There are no Payment Links yet, or the person wants Skewstone to take the payment. Never invent a URL, never paste a secret key, and never use a link that is not on buy.stripe.com or donate.stripe.com.',
+    fields: 'heading, intro, currency symbol, tiers (1 to 6: amount label, what the gift does, Payment Link URL), optional other amount (a customer-chooses-price Payment Link), optional monthly tiers (subscription Payment Links), optional small print, optional prefillClientReference (adds the page address as client_reference_id).',
+    good: {
+      note: 'Each amount has a real outcome and a placeholder Payment Link the editor will replace with the organisation’s own link.',
+      props: {
+        heading: 'Give today',
+        intro: 'Each amount opens a Stripe checkout. Replace the sample links with this organisation’s Payment Links before publishing.',
+        currency: '$',
+        tiers: [
+          { amount: '25', impact: 'Feeds one animal in care for a day.', href: PLACEHOLDER_PAYMENT_LINK },
+          { amount: '50', impact: 'Covers a first medical check.', href: 'https://buy.stripe.com/test_00000000000001' },
+        ],
+        other: { label: 'Other amount', href: PLACEHOLDER_DONATE_LINK },
+        smallPrint: 'Payments are handled by Stripe.',
+      },
+    },
+    bad: {
+      note: 'A link that is not a Stripe Payment Link, or amounts with no outcome and no real link.',
+      props: { heading: 'Give', tiers: [{ amount: '25', impact: 'Something good.', href: 'https://example.org/pay' }] },
+    },
+  },
+  props: z
+    .object({
+      heading: text({ max: 80 }),
+      intro: text({ max: 240 }),
+      currency: z.string().trim().max(4, { message: 'Keep this under 4 characters.' }).default('$'),
+      tiers: z.array(stripeTier).min(1, { message: 'Add at least one amount.' }).max(6, { message: 'Show at most 6 amounts.' }),
+      other: z
+        .object({
+          label: text({ max: 80, required: true }),
+          href: stripePaymentLink,
+        })
+        .strict()
+        .optional(),
+      monthly: z.array(stripeTier).min(1, { message: 'Add at least one monthly amount.' }).max(6, { message: 'Show at most 6 monthly amounts.' }).optional(),
+      smallPrint: text({ max: 200 }),
+      prefillClientReference: z.boolean().optional(),
+      background: sectionBackground,
+    })
+    .strict(),
+  headingProps: ['heading'],
+  sample: {
+    heading: 'Give today',
+    intro: 'These links are samples. Replace them with this organisation’s own Stripe Payment Links.',
+    currency: '$',
+    tiers: [
+      { amount: '25', impact: 'Feeds one animal in care for a day.', href: PLACEHOLDER_PAYMENT_LINK },
+      { amount: '50', impact: 'Covers a first medical check.', href: 'https://buy.stripe.com/test_00000000000001' },
+    ],
+    other: { label: 'Other amount', href: PLACEHOLDER_DONATE_LINK },
+    smallPrint: 'Payments are handled by Stripe.',
+  },
+})
+
 /** No-nanny G3: raw HTML and scripts. Rendered only when Settings › Checks and code › Allow custom HTML is on. */
 export const CustomHtml = defineBlock({
   type: 'CustomHtml',
@@ -889,5 +965,5 @@ export const CustomHtml = defineBlock({
 
 export const STARTER_BLOCKS = [Hero, VideoHero, RichText, TextAndImage, Image, Gallery, Quote, Stats, CardGrid, CallToAction, FAQ, DonationEmbed, Embed, ImpactTiers, DonationProgress, MatchBanner, MatchThermometer, StoryBeforeAfter, TrustStrip]
 
-/** Every core block: the starter library plus Custom HTML, which only draws when the admin allows custom code. */
-export const CORE_BLOCKS = [...STARTER_BLOCKS, CustomHtml]
+/** Every core block: the starter library, Stripe donation links, and Custom HTML (drawn only when the admin allows custom code). */
+export const CORE_BLOCKS = [...STARTER_BLOCKS, StripeDonation, CustomHtml]

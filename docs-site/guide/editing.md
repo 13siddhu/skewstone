@@ -22,6 +22,6 @@ the middle and the type's **CSS** and **defaults** on the right. A button makes 
 
 Both are checked on save, and both are kept with each release, so a site rollback puts them back too.
 
-Donation and payment forms, videos, maps and sign-up forms are embeds from a provider you already use, such as Virtuous, Vimeo or Mailchimp. Skewstone does not take payments itself. A generic iframe can frame any https page whose host an admin has allowed under Settings, Security.
+Donation forms, videos, maps and sign-up forms are embeds from a provider you already use, such as Virtuous, Vimeo or Mailchimp. A generic iframe can frame any https page whose host an admin has allowed under Settings, Security. To take a gift with your own Stripe account, add a Stripe donation section: it is only links to Payment Links you create. See [Take donations with Stripe Payment Links](/guide/stripe-donations). Skewstone does not take the payment itself.
 
 Next: [Review and publish](/guide/review-and-publish).

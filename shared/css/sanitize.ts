@@ -5,6 +5,7 @@ import { CssRejected } from './errors'
 import { COMPONENT_CSS_MAX_BYTES, DATA_URL_MAX_CHARS, MAX_RULES, SECTION_CSS_MAX_BYTES, SECTION_ID, SITE_CSS_MAX_BYTES } from './limits'
 import { PLUGIN_CSS_MAX_BYTES } from '../plugins/limits'
 import { PLUGIN_STORED_TYPE, pluginTypeSlug } from '../plugins/html-allow'
+import { FONT_MEDIA_URL } from '../media-files'
 import { prefixSectionCss } from './prefix'
 
 export { CssRejected, cssIssueMessage } from './errors'
@@ -135,10 +136,12 @@ function flatten(decoded: string): string {
   return decoded.replace(/\/\*|\*\//g, '').replace(/\s+/g, '').toLowerCase()
 }
 
-function scanSource(source: string): ScanHit | null {
+function scanSource(source: string, scope: SanitizeOptions['scope']): ScanHit | null {
   for (let maxHex = 1; maxHex <= 6; maxHex++) {
     const flat = flatten(decodeCssEscapes(source, maxHex))
     for (const pattern of SCAN_PATTERNS) {
+      // Site CSS may use @font-face. The AST still checks that every src is an uploaded WOFF2.
+      if (scope === 'site' && pattern.message === '@font-face is not allowed.') continue
       if (pattern.test(flat)) return { message: pattern.message }
     }
   }
@@ -231,8 +234,34 @@ function eachChild(node: CssNode, fn: (child: CssNode) => void) {
   kids.forEach((child) => fn(child))
 }
 
-function assertAst(ast: CssNode) {
+const FONT_FACE_MESSAGE = 'An @font-face src must be an uploaded WOFF2 from this site.'
+
+/** True when a font-face block contains a url that is not /media/med_<id>.woff2. No urls is fine. */
+function fontFaceRejected(atrule: CssNode): boolean {
+  let bad = false
+  walk(atrule, (child) => {
+    if (child.type === 'Url') {
+      if (!FONT_MEDIA_URL.test(stringValue(child).trim())) bad = true
+    } else if (child.type === 'String') {
+      const value = stringValue(child).trim()
+      if (urlLike(value) && !FONT_MEDIA_URL.test(value)) bad = true
+    } else if (child.type === 'Raw') {
+      const value = stringValue(child)
+      if (urlLike(value.trim()) && !FONT_MEDIA_URL.test(value.trim())) bad = true
+      const re = /[a-z][a-z0-9+.-]*:\/\/[^\s)'"]*|\/\/[^\s)'"]*|data:[^\s)'"]*|\/[^\s)'"]+|https?:[^\s)'"]*/gi
+      for (const match of value.matchAll(re)) {
+        const token = match[0]
+        if (token && !FONT_MEDIA_URL.test(token.trim())) bad = true
+      }
+    }
+  })
+  return bad
+}
+
+function assertAst(ast: CssNode, scope: SanitizeOptions['scope']) {
   let rules = 0
+  // Urls inside an approved site @font-face are WOFF2 files, not images. Skip the generic image check for them.
+  const fontUrls = new Set<CssNode>()
   walk(ast, (node) => {
     if (node.type === 'Rule') {
       rules++
@@ -240,7 +269,12 @@ function assertAst(ast: CssNode) {
     }
     if (node.type === 'Atrule') {
       const name = unescapeIdent(typeof node.name === 'string' ? node.name : '').toLowerCase()
-      if (!ALLOWED_AT_RULES.has(name)) {
+      if (name === 'font-face') {
+        const pos = locOf(node)
+        if (scope !== 'site') throw new CssRejected(pos.line, pos.column, '@font-face is not allowed.')
+        if (fontFaceRejected(node)) throw new CssRejected(pos.line, pos.column, FONT_FACE_MESSAGE)
+        walk(node, (child) => fontUrls.add(child))
+      } else if (!ALLOWED_AT_RULES.has(name)) {
         const pos = locOf(node)
         throw new CssRejected(pos.line, pos.column, AT_RULE_MESSAGES[name] ?? 'This at-rule is not allowed.')
       }
@@ -254,7 +288,7 @@ function assertAst(ast: CssNode) {
     if (node.type === 'Function' && typeof node.name === 'string') {
       const name = unescapeIdent(node.name).toLowerCase()
       if (name === 'expression') throw new CssRejected(locOf(node).line, locOf(node).column, 'expression() is not allowed.')
-      if (name === 'image-set' || name === '-webkit-image-set' || name === 'src') {
+      if (!fontUrls.has(node) && (name === 'image-set' || name === '-webkit-image-set' || name === 'src')) {
         eachChild(node, (child) => {
           if ((child.type === 'String' || child.type === 'Raw') && urlLike(stringValue(child)) && !allowedUrl(stringValue(child))) {
             throw new CssRejected(locOf(child).line, locOf(child).column, 'Only images from this site are allowed.')
@@ -262,8 +296,8 @@ function assertAst(ast: CssNode) {
         })
       }
     }
-    if (node.type === 'Raw') assertRawUrls(node)
-    if (node.type === 'Url') {
+    if (node.type === 'Raw' && !fontUrls.has(node)) assertRawUrls(node)
+    if (node.type === 'Url' && !fontUrls.has(node)) {
       const url = stringValue(node)
       if (!allowedUrl(url)) throw new CssRejected(locOf(node).line, locOf(node).column, 'Only images from this site are allowed.')
     }
@@ -317,10 +351,10 @@ function beltGenerated(css: string): string {
 export function sanitizeCss(source: string, options: SanitizeOptions): string {
   assertBytes(source, options.scope)
   assertNoRawAngle(source)
-  const scanned = scanSource(source)
+  const scanned = scanSource(source, options.scope)
   if (scanned) throw new CssRejected(1, 1, scanned.message)
   const ast = parseCss(source)
-  assertAst(ast)
+  assertAst(ast, options.scope)
   if (options.mode === 'check') return source
   if (options.scope === 'section') {
     if (!options.sectionId || !SECTION_ID.test(options.sectionId)) throw new CssRejected(1, 1, 'The section id is not valid.')

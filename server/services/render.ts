@@ -300,6 +300,7 @@ export function pictureVNode(
   const entry = site.media[image.media]
   if (!entry && site.preview) return h('img', { class: opts.class, src: previewPlaceholder(image.media), alt: image.alt ?? '', width: opts.slot?.width, height: opts.slot?.height, 'data-sample-photo': '' })
   if (!entry && site.mediaComplete) return null
+  if (entry?.kind === 'document' || entry?.kind === 'font') return null
   bag.media.add(image.media)
   if (entry?.kind === 'svg' || entry?.mime === 'image/svg+xml') {
     const alt = image.decorative || entry?.decorative ? '' : (image.alt ?? entry?.alt ?? '')
@@ -1486,7 +1487,7 @@ function tileImage(image: ImageRef, label: string, site: SiteRenderContext, bag:
     })
   }
   if (!entry && site.mediaComplete) return null
-  if (entry?.kind === 'video') return null
+  if (entry?.kind === 'video' || entry?.kind === 'document' || entry?.kind === 'font') return null
   bag.media.add(image.media)
   const alt = image.decorative || entry?.decorative ? '' : (image.alt?.trim() || entry?.alt?.trim() || label)
   const width = entry?.width ?? 640
@@ -1605,7 +1606,7 @@ function logoOrName(site: SiteRenderContext, bag: Collector, opts: { dark?: bool
   const id = dark && darkId ? darkId : lightId
   if (!id) return site.name
   const entry = site.media[id]
-  if (!entry || entry.kind === 'video') return site.name
+  if (!entry || entry.kind === 'video' || entry.kind === 'document' || entry.kind === 'font') return site.name
   bag.media.add(id)
   if (dark && darkId && darkId !== lightId) bag.media.add(darkId)
   if (lightId && lightId !== id) bag.media.add(lightId)

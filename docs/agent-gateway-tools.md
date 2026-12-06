@@ -101,9 +101,9 @@ MCP `tools/list` shows the content group by default, plus `load_tools` (full des
 | [`set_banner`](#set_banner) | content | draft | `POST /agent/v1/edits/banner` | Show, change or hide the site-wide banner. |
 | [`set_header`](#set_header) | content | draft | `POST /agent/v1/edits/header` | Change the header: its button (Donate, Give), the heart, the small link, see-through, style, colours (light or dark) and menu. |
 | [`set_footer`](#set_footer) | content | draft | `POST /agent/v1/edits/footer` | Change the footer words, contact, social links, tagline, layout, appearance (light or dark), menus or charity number. |
-| [`list_media`](#list_media) | content | read | `GET /agent/v1/media` | List photos and videos in the media library, newest first. |
+| [`list_media`](#list_media) | content | read | `GET /agent/v1/media` | List photos, videos, documents and fonts in the media library, newest first. |
 | [`import_media`](#import_media) | content | draft | `POST /agent/v1/media/imports` | Import photos into the media library from public addresses, one or up to 25 per call (runs in the background). |
-| [`upload_media`](#upload_media) | content | draft | `POST /agent/v1/media/uploads` | Upload photo files (base64), up to 20 per call, with alt text and optional focal point. |
+| [`upload_media`](#upload_media) | content | draft | `POST /agent/v1/media/uploads` | Upload photos, video, documents or a WOFF2 (base64). One call carries at most 20 MB decoded. |
 | [`set_media_focal_point`](#set_media_focal_point) | content | draft | `POST /agent/v1/media/{media_id}/focal-point` | Set the point of a photo to keep in view when it is cropped to fit. |
 | [`get_media_import`](#get_media_import) | content | read | `GET /agent/v1/media/imports/{import_id}` | See whether a photo import has finished, and get its media_id. |
 | [`set_alt_text`](#set_alt_text) | content | draft | `POST /agent/v1/media/{media_id}/alt` | Set the alt text of a photo in the library (or mark it decorative). |
@@ -1058,7 +1058,7 @@ Example: {"contact":{"phone":"+91 98290 00000"},"reason":"The owner gave the new
 
 ## list_media
 
-**List photos and videos in the media library, newest first.**
+**List photos, videos, documents and fonts in the media library, newest first.**
 
 Group: content. Kind: read. REST: `GET /agent/v1/media`.
 
@@ -1067,14 +1067,14 @@ Group: content. Kind: read. REST: `GET /agent/v1/media`.
 | Field | Type | Required | Meaning |
 | --- | --- | --- | --- |
 | `search` | string (max 200 chars) | no | Only photos whose file name or alt text contains this. |
-| `kind` | one of "image", "video" | no | Only images or only videos. |
+| `kind` | one of "image", "video", "document", "font" | no | Only images, only videos, only documents, or only uploaded fonts. |
 | `page` | integer (default 1, 1..9007199254740991) | no | Page number of the results, starting at 1. |
 | `page_size` | integer (default 25, 1..100) | no | How many per result page (1 to 100). |
 
 ### Description sent to the AI
 
 ```text
-List photos and videos in the media library, newest first. Lists the library: id, file name, alt text, size and whether renditions are ready, plus the exact value to put in a section image field (use_in_props).
+List photos, videos, documents and fonts in the media library, newest first. Lists the library: id, file name, alt text, size and whether renditions are ready, plus use_in_props. A photo uses { media, alt }. A video uses { media }. A document or font uses { href } for a link.
 Use when: You need a photo for a section. You want to check a photo is already in the library before importing it.
 Not when: You need the photos on one page: get_page shows them in its sections.
 Effect: Nothing changes. Safe to call at any time.
@@ -1117,7 +1117,7 @@ Example: {"url":"https://example.org/photos/rescued-dog.jpg","alt":"A brown stre
 
 ## upload_media
 
-**Upload photo files (base64), up to 20 per call, with alt text and optional focal point.**
+**Upload photos, video, documents or a WOFF2 (base64). One call carries at most 20 MB decoded.**
 
 Group: content. Kind: draft. REST: `POST /agent/v1/media/uploads`.
 
@@ -1131,14 +1131,14 @@ Group: content. Kind: draft. REST: `POST /agent/v1/media/uploads`.
 ### Description sent to the AI
 
 ```text
-Upload photo files (base64), up to 20 per call, with alt text and optional focal point. Adds each file to the library like the builder upload (type checked from the bytes, GPS and other hidden data removed), with its alt text and optional focal point. A photo already there comes back as that one. A bad file fails on its own.
-Use when: The person gave you photo files, not web addresses.
-Not when: The photo is at a public address: import_media. It is already in the library: list_media.
-First: Make sure the person has the right to use the photos. Alt text for each, or decorative: true.
-Effect: DRAFT tokens, no rule or approval. Library only: nothing goes live until a published page uses the photo.
+Upload photos, video, documents or a WOFF2 (base64). One call carries at most 20 MB decoded. Adds each file to the library. Photos, prepared video (mp4 or webm), documents (PDF, Word, Excel, PowerPoint, OpenDocument, csv, txt) and WOFF2 fonts are accepted; the type is checked from the bytes. Alt text is required for photos only. A larger video is uploaded in the library: this call stays at 20 MB decoded because the bytes are base64. A file already there comes back as that one. A bad file fails on its own.
+Use when: The person gave you photo, video, document or font files, not web addresses.
+Not when: The photo is at a public address: import_media. It is already in the library: list_media. The video is larger than 20 MB: upload it in the library.
+First: Make sure the person has the right to use the files. Alt text for each photo, or decorative: true. Documents, video and fonts do not need alt text.
+Effect: DRAFT tokens, no rule or approval. Library only: nothing goes live until a published page uses the file.
 Who: Draft tokens. No rule needed; a photo goes live only on a published page.
 Returns: `uploaded`, `failed`, `results[]` (each `filename`, `status` done or failed, `duplicate`, `media` as in list_media, or `error`) and `next_steps`.
-Errors: validation_failed: Missing alt text, bad base64, or over 20 MB in all. Nothing was uploaded.
+Errors: validation_failed: Missing alt text on a photo, bad base64, or over 20 MB decoded in all. Nothing was uploaded.
 Example: {"files":[{"filename":"team.jpg","data_base64":"/9j/4AAQ...","alt":"Three volunteers packing food.","focal":{"x":50,"y":35}}],"reason":"Photos for the About page."}
 ```
 
@@ -1336,7 +1336,7 @@ Group: site_admin. Kind: manage. REST: `POST /agent/v1/manage/settings/update`.
 
 | Field | Type | Required | Meaning |
 | --- | --- | --- | --- |
-| `patch` | object | yes | Any subset of: name, primaryDomain (the public domain, like example.org), titlePattern, allowedEmbedProviders, tracking, seo, ai, mail. Only the fields you send change. |
+| `patch` | object | yes | Any subset of: name, primaryDomain (the public domain, like example.org), titlePattern, allowedEmbedProviders, tracking, seo, ai, mail, choices (maxVideoMb, maxDocumentMb). Only the fields you send change. |
 | `reason` | string (max 500 chars) | yes | Who asked and what they asked, in one or two plain sentences of your own. Recorded in the audit log. Never put a secret or website text here. |
 
 ### Description sent to the AI

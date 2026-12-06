@@ -15,7 +15,8 @@ import { audit } from '../audit'
 import type { ActingAs, ServiceCtx } from '../context'
 import { AppError, notFound } from '../errors'
 import { enqueueJob, getJob, type JobHandler } from '../jobs'
-import { getMedia, listMedia, MEDIA_MAX_BYTES, updateMedia, uploadMedia } from '../media'
+import { mediaPublicPath } from '../../../shared/media-files'
+import { getMedia, listMedia, looksLikeDocument, looksLikeVideo, looksLikeWoff2, MEDIA_MAX_BYTES, updateMedia, uploadMedia } from '../media'
 import { BlockedDestination, checkPublicUrl, defaultResolver, followSafely, readCapped, type Resolver } from '../net-guard'
 import type { SignedInAgent } from './tokens'
 import { actorFor } from '../multisite/principal'
@@ -23,7 +24,7 @@ import { actorFor } from '../multisite/principal'
 /** Most imports one token may have waiting or running at once. */
 export const MAX_PENDING_IMPORTS = 50
 
-/** Decoded bytes one upload_media call may carry (all files together). Keeps the request under the 30 MB proxy limit once base64 encoded. */
+/** Decoded bytes one upload_media call may carry (all files together). Base64 of a 50 MB video would be far larger, so a bigger video is uploaded in the library. */
 export const UPLOAD_CALL_MAX_BYTES = 20 * 1024 * 1024
 
 const allowHttpEnv = () => process.env.SITEBUILDER_AGENT_MEDIA_ALLOW_HTTP === '1'
@@ -54,7 +55,12 @@ function mediaView(row: typeof media.$inferSelect) {
     status: row.status,
     created_at: row.createdAt,
     focal: row.width && row.height && row.focalX != null && row.focalY != null ? { x: Math.round((row.focalX / row.width) * 1000) / 10, y: Math.round((row.focalY / row.height) * 1000) / 10 } : null,
-    use_in_props: row.kind === 'video' ? { media: row.id } : { media: row.id, alt: row.alt ?? '' },
+    use_in_props:
+      row.kind === 'document' || row.kind === 'font'
+        ? { href: mediaPublicPath(row.id, row.mime) ?? `/media/${row.id}` }
+        : row.kind === 'video'
+          ? { media: row.id }
+          : { media: row.id, alt: row.alt ?? '' },
   }
 }
 
@@ -65,7 +71,7 @@ function focalPixels(row: { width: number | null; height: number | null }, focal
   return { focalX: Math.min(row.width, Math.round((row.width * focal.x) / 100)), focalY: Math.min(row.height, Math.round((row.height * focal.y) / 100)) }
 }
 
-export function listMediaFor(ctx: ServiceCtx, input: { search?: string; kind?: 'image' | 'video'; page: number; page_size: number }) {
+export function listMediaFor(ctx: ServiceCtx, input: { search?: string; kind?: 'image' | 'video' | 'document' | 'font'; page: number; page_size: number }) {
   const r = listMedia(ctx, { search: input.search, kind: input.kind, page: input.page, pageSize: input.page_size })
   return {
     media: r.items.map(mediaView),
@@ -154,21 +160,27 @@ export async function uploadMediaFor(
   input: { files: { filename: string; data_base64: string; alt?: string; decorative?: boolean; focal?: FocalPercent }[]; reason: string },
 ) {
   const decoded = input.files.map((file, index) => {
-    if (!file.decorative && !file.alt) throw new AppError('validation_failed', `File ${index + 1} (${file.filename}) needs alt text (what the photo shows), or decorative: true. Nothing was uploaded.`, [{ path: `files.${index}.alt`, message: 'Required unless decorative.' }])
     const clean = file.data_base64.replace(/\s+/g, '')
     if (!BASE64.test(clean) || clean.length % 4 === 1) throw new AppError('validation_failed', `File ${index + 1} (${file.filename}) is not valid base64. Send the raw bytes base64 encoded, without a data: prefix. Nothing was uploaded.`, [{ path: `files.${index}.data_base64`, message: 'Not base64.' }])
     return Buffer.from(clean, 'base64')
   })
   const total = decoded.reduce((sum, data) => sum + data.length, 0)
   if (total > UPLOAD_CALL_MAX_BYTES) throw new AppError('validation_failed', `These files come to ${(total / 1024 / 1024).toFixed(1)} MB. One call can carry ${UPLOAD_CALL_MAX_BYTES / 1024 / 1024} MB: split them over more calls, or use import_media for files online. Nothing was uploaded.`, [{ path: 'files', message: 'Too big for one call.' }])
+  // Sniff before requiring alt, so a document, video or font is not rejected as a photo.
+  for (const [index, file] of input.files.entries()) {
+    const data = decoded[index]!
+    const stored = !!looksLikeVideo(data) || looksLikeWoff2(data) || !!looksLikeDocument(data, file.filename)
+    if (!stored && !file.decorative && !file.alt) throw new AppError('validation_failed', `File ${index + 1} (${file.filename}) needs alt text (what the photo shows), or decorative: true. Nothing was uploaded.`, [{ path: `files.${index}.alt`, message: 'Required unless decorative.' }])
+  }
   const results = []
   for (const [index, file] of input.files.entries()) {
     try {
       const up = await uploadMedia(ctx, agent.actor, { filename: file.filename, data: decoded[index]!, mediaDir })
       let row = up.media
+      const storedFile = row.kind === 'video' || row.kind === 'document' || row.kind === 'font'
       const needsAlt = !up.duplicate || (!row.alt && !row.decorative)
-      if (needsAlt && row.kind !== 'video') row = updateMedia(ctx, agent.actor, row.id, file.decorative ? { decorative: true, alt: null } : { alt: file.alt ?? null })
-      if (file.focal && row.kind !== 'video') row = updateMedia(ctx, agent.actor, row.id, focalPixels(row, file.focal))
+      if (needsAlt && !storedFile) row = updateMedia(ctx, agent.actor, row.id, file.decorative ? { decorative: true, alt: null } : { alt: file.alt ?? null })
+      if (file.focal && !storedFile) row = updateMedia(ctx, agent.actor, row.id, focalPixels(row, file.focal))
       audit(ctx, agent.actor, 'agent.media.uploaded', { type: 'media', id: row.id }, { tokenId: agent.token.id, duplicate: up.duplicate, bytes: decoded[index]!.length, reason: input.reason })
       results.push({ filename: file.filename, status: 'done' as const, duplicate: up.duplicate, media: mediaView(row) })
     } catch (e) {
@@ -187,6 +199,7 @@ export async function uploadMediaFor(
 export function setMediaFocalPointFor(ctx: ServiceCtx, agent: SignedInAgent, input: { media_id: string; focal: FocalPercent | null; reason: string }) {
   const current = getMedia(ctx, input.media_id).media
   if (current.kind === 'video') throw new AppError('validation_failed', 'A focal point is for photos. This is a video.', [{ path: 'media_id', message: 'Video.' }])
+  if (current.kind === 'document' || current.kind === 'font') throw new AppError('validation_failed', 'A focal point is for photos.', [{ path: 'media_id', message: 'Not a photo.' }])
   const before = ctx.db.select({ focalX: media.focalX, focalY: media.focalY }).from(media).where(eq(media.id, input.media_id)).get()
   const row = updateMedia(ctx, agent.actor, input.media_id, focalPixels(current, input.focal))
   audit(ctx, agent.actor, 'agent.media.focal_set', { type: 'media', id: row.id }, { tokenId: agent.token.id, before, reason: input.reason })
@@ -244,6 +257,7 @@ export function createMediaImportHandler(mediaDir: string | (() => string), deps
         const dir = typeof mediaDir === 'function' ? mediaDir() : mediaDir
         const up = await uploadMedia(ctx, actor, { filename: filenameFrom(finalUrl, p.filename), data, mediaDir: dir })
         if (up.media.kind === 'video') return { failed: 'That address is a video. Only photos can be imported by address.' }
+        if (up.media.kind === 'document' || up.media.kind === 'font') return { failed: 'That address is not a photo. Only photos can be imported by address.' }
         const needsAlt = !up.duplicate || (!up.media.alt && !up.media.decorative)
         if (needsAlt) updateMedia(ctx, actor, up.media.id, p.decorative ? { decorative: true, alt: null } : { alt: p.alt })
         if (p.focal) updateMedia(ctx, actor, up.media.id, focalPixels(up.media, p.focal))

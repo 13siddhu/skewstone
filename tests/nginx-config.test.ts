@@ -115,7 +115,7 @@ describe('nginx config', () => {
       throw new Error(`unclosed ${marker}`)
     }
     const scripts = ['location = /embed.js {', 'location = /header.js {', 'location = /hero.js {', 'location = /thermometer.js {', 'location = /glass.js {', 'location = /glass-engine.js {', 'location = /glass.css {', 'location = /analytics.js {']
-    const media = ['location ~* ^/media/(.+\\.svg)$ {', 'location /media/ {']
+    const media = ['location ~* ^/media/(.+\\.svg)$ {', 'location ~* ^/media/(.+\\.(?:pdf|docx|xlsx|pptx|odt|csv|txt))$ {', 'location /media/ {']
     for (const marker of [...scripts, ...media]) {
       const body = locationBody(marker)
       expect(body, marker).toContain(nosniff)
@@ -125,6 +125,11 @@ describe('nginx config', () => {
     }
     for (const marker of scripts) expect(locationBody(marker), marker).not.toContain('Content-Security-Policy')
     expect(locationBody('location /media/ {')).not.toContain('Content-Security-Policy')
+    const documents = locationBody('location ~* ^/media/(.+\\.(?:pdf|docx|xlsx|pptx|odt|csv|txt))$ {')
+    expect(documents).toContain('add_header Content-Disposition "attachment" always;')
+    expect(documents).toContain('application/pdf pdf;')
+    expect(template).toContain('client_max_body_size 500m;')
+    expect(template).not.toContain('client_max_body_size 30m;')
     expect(locationBody('location ~* ^/media/(.+\\.svg)$ {')).toContain(
       'add_header Content-Security-Policy "default-src \'none\'; style-src \'unsafe-inline\'; sandbox" always;',
     )

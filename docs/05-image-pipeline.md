@@ -56,7 +56,7 @@ For backgrounds such as a near full-screen video hero:
 - Transcoded and compressed hard (for example H.264 and AV1 or VP9, under a few MB), with a poster image from the pipeline above.
 - Not loaded on mobile or when the visitor prefers reduced motion, where the poster is shown instead. (Data-saver detection is later.)
 
-Transcoding (ffmpeg) is a later phase. v1 accepts a prepared MP4 or WebM, up to 8 MB, and a VideoHero block plays it behind the poster on larger screens.
+Transcoding (ffmpeg) is a later phase. v1 accepts a prepared MP4 or WebM. The size limit is `choices.maxVideoMb` (default 50, at most 500). The builder nginx body limit is 500 MB. A VideoHero block plays the clip behind the poster on larger screens. Documents (PDF, Office, csv, txt) and an uploaded WOFF2 use `choices.maxDocumentMb` (default 25, at most 100) and are stored as files, not renditions. Documents are served as downloads.
 
 ## Later: art direction and the crop wizard
 

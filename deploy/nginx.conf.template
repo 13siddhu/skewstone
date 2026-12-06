@@ -142,6 +142,25 @@ server {
     add_header Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; sandbox" always;
   }
 
+  location ~* ^/media/(.+\.(?:pdf|docx|xlsx|pptx|odt|csv|txt))$ {
+    alias /var/lib/sitebuilder/media/renditions/$1;
+    default_type application/octet-stream;
+    types {
+      application/pdf pdf;
+      application/vnd.openxmlformats-officedocument.wordprocessingml.document docx;
+      application/vnd.openxmlformats-officedocument.spreadsheetml.sheet xlsx;
+      application/vnd.openxmlformats-officedocument.presentationml.presentation pptx;
+      application/vnd.oasis.opendocument.text odt;
+      text/csv csv;
+      text/plain txt;
+    }
+    add_header Cache-Tag $cache_tags always;
+    add_header Cache-Control "public, max-age=31536000, immutable" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+    add_header Content-Disposition "attachment" always;
+  }
+
   location /media/ {
     alias /var/lib/sitebuilder/media/renditions/;
     add_header Cache-Tag $cache_tags always;
@@ -155,7 +174,7 @@ server {
 server {
   listen 80;
   server_name ${BUILDER_HOST};
-  client_max_body_size 30m;
+  client_max_body_size 500m;
   include /etc/nginx/cloudflare-real-ip.conf;
 
   # Hashed Vite/Nitro assets can be cached forever. Admin HTML and API must not be,

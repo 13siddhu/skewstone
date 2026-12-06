@@ -204,7 +204,7 @@ export const reviewComments = sqliteTable('review_comments', {
 export const media = sqliteTable('media', {
   id: id(),
   siteId: siteId(),
-  kind: text('kind', { enum: ['image', 'video', 'svg'] }).notNull(),
+  kind: text('kind', { enum: ['image', 'video', 'svg', 'document', 'font'] }).notNull(),
   filename: text('filename').notNull(),
   mime: text('mime').notNull(),
   bytes: integer('bytes').notNull(),

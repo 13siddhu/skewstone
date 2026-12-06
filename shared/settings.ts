@@ -2,6 +2,7 @@
 // See docs/04-gui.md (Settings) and ADR 0011 (named tracking integrations).
 import { z } from 'zod'
 import { DEFAULT_XAI_MODEL, normaliseAiSettings } from './ai-models'
+import { mediaChoicesSchema } from './choices-media'
 import { cloneDraft } from './clone'
 import { SOUL_RAW_MAX } from './soul'
 
@@ -102,6 +103,8 @@ export const siteSettingsSchema = z
       })
       .strict()
       .default({ from: null, googleClientId: null, googleAccount: null }),
+    /** Per-site upload limits. Absent fields use the defaults in shared/choices-media.ts when the limit is read. */
+    choices: z.object({ ...mediaChoicesSchema.shape }).partial().optional(),
   })
   .strict()
 
@@ -147,6 +150,7 @@ export const settingsPatchSchema = z
       .partial()
       .strict()
       .optional(),
+    choices: z.object({ ...mediaChoicesSchema.shape }).partial().optional(),
   })
   .strict()
 

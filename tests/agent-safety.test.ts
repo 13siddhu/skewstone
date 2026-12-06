@@ -56,10 +56,10 @@ describe('tokens', () => {
     expect(await code(() => authenticateAgent(w.ctx, w.secret, null))).toBe('unauthenticated')
   })
 
-  it('lets only admins manage other people\'s tokens, and never a token', async () => {
+  it('lets only admins (or their tokens) make tokens for other people', async () => {
     const w = await world()
     expect(await code(() => createAgentToken(w.ctx, w.editor, { name: 'x', ownerUserId: w.admin.id }))).toBe('forbidden')
-    expect(await code(() => createAgentToken(w.ctx, w.agent.actor, { name: 'x' }))).toBe('forbidden')
+    expect(await code(() => createAgentToken(w.ctx, w.agent.actor, { name: 'x' }))).toBe('ok')
     expect(await code(() => createAgentToken(w.ctx, w.admin, { name: 'bad rules', rules: [{ label: 'x', actions: ['nope'], result: 'publish' }] }))).toBe('validation_failed')
     expect(await code(() => createAgentToken(w.ctx, w.admin, { name: 'bad ip', ipAllow: ['not-an-ip'] }))).toBe('validation_failed')
   })

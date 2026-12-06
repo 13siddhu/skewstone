@@ -42,7 +42,7 @@ export const ACTION_LABELS: Record<AgentAction, string> = {
   manage_settings: 'Site settings, domain, tracking, SEO, AI and mail settings, secrets (write-only), the AI personality, agent alerts and Google or xAI connections',
   manage_brand: 'The brand and design: colours, fonts, logo and site-wide CSS, and page types (templates)',
   manage_users: 'See, invite and change users and their roles (the operator flag needs an operator owner)',
-  manage_tokens: 'See, change and revoke agent tokens (not itself), and pause all agents',
+  manage_tokens: 'See, make, rotate, change and revoke agent tokens (secrets shown once), and pause all agents',
   manage_plugins: 'Install, enable, disable, configure and remove plugins',
   manage_redirects: 'Redirects and donation form or embed registrations',
   manage_pages: 'Delete or restore a page, take a page offline, and restore an older version',

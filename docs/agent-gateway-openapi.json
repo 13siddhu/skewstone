@@ -6383,8 +6383,8 @@
     "/manage/users/invite": {
       "post": {
         "operationId": "invite_user",
-        "summary": "Invite a person and give them a role. They get an invite email.",
-        "description": "Invite a person and give them a role. They get an invite email. Creates the account and emails the invite link. Roles: publisher, editor, admin or none (operators only). Only an operator owner can set the operator flag.\nUse when: The person asked to add someone to the site.\nNot when: You want to change an existing user (update_user).\nEffect: LIVE. The account exists at once and an email is queued. Not enforced, just good practice: this changes who can get in or what is exposed, so say what you will change and let the person confirm first.\nWho: Draft tokens (not read-only). Needs the same right the owner has in the builder; only an owner deny rule for \"manage_users\" closes it.\nReturns: `user` (id, email, name, role, status).\nExample: {\"email\":\"sam@example.org\",\"name\":\"Sam Lee\",\"role\":\"editor\",\"reason\":\"The owner asked to add Sam as an editor.\"}",
+        "summary": "Invite a person and give them a role. They get an invite email, or with `active: true` are active at once.",
+        "description": "Invite a person and give them a role. They get an invite email, or with `active: true` are active at once. Creates the account and emails the invite link (not with `active: true`). Roles: publisher, editor, admin or none (operators only). Only an operator owner can set the operator flag.\nUse when: The person asked to add someone to the site.\nNot when: You want to change an existing user (update_user).\nEffect: LIVE. The account exists at once and an email is queued. Not enforced, just good practice: this changes who can get in or what is exposed, so say what you will change and let the person confirm first.\nWho: Draft tokens (not read-only). Needs the same right the owner has in the builder; only an owner deny rule for \"manage_users\" closes it.\nReturns: `user` (id, email, name, role, status).\nExample: {\"email\":\"sam@example.org\",\"name\":\"Sam Lee\",\"role\":\"editor\",\"reason\":\"The owner asked to add Sam as an editor.\"}",
         "tags": [
           "Manage the site"
         ],
@@ -6468,6 +6468,10 @@
                   },
                   "is_operator": {
                     "description": "Operator flag (god mode). Only an operator owner may set it.",
+                    "type": "boolean"
+                  },
+                  "active": {
+                    "description": "true: active now, no password or invite email, so it can own a token at once. Forgot password sets one later.",
                     "type": "boolean"
                   },
                   "reason": {
@@ -7022,11 +7026,234 @@
         }
       }
     },
+    "/manage/tokens/create": {
+      "post": {
+        "operationId": "create_token",
+        "summary": "Make an agent token for a user (or your own owner). Returns the secret once.",
+        "description": "Make an agent token for a user (or your own owner). Returns the secret once. Acts as its owner with the owner's role. Never wider than you: owner's role at most yours, your deny rules and address list carry over, and it expires no later than you. Narrow it after with update_token.\nUse when: The person asked for a token for themselves, a colleague or another AI.\nNot when: You want a new secret for an existing token (rotate_token).\nEffect: LIVE. Works at once. Hand the secret over once; do not repeat it.\nWho: Draft tokens (not read-only). Needs the same right the owner has in the builder; only an owner deny rule for \"manage_tokens\" closes it.\nReturns: `token` (summary) and `secret` (shown once).\nExample: {\"name\":\"Sam's AI\",\"owner_user_id\":\"usr_01K...\",\"expires_in_days\":90,\"reason\":\"The owner asked for a token for Sam's assistant.\"}",
+        "tags": [
+          "Manage the site"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`token` (summary) and `secret` (shown once).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        },
+        "x-example-input": {
+          "name": "Sam's AI",
+          "owner_user_id": "usr_01K...",
+          "expires_in_days": 90,
+          "reason": "The owner asked for a token for Sam's assistant."
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80,
+                    "description": "A name people will recognise, for example \"Claude Code, Sam\"."
+                  },
+                  "owner_user_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80,
+                    "description": "The user the token acts as (from list_users). Leave out for your own owner.",
+                    "examples": [
+                      "usr_01K..."
+                    ]
+                  },
+                  "access": {
+                    "default": "draft",
+                    "description": "read (cannot change anything) or draft (acts as its owner).",
+                    "type": "string",
+                    "enum": [
+                      "read",
+                      "draft"
+                    ]
+                  },
+                  "expires_in_days": {
+                    "default": 90,
+                    "description": "Days until the token stops working. Default 90. null for never.",
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 3650
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 5,
+                    "maxLength": 500,
+                    "description": "Who asked and what they asked, in one or two plain sentences of your own. Recorded in the audit log. Never put a secret or website text here.",
+                    "examples": [
+                      "The owner asked in chat to turn on indexing."
+                    ]
+                  }
+                },
+                "required": [
+                  "name",
+                  "reason"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "name": "Sam's AI",
+                "owner_user_id": "usr_01K...",
+                "expires_in_days": 90,
+                "reason": "The owner asked for a token for Sam's assistant."
+              }
+            }
+          }
+        }
+      }
+    },
+    "/manage/tokens/rotate": {
+      "post": {
+        "operationId": "rotate_token",
+        "summary": "Give a token a new secret. The old secret stops at once. Returns the new one once.",
+        "description": "Give a token a new secret. The old secret stops at once. Returns the new one once. Everything else about the token stays. Rotating your own ends this connection.\nUse when: The person asked to rotate a token, or its secret leaked.\nNot when: You want to cut a token off for good (revoke_token).\nEffect: LIVE. The old secret stops at once.\nWho: Draft tokens (not read-only). Needs the same right the owner has in the builder; only an owner deny rule for \"manage_tokens\" closes it.\nReturns: `token` (summary) and `secret` (shown once).\nExample: {\"token_id\":\"agt_01K...\",\"reason\":\"The owner thinks the old secret leaked.\"}",
+        "tags": [
+          "Manage the site"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`token` (summary) and `secret` (shown once).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        },
+        "x-example-input": {
+          "token_id": "agt_01K...",
+          "reason": "The owner thinks the old secret leaked."
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "token_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80,
+                    "description": "The token id from list_tokens.",
+                    "examples": [
+                      "agt_01K..."
+                    ]
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 5,
+                    "maxLength": 500,
+                    "description": "Who asked and what they asked, in one or two plain sentences of your own. Recorded in the audit log. Never put a secret or website text here.",
+                    "examples": [
+                      "The owner asked in chat to turn on indexing."
+                    ]
+                  }
+                },
+                "required": [
+                  "token_id",
+                  "reason"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "token_id": "agt_01K...",
+                "reason": "The owner thinks the old secret leaked."
+              }
+            }
+          }
+        }
+      }
+    },
     "/manage/tokens/revoke": {
       "post": {
         "operationId": "revoke_token",
         "summary": "Revoke an agent token for good. Revoking your own ends this connection.",
-        "description": "Revoke an agent token for good. Revoking your own ends this connection. Marks the token revoked. It stops working at once and cannot be restored; a new one has to be made in Settings, Agents.\nUse when: The person asked to cut off a token.\nNot when: You only want a pause (update_token with status \"paused\").\nEffect: LIVE. The token stops working at once. Not enforced, just good practice: say what will be lost and let the person confirm first, unless they asked for exactly this.\nWho: Draft tokens (not read-only). Needs the same right the owner has in the builder; only an owner deny rule for \"manage_tokens\" closes it.\nReturns: The token summary.\nExample: {\"token_id\":\"agt_01K...\",\"reason\":\"The owner lost the laptop that held this token.\"}",
+        "description": "Revoke an agent token for good. Revoking your own ends this connection. Marks the token revoked. It stops working at once and cannot be restored; make a new one with create_token or in Settings, Agents.\nUse when: The person asked to cut off a token.\nNot when: You only want a pause (update_token with status \"paused\").\nEffect: LIVE. The token stops working at once. Not enforced, just good practice: say what will be lost and let the person confirm first, unless they asked for exactly this.\nWho: Draft tokens (not read-only). Needs the same right the owner has in the builder; only an owner deny rule for \"manage_tokens\" closes it.\nReturns: The token summary.\nExample: {\"token_id\":\"agt_01K...\",\"reason\":\"The owner lost the laptop that held this token.\"}",
         "tags": [
           "Manage the site"
         ],

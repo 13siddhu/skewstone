@@ -5,6 +5,11 @@ Releases follow semantic versioning ([docs/16-operations.md](docs/16-operations.
 
 ## Unreleased
 
+- **Tokens mint tokens (ADR 0018 amendment):** an admin or operator token can `create_token` and `rotate_token`
+  (REST `/agent/v1/manage/tokens/create` and `/rotate`) and gets the secret once, never above its own rights.
+  Minted tokens expire after 90 days by default. `invite_user` takes `active: true` for an account that can own a
+  token at once (no password, no invite email). All audited with the acting token. Run such agents on a provider
+  that does not train on chats and keeps minimal data. Admins can no longer make or rotate an operator's token.
 - **Backups (ADR 0028):** one install-wide backup per night (install.db plus every site's database and media originals)
   into a local folder with a manifest and SHA-256 checksums. Settings › Backups sets the folder, optional encryption
   with a dedicated backup key (shown once), and lists every run as ok, failed or skipped; admins see a banner when a

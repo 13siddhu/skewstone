@@ -237,6 +237,34 @@ describe('MCP', () => {
   })
 })
 
+describe('minting over HTTP', () => {
+  it('an admin token creates an active publisher and mints their token over REST and MCP; a publisher token cannot', async () => {
+    const made = await admin.post('/agent/tokens', { name: 'Admin minter', access: 'draft' })
+    const minter = made.body.secret as string
+    const reason = 'The owner asked for a publisher and their token.'
+    const user = await rest('/manage/users/invite', { method: 'POST', token: minter, body: { email: 'pub-bot@example.org', name: 'Pub Bot', role: 'publisher', active: true, reason } })
+    expect(user.status).toBe(200)
+    expect(user.body.user).toMatchObject({ role: 'publisher', status: 'active' })
+    const minted = await rest('/manage/tokens/create', { method: 'POST', token: minter, body: { name: 'Pub AI', owner_user_id: user.body.user.id, reason } })
+    expect(minted.status).toBe(200)
+    expect(minted.body.secret).toMatch(/^sbt_/)
+    expect(minted.body.token.expiresAt).toBeTruthy()
+    const asPub = await rest('/site', { token: minted.body.secret })
+    expect(asPub.status).toBe(200)
+    expect(asPub.body.you.owner_role).toBe('publisher')
+    const refused = await rest('/manage/tokens/create', { method: 'POST', token: minted.body.secret, body: { name: 'x', reason } })
+    expect(refused.status).toBe(403)
+    // MCP: rotate the publisher's token; the old secret stops.
+    const rotated = await json(await agent('/agent/mcp', { method: 'POST', token: minter, body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'rotate_token', arguments: { token_id: minted.body.token.id, reason } } } }))
+    expect(rotated.body.result.isError).toBe(false)
+    const fresh = rotated.body.result.structuredContent.secret as string
+    expect((await rest('/site', { token: minted.body.secret })).status).toBe(401)
+    expect((await rest('/site', { token: fresh })).status).toBe(200)
+    expect((await rest('/manage/tokens/revoke', { method: 'POST', token: minter, body: { token_id: minted.body.token.id, reason } })).status).toBe(200)
+    expect((await rest('/site', { token: fresh })).status).toBe(401)
+  })
+})
+
 describe('switching it off', () => {
   it('stops every token at once, and a revoked token for good', async () => {
     expect((await admin.post('/agent/pause', { paused: true })).status).toBe(200)

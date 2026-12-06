@@ -4,7 +4,7 @@ title: API
 
 # Agent API
 
-Generated from `docs/agent-gateway-openapi.json`. This reference lists **100** operations. The count is produced by the generator.
+Generated from `docs/agent-gateway-openapi.json`. This reference lists **102** operations. The count is produced by the generator.
 
 | Method | Path | Summary |
 | --- | --- | --- |
@@ -58,10 +58,12 @@ Generated from `docs/agent-gateway-openapi.json`. This reference lists **100** o
 | `POST` | `/manage/mail/google/disconnect` | Disconnect the Google Workspace mail connection. |
 | `POST` | `/manage/ai/xai/disconnect` | Disconnect the xAI sign-in used by the builder assistant. |
 | `GET` | `/manage/users` | List the people who can sign in, with their role and status. |
-| `POST` | `/manage/users/invite` | Invite a person and give them a role. They get an invite email. |
+| `POST` | `/manage/users/invite` | Invite a person and give them a role. They get an invite email, or with `active: true` are active at once. |
 | `POST` | `/manage/users/update` | Change a user's role, operator flag or active status. |
 | `GET` | `/manage/tokens` | List the agent tokens: name, access, rules, status. Never the secrets. |
 | `POST` | `/manage/tokens/update` | Change another agent token: name, access, deny rules, limits, expiry, pause or resume. |
+| `POST` | `/manage/tokens/create` | Make an agent token for a user (or your own owner). Returns the secret once. |
+| `POST` | `/manage/tokens/rotate` | Give a token a new secret. The old secret stops at once. Returns the new one once. |
 | `POST` | `/manage/tokens/revoke` | Revoke an agent token for good. Revoking your own ends this connection. |
 | `POST` | `/manage/agents/pause` | Pause or resume every agent token at once (the kill switch). |
 | `GET` | `/manage/brand` | Read the brand draft: colours, fonts, logo, theme and site-wide CSS. |
@@ -105,7 +107,7 @@ Generated from `docs/agent-gateway-openapi.json`. This reference lists **100** o
 | `POST` | `/manage/memory/add` | Save a short note in the assistant's memory. |
 | `POST` | `/manage/memory/delete` | Delete a memory note. |
 | `GET` | `/manage/system` | Operator only: server version, disk, database, last publish, last backup and job queue. |
-| `GET` | `/manage/backups` | List backup jobs and the stored backup files. |
+| `GET` | `/manage/backups` | Backup settings, recent backup runs and the stored backup folders. |
 | `POST` | `/manage/backups/create` | Start a backup now. |
 | `GET` | `/manage/job` | Check a background job (a backup, a publish, an email). |
 

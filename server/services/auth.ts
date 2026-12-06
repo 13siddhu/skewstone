@@ -51,7 +51,7 @@ export type NewUser = User & { role: Role; isOperator: boolean }
 
 export function createUser(
   ctx: ServiceCtx,
-  input: { email: string; name: string; role: Role; isOperator?: boolean; password?: string },
+  input: { email: string; name: string; role: Role; isOperator?: boolean; password?: string; active?: boolean },
 ): { user: NewUser; inviteToken?: string } {
   const email = input.email.trim().toLowerCase()
   const existing = ctx.db.select().from(users).where(and(eq(users.siteId, ctx.siteId), eq(users.email, email))).get()
@@ -70,7 +70,8 @@ export function createUser(
     siteId: ctx.siteId,
     email,
     name: input.name.trim(),
-    status: input.password ? 'active' : 'invited',
+    // Active with no password: a headless account (an AI's owner) that can hold tokens at once and set a password later with Forgot password.
+    status: input.password || input.active ? 'active' : 'invited',
     passwordHash: input.password ? hashPassword(input.password) : null,
     createdAt: iso(ctx),
     lastLoginAt: null,
@@ -79,7 +80,7 @@ export function createUser(
   // Access lives in install.db.
   const access = { role: input.role, isOperator: input.isOperator ?? false }
   writeAccess(ctx, user.id, { ...access, status: user.status })
-  const inviteToken = input.password ? undefined : createAuthToken(ctx, user.id, 'invite', 7 * 24 * 60 * 60_000)
+  const inviteToken = input.password || input.active ? undefined : createAuthToken(ctx, user.id, 'invite', 7 * 24 * 60 * 60_000)
   return { user: { ...user, ...access }, inviteToken }
 }
 

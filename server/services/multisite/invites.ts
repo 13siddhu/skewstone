@@ -25,7 +25,7 @@ export interface SiteInviteResult {
 
 interface IdentityRow { id: string; email: string; name: string; status: 'invited' | 'active' | 'deactivated'; password_hash: string | null }
 
-export function inviteToSite(install: Database.Database, pool: SitePool, ctx: ServiceCtx, actor: ActingAs, input: { email: string; name: string; role: Role; isOperator?: boolean }): SiteInviteResult {
+export function inviteToSite(install: Database.Database, pool: SitePool, ctx: ServiceCtx, actor: ActingAs, input: { email: string; name: string; role: Role; isOperator?: boolean; active?: boolean }): SiteInviteResult {
   if (input.isOperator || input.role === NO_CONTENT_ROLE) {
     if (!actor.isOperator) throw forbidden('Only an operator can make someone an operator.')
     throw new AppError('validation_failed', 'Make operators on site #1. Here, pick a site role.', [{ path: 'role', message: 'Pick a site role.' }])
@@ -40,7 +40,12 @@ export function inviteToSite(install: Database.Database, pool: SitePool, ctx: Se
   let inviteToken: string | undefined
   const id = found?.id ?? newId('user', now.getTime())
   install.transaction(() => {
-    if (!found) {
+    if (!found && input.active) {
+      // Active with no password: holds tokens at once; sets a password later with Forgot password.
+      install
+        .prepare("INSERT INTO identities (id, email, name, password_hash, status, platform_operator, created_at, last_login_at) VALUES (?, ?, ?, NULL, 'active', 0, ?, NULL)")
+        .run(id, email, input.name.trim(), now.toISOString())
+    } else if (!found) {
       install
         .prepare("INSERT INTO identities (id, email, name, password_hash, status, platform_operator, created_at, last_login_at) VALUES (?, ?, ?, NULL, 'invited', 0, ?, NULL)")
         .run(id, email, input.name.trim(), now.toISOString())
@@ -51,8 +56,8 @@ export function inviteToSite(install: Database.Database, pool: SitePool, ctx: Se
     }
     addMember(install, pool, ctx.siteId, id, role, { invitedBy: actor.id, now: () => now })
   })()
-  const status = found?.status === 'active' ? 'active' : 'invited'
-  audit(ctx, actor, 'user.invited', { type: 'user', id }, { role, existing: !!found })
+  const status = found?.status === 'active' || (!found && input.active) ? 'active' : 'invited'
+  audit(ctx, actor, !found && input.active ? 'user.created' : 'user.invited', { type: 'user', id }, { role, existing: !!found, status })
   return { user: { id, email, name: found?.name ?? input.name.trim(), role, status }, existing: !!found, inviteToken }
 }
 

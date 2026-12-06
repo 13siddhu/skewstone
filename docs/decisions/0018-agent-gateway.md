@@ -89,7 +89,7 @@ Superseded by this amendment: the decision order (floor, always-allow, publish r
 The tool table now has two groups: content tools (drafts, changes, publish, undo) and "Manage the site" tools (`ADMIN_OPERATIONS`, level `manage`). A management tool acts directly, not through a change, because settings, users and plugins have no draft. Each one calls the core service with the owner's actor, so `can()` is the only permission check, writes the audit event with `via` and the token, and records the call as `agent.tool` (tool name and reason, never the input).
 
 - **Deny rules.** New actions `manage_*`, `rollback_site`, `read_audit` and `operator` (`shared/agent/rules.ts`, `manageDenial`). Page-scoped rules do not apply to them.
-- **Self-lock.** A token cannot change its own access, rules, limits, expiry or address list, and cannot un-pause itself. It cannot create a token. Secrets are write-only everywhere.
+- **Self-lock.** A token cannot change its own access, rules, limits, expiry or address list, and cannot un-pause itself. Stored secrets are write-only everywhere. (It could not create a token either, until the 7 December amendment below.)
 - **Removed.** `propose_plugin` (now `install_plugin`), the proposal mode of `update_soul`, and the `actor.agent` and `aiSessionId` guards on non-content services.
 - **Context budget.** The tool list is about 66k tokens, so the budget in `shared/agent/context-budget.ts` was raised and others lowered.
 - See [ADR 0005](0005-rollback-and-approval.md), amendment three, for the full list of what was added and what stays.
@@ -97,3 +97,15 @@ The tool table now has two groups: content tools (drafts, changes, publish, undo
 ## Amendment, 2 December 2026 (fourth): tool groups on the MCP door
 
 The full tool list (94 tools, about 62k tokens) is too much to load by default. MCP `tools/list` now shows the `content` group (about 35k tokens with the helpers), and the site-management tools sit in `site_admin`, `design`, `plugins` and `site_ops` (`shared/agent/toolsets.ts`, grouped by their rule action). A client picks groups in the address (`/agent/mcp?tools=all` or `?tools=site_admin,design`), because every MCP client can set a URL and the server is stateless. On request, `load_tools` returns the schemas of hidden groups and `call_tool` runs any tool by name, because many clients only refresh the list on reconnect and this server sends no `list_changed` notifications. Listing is not a permission: every tool is callable and goes through the same checks. REST is unchanged.
+
+## Amendment, 7 December 2026: tokens mint tokens
+
+Spencer, 7 Dec 2026: "Fine for the token to appear in the AI's chat", and "if the ai already has an operator token that it uses, it has god mode, why should we prevent it from seeing another token".
+
+- **A token acts with its owner's full rights, minting included.** An admin or operator token (draft access) can call `create_token` (`POST /agent/v1/manage/tokens/create`) and `rotate_token` (`POST /agent/v1/manage/tokens/rotate`) and gets `{ token, secret }` back once. Publisher and editor tokens cannot, as before for the people themselves in Settings, Users.
+- **Never above the caller.** The new token's owner must have a role the caller can manage (at most the caller's; only an operator for an operator), a read-only token makes only read-only tokens, the caller's deny rules and address list carry over, and it expires no later than the caller. A token with deny rules rotates only itself. The same owner check now applies to people too: an admin cannot make or rotate an operator's token.
+- **Expiry.** Minted tokens expire after 90 days by default (`expires_in_days`, `null` for never). Expired tokens are refused at sign-in, and an expired token cannot be rotated.
+- **Headless accounts.** `invite_user` with `active: true` creates an account that is active at once, with no password and no invite email, so it can own a token straight away. The person can set a password later with Forgot password. Chosen over a separate machine-user type because it reuses the one user model and returns no extra secret.
+- **Audit.** `user.created`, `agent.token.created` (owner, access, expiry), `agent.token.regenerated` and `agent.token.revoked`, each with the acting token in `details.agent`, plus `agent.tool` with the reason. Secrets are never logged.
+- **Cost accepted.** Minted secrets sit in the chat history and the AI provider's logs. Operators should run such agents on a provider or plan that does not train on chats and keeps minimal or zero data, use expiries, and rotate or revoke when in doubt.
+- **Context budget.** The two tools took 2k tokens from headroom (`toolList` 68k to 70k).

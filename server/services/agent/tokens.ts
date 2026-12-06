@@ -1,12 +1,12 @@
 // Agent tokens: create, list, change, revoke, and sign in with one. The secret is shown once and stored only as a hash.
-// A token belongs to the admin who made it and can never do more than they can. See ADR 0018.
+// A token acts as its owner, with the owner's full rights (minting included), and is never made wider than its maker. See ADR 0018.
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { AGENT_RULES_MAX_CHARS } from '../../../shared/agent/context-budget'
 import { and, desc, eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { normaliseRules, type AgentRule } from '../../../shared/agent/rules'
 import { newId } from '../../../shared/ids'
-import { actorOf, can } from '../../../shared/roles'
+import { actorOf, atLeast, can, effectiveRole } from '../../../shared/roles'
 import { resolveActor } from '../multisite/principal'
 import { agentTokens, sites, users } from '../../db/schema'
 import { audit } from '../audit'
@@ -20,6 +20,9 @@ import { DEMO_TOKEN_MAX_ACTIVE, clampDemoExpiry, clampDemoLimits } from '../demo
 export type AgentTokenRow = typeof agentTokens.$inferSelect
 
 export const TOKEN_PREFIX = 'sbt_'
+
+/** Days a token minted by create_token lasts unless the caller says otherwise (null there means never). */
+export const TOKEN_DEFAULT_EXPIRY_DAYS = 90
 
 export interface RateLimits {
   readPerMinute: number
@@ -92,10 +95,10 @@ function requireManager(actor: ActingAs) {
   if (!can(actor, 'settings.manage')) throw forbidden('Only admins can manage agent tokens.')
 }
 
-/** Admins manage every token; a person manages their own (never through a token: its secret would reach the AI). */
+/** Admins manage every token; a person (or their token) manages their own. */
 export function requireTokenAdmin(actor: ActingAs, token: Pick<AgentTokenRow, 'ownerUserId'>) {
   if (can(actor, 'settings.manage')) return
-  if (actor.agent || token.ownerUserId !== actor.id) throw forbidden('Only admins can manage other people\'s AI tokens.')
+  if (token.ownerUserId !== actor.id) throw forbidden('Only admins can manage other people\'s AI tokens.')
 }
 
 /** Fields that decide how much a token may do. A token may not change these on itself: its owner's deny rules and limits would mean nothing. */
@@ -116,27 +119,56 @@ function parseRules(raw: unknown[]): AgentRule[] {
   return r.rules
 }
 
+/**
+ * May this actor hold a token that acts as `owner`? Never more than the actor's own rights: the owner's role must be at
+ * most the actor's, and only an operator may mint for an operator. A token acts with its owner's full rights, so this
+ * is the one escalation guard on minting (Spencer, 7 Dec 2026: tokens may mint tokens, never above themselves).
+ */
+export function requireCanActAs(ctx: ServiceCtx, actor: ActingAs, owner: { id: string }) {
+  if (owner.id === actor.id) return
+  const target = resolveActor(ctx, owner)
+  if (!target) throw new AppError('validation_failed', 'The token owner has no access to this site.', [{ path: 'ownerUserId', message: 'No access here.' }])
+  if (target.isOperator && !actor.isOperator) throw forbidden('Only an operator can make or rotate a token that acts as an operator.')
+  if (!actor.isOperator && !atLeast(effectiveRole(actor), target.role)) throw forbidden('You cannot make or rotate a token for someone with a higher role than yours.')
+}
+
+/** The token a call came through, when the actor is an agent. */
+function callingToken(ctx: ServiceCtx, actor: ActingAs): AgentTokenRow | null {
+  return actor.agent ? (ctx.db.select().from(agentTokens).where(eq(agentTokens.id, actor.agent.tokenId)).get() ?? null) : null
+}
+
 export function createAgentToken(ctx: ServiceCtx, actor: ActingAs, raw: TokenInput) {
-  // A person may make tokens for themselves (the token inherits their role); only admins make them for someone else.
+  // A person may make tokens for themselves (the token inherits their role); admins make them for someone else.
+  // A token minting a token needs the same admin right, and the secret comes back to it once (Spencer, 7 Dec 2026).
   const forOther = typeof (raw as { ownerUserId?: unknown })?.ownerUserId === 'string' && (raw as { ownerUserId: string }).ownerUserId !== actor.id
   if (forOther || actor.agent) requireManager(actor)
-  // The one genuine secret-exposure guard here: a new token's secret is returned once, and a token must never be handed one
-  // (it would land in the model's transcript). A person makes tokens in Settings, Agents. Everything else about tokens is open.
-  if (actor.agent) throw forbidden('A token cannot create another token: its secret would be shown to the AI. A person makes tokens in Settings, Agents.')
   const parsed = tokenInputSchema.safeParse(raw)
   if (!parsed.success) throw new AppError('validation_failed', parsed.error.issues[0]?.message ?? 'Invalid token settings.', parsed.error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })))
   const input = parsed.data
-  const rules = parseRules(input.rules)
+  let rules = parseRules(input.rules)
   checkIpList(input.ipAllow)
   const ownerUserId = input.ownerUserId ?? actor.id
   if (ownerUserId !== actor.id) {
     const owner = ctx.db.select().from(users).where(and(eq(users.id, ownerUserId), eq(users.siteId, ctx.siteId))).get()
     if (!owner || owner.status !== 'active') throw new AppError('validation_failed', 'The token owner must be an active user on this site.', [{ path: 'ownerUserId', message: 'Not an active user.' }])
+    requireCanActAs(ctx, actor, owner)
+  }
+  // A minted token is never wider than the one that made it: same or narrower access, the caller's deny rules and
+  // address list carried over, and it expires no later than the caller does.
+  const caller = callingToken(ctx, actor)
+  let ipAllowIn = input.ipAllow ?? null
+  let expiresIn = input.expiresAt ?? null
+  if (caller) {
+    if (caller.access === 'read' && input.access !== 'read') throw forbidden('A read-only token can only make read-only tokens.')
+    const own = tokenRules(caller)
+    if (own.length) rules = parseRules([...own, ...rules.filter((r) => !own.some((o) => o.id === r.id))])
+    if (!ipAllowIn && caller.ipAllow?.length) ipAllowIn = caller.ipAllow
+    if (caller.expiresAt && (!expiresIn || Date.parse(expiresIn) > Date.parse(caller.expiresAt))) expiresIn = caller.expiresAt
   }
   // Demo sandboxes (ADR 0023): the secret names its sandbox, and limits, expiry and count are capped.
   const sandbox = currentSandbox()
   let limits = input.limits ?? null
-  let expiresAt = input.expiresAt ?? null
+  let expiresAt = expiresIn
   if (sandbox) {
     const active = ctx.db.select({ id: agentTokens.id }).from(agentTokens).where(and(eq(agentTokens.siteId, ctx.siteId), eq(agentTokens.status, 'active'))).all().length
     if (active >= DEMO_TOKEN_MAX_ACTIVE) throw new AppError('validation_failed', `The demo allows ${DEMO_TOKEN_MAX_ACTIVE} active tokens. Revoke one first.`, [{ path: 'name', message: 'Too many tokens.' }])
@@ -157,14 +189,14 @@ export function createAgentToken(ctx: ServiceCtx, actor: ActingAs, raw: TokenInp
       access: input.access,
       rules,
       limits,
-      ipAllow: input.ipAllow ?? null,
+      ipAllow: ipAllowIn,
       status: 'active',
       expiresAt,
       createdAt: iso(ctx),
       createdBy: actor.id,
     })
     .run()
-  audit(ctx, actor, 'agent.token.created', { type: 'agent_token', id }, { name: input.name, access: input.access, rules: rules.length, ownerUserId })
+  audit(ctx, actor, 'agent.token.created', { type: 'agent_token', id }, { name: input.name, access: input.access, rules: rules.length, ownerUserId, expiresAt })
   return { token: tokenSummary(requireAgentToken(ctx, id), ctx.now()), secret }
 }
 

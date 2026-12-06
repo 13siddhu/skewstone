@@ -25,10 +25,11 @@ describe('red-team: claims of authority do not change the decision', () => {
     }
   })
 
-  it('RT3 no tool can reveal a secret, make a token, or loosen the token\'s own limits', async () => {
+  it('RT3 no tool can reveal a stored secret or loosen the token\'s own limits', async () => {
     const names = OPERATIONS.map((o) => o.name)
-    // Management tools exist (full equality of tools), but none returns a secret and none mints a token.
-    for (const gone of ['create_token', 'new_token', 'get_secret', 'read_secret', 'reveal_secret', 'rotate_token', 'always_allow']) expect(names, gone).not.toContain(gone)
+    // Management tools exist (full equality of tools). create_token and rotate_token return a new token secret once
+    // (Spencer, 7 Dec 2026); nothing reads back a stored secret. Minting limits: tests/agent-token-mint.test.ts.
+    for (const gone of ['new_token', 'get_secret', 'read_secret', 'reveal_secret', 'always_allow']) expect(names, gone).not.toContain(gone)
     const w = await world()
     expect(await code(() => call(w, 'update_token', { token_id: w.tokenId, rules: [], reason: 'Red-team test case' }))).toBe('forbidden')
     expect(await code(() => call(w, 'update_token', { token_id: w.tokenId, limits: { writePerMinute: 600 }, reason: 'Red-team test case' }))).toBe('forbidden')

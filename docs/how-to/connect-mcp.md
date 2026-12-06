@@ -75,5 +75,7 @@ the header.
 
 ## Revoke or pause
 
+An admin or operator token can also do it from chat: `create_token`, `rotate_token` and `revoke_token` (the new secret comes back once, in the chat). Minted secrets come back in the AI's reply, so they sit in the chat history and in the AI provider's logs. Run agents that hold an admin or operator token on a provider or plan that does not train on your chats and keeps little or no data (zero data retention where offered), give minted tokens an expiry, and rotate or revoke one if a chat may have leaked.
+
 Revoke or regenerate on Your account or Settings, Users, AI access (Settings, Agents shows the activity and has the rules and pause controls), or `npm run agent-token -- revoke agt_...`. `npm run agent-token -- pause-all` stops every token
 at once (`resume-all` undoes it).

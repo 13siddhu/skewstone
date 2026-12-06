@@ -16,7 +16,6 @@ export interface InstallOptions {
   accessTeamDomain?: string
   accessAud?: string
   cloudflareZoneId?: string
-  allowNoAccess?: boolean
   /** Overwrite an existing .env. Default is to leave it alone. */
   force?: boolean
 }
@@ -77,7 +76,6 @@ export function renderEnvFile(opts: InstallOptions, secretKey: string, layout: I
     `SITEBUILDER_ACCESS_TEAM_DOMAIN=${opts.accessTeamDomain ?? ''}`,
     `SITEBUILDER_ACCESS_AUD=${opts.accessAud ?? ''}`,
     `SITEBUILDER_CLOUDFLARE_ZONE_ID=${opts.cloudflareZoneId ?? ''}`,
-    opts.allowNoAccess ? 'SITEBUILDER_ALLOW_NO_ACCESS=1' : '# SITEBUILDER_ALLOW_NO_ACCESS=1',
     `SITEBUILDER_DATA_DIR=${layout.dataDir}`,
     `SITEBUILDER_MEDIA_HOST_DIR=${layout.mediaDir}`,
     `SITEBUILDER_SITE_DIR=${layout.siteDir}`,
@@ -195,8 +193,6 @@ export function defaultOptionsFromArgs(args: string[]): InstallOptions {
     } else if (a === '--zone' && next) {
       opts.cloudflareZoneId = next
       i++
-    } else if (a === '--allow-no-access') {
-      opts.allowNoAccess = true
     } else if (a === '--force') {
       opts.force = true
     }

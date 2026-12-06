@@ -280,7 +280,7 @@ describe('switching it off', () => {
 
 describe('Cloudflare Access', () => {
   it('blocks /agent/ at the app by default, and lets the token decide when bypass is configured', async () => {
-    const access = { SITEBUILDER_ALLOW_NO_ACCESS: '', SITEBUILDER_ACCESS_AUD: 'test-aud', SITEBUILDER_ACCESS_TEAM_DOMAIN: 'example-team', SITEBUILDER_AGENT_GATEWAY: '1' }
+    const access = { SITEBUILDER_ACCESS_AUD: 'test-aud', SITEBUILDER_ACCESS_TEAM_DOMAIN: 'example-team', SITEBUILDER_AGENT_GATEWAY: '1' }
     const locked = await startServer(access)
     try {
       expect((await fetch(`${locked.baseUrl}/agent/v1/site`, { headers: { authorization: 'Bearer sbt_x' } })).status).toBe(403)

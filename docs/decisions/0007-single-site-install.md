@@ -59,3 +59,10 @@ See [ADR 0005](0005-rollback-and-approval.md), "access is the only rule". Roles 
 
 Built on 2 December 2026 with the Kate-branch merge: migration `0010_role_ladder.sql` made every approver an admin (users and invites). See ADR 0005, fourth amendment.
 
+## Amendment, 7 Dec 2026: Cloudflare Access is recommended, not required
+
+- The builder starts in production without Cloudflare Access. If both `SITEBUILDER_ACCESS_TEAM_DOMAIN` and `SITEBUILDER_ACCESS_AUD` are set, every request is still checked against Access; setting only one of them stops the start (a typo, not a choice). `SITEBUILDER_ALLOW_NO_ACCESS` is gone.
+- Without Access, the builder's own sign-in is the front door, with optional per-person TOTP two-factor sign-in in the app (Settings). This replaces "TOTP inside the app is later" above.
+- Compose gains an optional `caddy` service (`--profile https`) for automatic HTTPS on any VPS, and `deploy/quickstart.sh` sets up builder, nginx and Caddy without Node on the host. Cloudflare stays recommended for the public site (cache and purge by tag when the zone is configured).
+- Why: "Must use Cloudflare Access" ruled out most people trying Skewstone on their own server. Owners can make that call themselves.
+

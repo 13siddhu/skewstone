@@ -6,8 +6,8 @@ check and adjust; the chat does the building.
 
 For organisations that want a beautiful, very fast website they own, without a developer for every new page. Each
 person's AI token acts as that person, with exactly their role (publisher, editor, site admin, admin), and every
-edit is a draft until someone with the right to publish says so. The public site is static HTML served by nginx
-behind Cloudflare.
+edit is a draft until someone with the right to publish says so. The public site is static HTML served by nginx,
+behind Cloudflare or Caddy (automatic HTTPS) on any VPS: see [Deploy on a $6 VPS](docs-site/guide/vps.md).
 
 (The npm package, the plugin format and the plugin signature comment still say `sitebuilder`.)
 
@@ -38,7 +38,7 @@ Not in core: a payments engine, ecommerce, memberships or visitor accounts, foru
 - SQLite via Drizzle ORM, with a jobs table for background work ([ADR 0009](docs/decisions/0009-sqlite-drizzle-and-jobs.md))
 - Zod schemas for blocks, page documents and API input, with versioned blocks ([ADR 0010](docs/decisions/0010-zod-versioned-blocks-structured-rich-text.md))
 - Static HTML output, served by nginx
-- Cloudflare in front (mandatory), purged by cache tag on publish ([ADR 0004](docs/decisions/0004-incremental-publish.md))
+- Cloudflare in front (recommended, not required), purged by cache tag on publish when configured; or Caddy for automatic HTTPS ([ADR 0004](docs/decisions/0004-incremental-publish.md))
 
 ## Repo layout
 
@@ -86,8 +86,8 @@ Server settings (environment variables, none are committed):
 | --- | --- |
 | `SITEBUILDER_DB_PATH` | Database file. Default `.data/sitebuilder.db`. |
 | `SITEBUILDER_SECRET_KEY` | 32 random bytes, base64. Encrypts stored secrets such as the AI key. Needed before secrets can be saved. |
-| `SITEBUILDER_ACCESS_TEAM_DOMAIN` | Cloudflare Access team domain, like `https://<team>.cloudflareaccess.com`. Required in production. |
-| `SITEBUILDER_ACCESS_AUD` | Cloudflare Access application audience (AUD) tag. Required in production. |
+| `SITEBUILDER_ACCESS_TEAM_DOMAIN` | Optional. Cloudflare Access team domain, like `https://<team>.cloudflareaccess.com`. Set it with the AUD to check Access on every request. |
+| `SITEBUILDER_ACCESS_AUD` | Optional. Cloudflare Access application audience (AUD) tag. Set both or neither. |
 | `SITEBUILDER_MEDIA_DIR` | Where uploads and renditions are stored. Default: `media` next to the database. |
 | `SITEBUILDER_SITE_ROOT` | Where `releases/` and the `current` symlink live. Default: next to the database. |
 | `SITEBUILDER_CLOUDFLARE_ZONE_ID` | Cloudflare zone id, used to purge the public site by cache tag. |
@@ -96,7 +96,6 @@ Server settings (environment variables, none are committed):
 | `SITEBUILDER_GOOGLE_OAUTH_CLIENT_ID` | Optional. Google OAuth client id, if not stored in Settings. |
 | `SITEBUILDER_GOOGLE_OAUTH_CLIENT_SECRET` | Optional. Google OAuth client secret, if not stored in Settings. |
 | `SITEBUILDER_LOGIN_LIMIT` | Sign-ins allowed per email per 15 minutes (default 10; one address gets twice that). Raise it for test runs. |
-| `SITEBUILDER_ALLOW_NO_ACCESS` | Set to `1` to run in production without Cloudflare Access (testing only). |
 | `SITEBUILDER_ORIGIN` | The builder's public origin, for the CSRF check, if the proxy headers are not reliable. |
 | `SITEBUILDER_WORKER` | Set to `0` to stop the in-process job worker. |
 | `SITEBUILDER_INSECURE_COOKIES` | Set to `1` to allow session cookies over plain HTTP in production (local testing only). |

@@ -58,7 +58,7 @@ const impact = computed(() => {
     <section id="take-part" class="gp-section gp-take" aria-labelledby="gp-take-title">
       <div class="gp-wrap">
         <h2 id="gp-take-title" class="gp-serif">How you can take part</h2>
-        <GlassTabs v-model="step" aria-label="Ways to take part" name="step" :options="steps" size="lg" class="gp-tabs" />
+        <GlassTabs v-model="step" ariaLabel="Ways to take part" name="step" :options="steps" size="lg" class="gp-tabs" />
         <div class="gp-card-wrap">
           <GlassCard class="gp-card" :tint="0.5" :blur="6" aria-live="polite">
             <h3 class="gp-card-title">{{ panel.title }}</h3>

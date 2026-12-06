@@ -8,7 +8,10 @@ import { flowbiteClassDarkPlugin } from './build/flowbite-class-dark'
 export default defineNuxtConfig({
   compatibilityDate: '2025-07-15',
   devtools: { enabled: true },
-  modules: ['./modules/flowbite-vue.ts'],
+  modules: ['./modules/flowbite-vue.ts', '@unkn0wn1/liquid-glass-nuxt'],
+  // Glass components for the design preview page (vendored packages, ADR 0026). The package CSS is imported by that
+  // page only, so it cannot touch the builder's own styles.
+  liquidGlass: { css: false },
   hooks: {
     // Multisite stage 6 (ADR 0021 Q1): every builder page also answers at /s/<slug>/…, for another site.
     'pages:extend'(pages) {
@@ -19,7 +22,7 @@ export default defineNuxtConfig({
         name: page.name ? `site-${page.name}` : undefined,
         children: page.children?.map((c) => prefix(c, false)),
       })
-      for (const page of [...pages]) if (page.path !== '/login') pages.push(prefix(page, true))
+      for (const page of [...pages]) if (page.path !== '/login' && page.path !== '/showcase') pages.push(prefix(page, true))
     },
   },
   css: ['~/assets/css/main.css'],

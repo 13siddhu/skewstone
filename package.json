@@ -43,6 +43,8 @@
     "@codemirror/lang-markdown": "^6.5.2",
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.43.15",
+    "@unkn0wn1/liquid-glass-nuxt": "file:vendor/liquid-glass/unkn0wn1-liquid-glass-nuxt-0.1.0.tgz",
+    "@unkn0wn1/liquid-glass-vue": "file:vendor/liquid-glass/unkn0wn1-liquid-glass-vue-0.1.0.tgz",
     "better-sqlite3": "^13.2.0",
     "css-tree": "3.2.1",
     "drizzle-orm": "^0.45.4",
@@ -70,5 +72,8 @@
   },
   "engines": {
     "node": ">=22"
+  },
+  "overrides": {
+    "@unkn0wn1/liquid-glass-vue": "file:vendor/liquid-glass/unkn0wn1-liquid-glass-vue-0.1.0.tgz"
   }
 }

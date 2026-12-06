@@ -14,7 +14,7 @@ export const INDEX_VERSION = '1.0.0'
 const ID_RE = /^[a-z][a-z0-9-]{1,31}$/
 const HASH_RE = /^[0-9a-f]{64}$/
 const KEY_RE = /^[0-9a-f]{16}$/
-const SOURCE_EXT = new Set(['.html', '.css', '.svg', '.png', '.webp', '.avif', '.gif'])
+const SOURCE_EXT = new Set(['.html', '.css', '.svg', '.png', '.webp', '.avif', '.gif', '.js'])
 
 export interface IndexEntry {
   id: string

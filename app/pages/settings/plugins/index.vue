@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { api, ApiError } from '../../../utils/api'
 import { apiBase } from '../../../utils/site-scope'
+import type { SettingsPayload } from '../../../utils/settings'
 import SettingsNav from '../../../components/settings/SettingsNav.vue'
+import { can } from '#shared/roles'
 import { pluginActions } from '../../../utils/plugin-actions'
 
 definePageMeta({ layout: 'builder' })
@@ -26,6 +28,7 @@ interface PluginRow {
   trust: string
   permissions: string[]
   origins: Origin[]
+  scripts: string[]
   status: 'enabled' | 'disabled' | 'pending_owner'
   settings: SettingField[]
   blockTypes: string[]
@@ -58,6 +61,7 @@ interface Issue {
 const DIRECTIVES: Record<string, string> = {
   img: 'Images',
   frame: 'Frames',
+  script: 'Scripts',
   connect: 'Connections',
   font: 'Fonts',
   head: 'Head',
@@ -67,6 +71,25 @@ const { user } = useSession()
 const isOperator = computed(() => user.value?.isOperator === true)
 // Editor and up: settings and CSS. Admin: install, approve, turn on or off, uninstall, remove data.
 const actions = computed(() => (user.value ? pluginActions(user.value) : { configure: false, install: false }))
+const canManageSettings = computed(() => !!user.value && can(user.value, 'settings.manage'))
+const adminConfirmsOrigins = ref(true)
+const choiceSaving = ref(false)
+
+interface InstallFlags {
+  trustScripts?: boolean
+  confirmOrigins?: boolean
+}
+
+interface InstallHold {
+  source: 'file' | 'repo'
+  repoItem?: CataloguePlugin
+  origins: Origin[]
+  scripts: string[]
+  needsOriginConfirm: boolean
+}
+
+const trustHold = ref<InstallHold | null>(null)
+const originHold = ref<InstallHold | null>(null)
 
 const loading = ref(true)
 const busy = ref(false)
@@ -154,13 +177,50 @@ async function loadCatalogue() {
   }
 }
 
-async function installFromRepo(item: CataloguePlugin) {
+function asOrigins(value: unknown): Origin[] {
+  if (!Array.isArray(value)) return []
+  return value.flatMap((item) => {
+    if (!item || typeof item !== 'object') return []
+    const row = item as { directive?: unknown; origin?: unknown }
+    return typeof row.directive === 'string' && typeof row.origin === 'string' ? [{ directive: row.directive, origin: row.origin }] : []
+  })
+}
+
+function asScripts(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []
+}
+
+/** True when the install is waiting for a confirm and the chosen file should stay. */
+function applyInstallResult(data: Record<string, unknown>, source: 'file' | 'repo', repoItem?: CataloguePlugin): boolean {
+  const hold = { source, repoItem, origins: asOrigins(data.origins), scripts: asScripts(data.scripts), needsOriginConfirm: data.needsOriginConfirm === true }
+  if (data.status === 'needs_trust') {
+    trustHold.value = hold
+    originHold.value = null
+    notice.value = ''
+    return true
+  }
+  if (data.status === 'needs_origin_confirm') {
+    originHold.value = hold
+    trustHold.value = null
+    notice.value = ''
+    return true
+  }
+  trustHold.value = null
+  originHold.value = null
+  notice.value = data.status === 'needs_owner' ? 'Installed. An owner has to approve this plugin before it can load those addresses.' : 'Installed and turned on.'
+  return false
+}
+
+async function installFromRepo(item: CataloguePlugin, flags: InstallFlags = {}) {
   installErrors.value = []
   notice.value = ''
   busy.value = true
   try {
-    const res = await api<{ status: string }>('/plugins/repository/install', { method: 'POST', body: { id: item.id, version: item.version } })
-    notice.value = res.status === 'needs_owner' ? 'Installed. An owner has to approve this plugin before it can load those addresses.' : 'Installed and turned on.'
+    const res = await api<Record<string, unknown>>('/plugins/repository/install', {
+      method: 'POST',
+      body: { id: item.id, version: item.version, ...(flags.trustScripts ? { trustScripts: true } : {}), ...(flags.confirmOrigins ? { confirmOrigins: true } : {}) },
+    })
+    applyInstallResult(res, 'repo', item)
     await load()
   } catch (err) {
     installErrors.value = issuesFrom(err)
@@ -169,15 +229,50 @@ async function installFromRepo(item: CataloguePlugin) {
   }
 }
 
+async function loadChoices() {
+  try {
+    const data = await api<SettingsPayload>('/settings')
+    adminConfirmsOrigins.value = data.settings.choices?.plugins?.adminConfirmsOrigins !== false
+  } catch (err) {
+    loadError.value = err instanceof ApiError ? err.message : 'Could not load settings.'
+  }
+}
+
+async function onChoice(event: Event) {
+  const target = event.target
+  if (!(target instanceof HTMLInputElement)) return
+  const next = target.checked
+  const previous = adminConfirmsOrigins.value
+  adminConfirmsOrigins.value = next
+  choiceSaving.value = true
+  notice.value = ''
+  try {
+    await api('/settings', { method: 'PATCH', body: { choices: { plugins: { adminConfirmsOrigins: next } } } })
+    notice.value = 'Saved.'
+  } catch (err) {
+    adminConfirmsOrigins.value = previous
+    formErrors.value = issuesFrom(err)
+  } finally {
+    choiceSaving.value = false
+  }
+}
+
 function onFile(which: 'archive' | 'signature', event: Event) {
   const target = event.target
   if (!(target instanceof HTMLInputElement)) return
   const file = target.files?.[0] ?? null
-  if (which === 'archive') archiveFile.value = file
-  else signatureFile.value = file
+  if (which === 'archive') {
+    archiveFile.value = file
+    trustHold.value = null
+    originHold.value = null
+  } else signatureFile.value = file
 }
 
-async function addPlugin() {
+function onInstallSubmit() {
+  return addPlugin()
+}
+
+async function addPlugin(flags: InstallFlags = {}) {
   formErrors.value = []
   notice.value = ''
   if (!archiveFile.value) {
@@ -189,17 +284,20 @@ async function addPlugin() {
     const form = new FormData()
     form.append('archive', archiveFile.value)
     if (signatureFile.value) form.append('signature', signatureFile.value)
+    if (flags.trustScripts) form.append('trustScripts', 'true')
+    if (flags.confirmOrigins) form.append('confirmOrigins', 'true')
     const res = await fetch(`${apiBase('/plugins')}/plugins`, { method: 'POST', credentials: 'include', headers: { Accept: 'application/json' }, body: form })
     const data = (await res.json().catch(() => ({}))) as Record<string, unknown>
     if (!res.ok) {
       const err = (data.error ?? {}) as Record<string, unknown>
       throw new ApiError(res.status, typeof err.code === 'string' ? err.code : 'internal', typeof err.message === 'string' ? err.message : 'The plugin was rejected.', err)
     }
-    const status = data.status
-    notice.value = status === 'needs_owner' ? 'Installed. An owner has to approve this plugin before it can load those addresses.' : 'Installed and turned on.'
-    archiveFile.value = null
-    signatureFile.value = null
-    formKey.value += 1
+    const held = applyInstallResult(data, 'file')
+    if (!held) {
+      archiveFile.value = null
+      signatureFile.value = null
+      formKey.value += 1
+    }
     await load()
   } catch (err) {
     formErrors.value = issuesFrom(err)
@@ -309,6 +407,25 @@ async function removeData(pluginId: string, errorKey: string) {
   }
 }
 
+async function confirmTrust() {
+  const hold = trustHold.value
+  if (!hold) return
+  const flags = { trustScripts: true, confirmOrigins: hold.needsOriginConfirm }
+  if (hold.source === 'repo' && hold.repoItem) await installFromRepo(hold.repoItem, flags)
+  else await addPlugin(flags)
+}
+
+async function confirmOrigins() {
+  const hold = originHold.value
+  if (!hold) return
+  if (hold.source === 'repo' && hold.repoItem) await installFromRepo(hold.repoItem, { confirmOrigins: true })
+  else await addPlugin({ confirmOrigins: true })
+}
+
+watch(canManageSettings, (allowed) => {
+  if (allowed) void loadChoices()
+}, { immediate: true })
+
 onMounted(() => {
   void load()
   if (actions.value.install) void loadCatalogue()
@@ -322,12 +439,38 @@ onMounted(() => {
         <h1 class="m-0 text-2xl font-semibold text-gray-900 dark:text-gray-100">Plugins</h1>
       </template>
     </SettingsNav>
-    <p v-if="actions.install" class="mb-6 max-w-2xl text-gray-600 dark:text-gray-400">Install a declarative plugin from a .tar.gz file. Official and Self-installed are the only trust labels. A plugin that asks for an external address stays off until an owner confirms it.</p>
+    <p v-if="actions.install" class="mb-6 max-w-2xl text-gray-600 dark:text-gray-400">Install a declarative plugin from a .tar.gz file. Official and Self-installed are the only trust labels. When admins confirm external addresses at install, the person installing can allow those addresses in that install. When that is off, a plugin that asks for an external address stays off until an owner confirms it.</p>
     <p v-else class="mb-6 max-w-2xl text-gray-600 dark:text-gray-400">Set the options and CSS of the plugins on this site. Changes go live on every page that uses the plugin. An admin installs, turns on and removes plugins.</p>
     <FwbAlert v-if="loadError" type="danger" class="mb-4">{{ loadError }}</FwbAlert>
     <FwbAlert v-else-if="notice" type="success" class="mb-4">{{ notice }}</FwbAlert>
     <p v-if="loading" class="text-gray-500 dark:text-gray-400">Loading plugins...</p>
     <div v-else class="space-y-8">
+      <section v-if="canManageSettings" class="max-w-xl">
+        <label class="flex items-start gap-2 text-sm text-gray-800 dark:text-gray-200">
+          <input type="checkbox" class="mt-1 rounded border-gray-300 dark:border-gray-600" :checked="adminConfirmsOrigins" :disabled="choiceSaving || busy" @change="onChoice" />
+          <span>
+            Admins confirm external addresses at install.
+            <span class="mt-1 block text-gray-600 dark:text-gray-400">When this is on, the person installing can allow the addresses in that install. When it is off, an operator still has to approve them.</span>
+          </span>
+        </label>
+      </section>
+
+      <section v-if="trustHold" class="max-w-xl space-y-3 rounded-lg border border-gray-200 p-4 dark:border-gray-700">
+        <p class="m-0 text-sm text-gray-800 dark:text-gray-200">This plugin runs its own JavaScript on your public site. Only install it if you trust its author.</p>
+        <ul v-if="trustHold.origins.length" class="m-0 list-none space-y-1 p-0 text-sm text-gray-700 dark:text-gray-300">
+          <li v-for="origin in trustHold.origins" :key="`${origin.directive}-${origin.origin}`">{{ directiveLabel(origin.directive) }}: {{ origin.origin }}</li>
+        </ul>
+        <FwbButton type="button" :disabled="busy" @click="confirmTrust">Install this plugin</FwbButton>
+      </section>
+
+      <section v-if="originHold" class="max-w-xl space-y-3 rounded-lg border border-gray-200 p-4 dark:border-gray-700">
+        <p class="m-0 text-sm text-gray-800 dark:text-gray-200">This plugin asks to load these addresses. Allow them to turn it on.</p>
+        <ul class="m-0 list-none space-y-1 p-0 text-sm text-gray-700 dark:text-gray-300">
+          <li v-for="origin in originHold.origins" :key="`${origin.directive}-${origin.origin}`">{{ origin.origin }}</li>
+        </ul>
+        <FwbButton type="button" :disabled="busy" @click="confirmOrigins">Allow these addresses</FwbButton>
+      </section>
+
       <section v-if="actions.install" class="max-w-xl space-y-4">
         <h2 class="m-0 text-lg font-semibold text-gray-900 dark:text-gray-100">Add from the Skewstone repository</h2>
         <p v-if="catalogueLoading" class="m-0 text-sm text-gray-500 dark:text-gray-400">Loading the repository...</p>
@@ -350,7 +493,7 @@ onMounted(() => {
         </article>
       </section>
 
-      <form v-if="actions.install" class="max-w-xl space-y-3" @submit.prevent="addPlugin">
+      <form v-if="actions.install" class="max-w-xl space-y-3" @submit.prevent="onInstallSubmit">
         <h2 class="m-0 text-lg font-semibold text-gray-900 dark:text-gray-100">Add a plugin</h2>
         <div :key="formKey" class="space-y-3">
           <label class="block text-sm text-gray-800 dark:text-gray-200">
@@ -395,6 +538,7 @@ onMounted(() => {
             <li v-for="origin in plugin.origins" :key="`${origin.directive}-${origin.origin}`">{{ directiveLabel(origin.directive) }} ({{ origin.directive }}): {{ origin.origin }}</li>
           </ul>
           <p v-else class="mt-2 mb-0 text-sm text-gray-700 dark:text-gray-300">No external origins</p>
+          <p v-if="plugin.scripts.length" class="mt-2 mb-0 text-sm text-gray-700 dark:text-gray-300">This plugin runs its own JavaScript on your public site.</p>
           <p class="mt-2 mb-0 text-sm text-gray-700 dark:text-gray-300">Status: {{ statusLabel(plugin.status) }}</p>
           <p v-if="plugin.status === 'pending_owner'" class="mt-2 mb-0 text-sm text-gray-700 dark:text-gray-300">An owner has to approve this plugin before it can load those addresses.</p>
           <ul v-if="cardErrors[plugin.id]?.length" class="mt-3 mb-0 list-none space-y-1 p-0">

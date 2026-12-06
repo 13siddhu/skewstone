@@ -16,6 +16,12 @@ npx create-skewstone-plugin check . --pack ../acme-note.tgz
   - `--heading`: an optional Add-panel heading of its own (core 0.1.1 or newer)
 - `create-skewstone-plugin check <dir> [--pack <file.tgz>]` runs the manifest, template and CSS checks. With `--pack` it writes the archive and prints its content hash.
 
+## Scripts and limits
+
+A package may list `scripts` (up to 8 `.js` files, for example `assets/widget.js`) and `csp.script` https origins. `check` reads `.js` files. The builder does not run them. On a self-installed package, the person installing has to confirm that it may run its own JavaScript on the public site. An Official signature is that confirmation.
+
+A package may have 32 blocks and 128 files. One CSS file stays 8 KiB, because a published page only reserves 8 KiB for plugin CSS. The archive stays 1 MiB gzip.
+
 ## What it does not do
 
 - It never signs. A package you upload installs as **Self-installed**. Official signing happens offline, by the maintainer.

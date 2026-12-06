@@ -22,7 +22,7 @@ function arg(argv: string[], flag: string): string | undefined {
 }
 
 // The files a package may hold (as plugin-pack reads them). README.md and anything else stay out of the archive.
-const PACKAGE_FILE = /(^|\/)plugin\.json$|\.(html|css|svg|png|webp|avif|gif)$/i
+const PACKAGE_FILE = /(^|\/)plugin\.json$|\.(html|css|svg|png|webp|avif|gif|js)$/i
 
 function readTree(dir: string, root = dir, out = new Map<string, Buffer>()): Map<string, Buffer> {
   for (const name of readdirSync(dir).sort()) {

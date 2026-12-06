@@ -92,6 +92,7 @@ function pluginManifest(over: Partial<PluginManifest> = {}): PluginManifest {
     sitebuilder: '>=0.1.0 <0.2.0',
     permissions: ['blocks'],
     csp: { img: [], frame: [], script: [], connect: [], font: [] },
+    scripts: [],
     head: [],
     blocks: [pluginBlock()],
     ...over,
@@ -216,6 +217,28 @@ describe('plugin pages', () => {
     const body = html.slice(html.toLowerCase().indexOf('<body'))
     expect(body.toLowerCase()).not.toContain('</style')
     expect(body.toLowerCase()).not.toContain('<script')
+  })
+
+  it('emits one defer tag per plugin and adds a script origin to script-src and connect-src', async () => {
+    const doc = emptyPageDoc('Scripts')
+    const block = runtime('<section>Hi</section>', [], {
+      scripts: ['/plugins/hello-note/assets/widget.js'],
+      csp: { img: [], frame: [], connect: [], font: [], script: ['https://cdn.example'] },
+    })
+    doc.blocks = [
+      { id: 'b_note0001', type: 'hello-note/Note', v: 1, props: {} },
+      { id: 'b_note0002', type: 'hello-note/Note', v: 1, props: {} },
+    ]
+    const rendered = await render(doc, { pluginBlocks: { 'hello-note/Note': block } })
+    const tag = '<script src="/plugins/hello-note/assets/widget.js" defer></script>'
+    expect(rendered.html.split(tag).length - 1).toBe(1)
+    expect(directive(rendered.csp, 'script-src')).toBe("script-src 'self' https://cdn.example")
+    expect(directive(rendered.csp, 'connect-src')).toBe("connect-src 'self' https://cdn.example")
+    const allowed = judgePluginHtml(rendered.html, ['/plugins/hello-note/assets/widget.js'])
+    expect(allowed).toEqual({ ok: true })
+    expect(judgePluginHtml(rendered.html).ok).toBe(false)
+    const other = rendered.html.replace(tag, '<script src="/plugins/hello-note/other.js" defer></script>')
+    expect(judgePluginHtml(other, ['/plugins/hello-note/assets/widget.js'])).toEqual({ ok: false, path: '(render)', message: PLUGIN_RENDER_UNSAFE })
   })
 
   it('drops a missing plugin on publish and shows a note in preview', async () => {

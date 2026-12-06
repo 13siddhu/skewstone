@@ -2,6 +2,7 @@
 // See docs/04-gui.md (Settings) and ADR 0011 (named tracking integrations).
 import { z } from 'zod'
 import { DEFAULT_XAI_MODEL, normaliseAiSettings } from './ai-models'
+import { pluginChoicesSchema } from './choices-plugins'
 import { cloneDraft } from './clone'
 import { SOUL_RAW_MAX } from './soul'
 
@@ -102,6 +103,8 @@ export const siteSettingsSchema = z
       })
       .strict()
       .default({ from: null, googleClientId: null, googleAccount: null }),
+    /** Site choices. `plugins` is this product's. Sibling keys are kept so other work can store its own. */
+    choices: z.object({ plugins: pluginChoicesSchema }).partial().loose().optional(),
   })
   .strict()
 
@@ -147,6 +150,8 @@ export const settingsPatchSchema = z
       .partial()
       .strict()
       .optional(),
+    /** Site choices. `plugins` is this product's. Sibling keys are kept so other work can store its own. */
+    choices: z.object({ plugins: pluginChoicesSchema }).partial().loose().optional(),
   })
   .strict()
 

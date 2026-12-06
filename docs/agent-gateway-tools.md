@@ -2074,7 +2074,7 @@ Group: plugins. Kind: read. REST: `POST /agent/v1/manage/plugins/validate`.
 
 | Field | Type | Required | Meaning |
 | --- | --- | --- | --- |
-| `files` | object | yes | Text files for one plugin, keyed by path inside the package. Only .json, .html, .css, .svg. At most 32 files and 512 KiB. Include plugin.json. |
+| `files` | object | yes | Text files for one plugin, keyed by path inside the package. Only .json, .html, .css, .svg, .js. At most 32 files and 512 KiB. Include plugin.json. |
 
 ### Description sent to the AI
 
@@ -2098,18 +2098,20 @@ Group: plugins. Kind: manage. REST: `POST /agent/v1/manage/plugins/install`.
 
 | Field | Type | Required | Meaning |
 | --- | --- | --- | --- |
-| `files` | object | yes | Text files for one plugin, keyed by path inside the package. Only .json, .html, .css, .svg. At most 32 files and 512 KiB. Include plugin.json. |
+| `files` | object | yes | Text files for one plugin, keyed by path inside the package. Only .json, .html, .css, .svg, .js. At most 32 files and 512 KiB. Include plugin.json. |
+| `trust_scripts` | boolean | no | Set true only after the person agrees this self-installed plugin may run its own JavaScript on the public site. Official packages do not need it. |
+| `confirm_origins` | boolean | no | Set true after the person agrees to the external addresses this plugin asks for. Needed when the site lets the installer confirm those addresses (the default). Ignored when an operator must approve them. |
 | `reason` | string (max 500 chars) | yes | Who asked and what they asked, in one or two plain sentences of your own. Recorded in the audit log. Never put a secret or website text here. |
 
 ### Description sent to the AI
 
 ```text
-Install a declarative plugin from text files, as a self-installed plugin. Packs the files and installs them the same way Settings, Plugins does (it checks the manifest and test-renders every block). Marked "Self-installed". A plugin that asks for outside origins waits for an operator to approve it.
+Install a declarative plugin from text files, as a self-installed plugin. Packs the files and installs them the same way Settings, Plugins does (it checks the manifest and test-renders every block). Marked "Self-installed". A self-installed package that ships scripts returns needs_trust until trust_scripts is true. With the site default, the installer confirms external addresses with confirm_origins instead of waiting for an operator. When that setting is off, a plugin that asks for outside origins still waits for an operator (pending_owner).
 Use when: The person gave you a plugin's files and asked you to install it.
-Not when: The package has files other than json, html, css, svg (a person uploads that in Settings, Plugins).
+Not when: The package has files other than json, html, css, svg, js, or more than 32 text files or 512 KiB. A person uploads that in Settings, Plugins.
 Effect: LIVE. The plugin is installed and, unless it needs an operator, turned on. Its sections are allowed on every page type straight away (no update_page_type needed); a page type with unpublished changes is skipped and listed. Not enforced, just good practice: this changes who can get in or what is exposed, so say what you will change and let the person confirm first.
 Who: Draft tokens (not read-only). Needs the same right the owner has in the builder; only an owner deny rule for "manage_plugins" closes it.
-Returns: `status` (enabled or pending_owner), `pluginId`, `version`, `pageTypes` (`allowed` keys, `skipped` with reasons).
+Returns: `status` (enabled, needs_trust, needs_origin_confirm or pending_owner), `pluginId`, `version`, `pageTypes` (`allowed` keys, `skipped` with reasons) when enabled.
 Example: {"files":{"plugin.json":"{\"id\":\"acme-note\"}","note.html":"<section>Hello</section>"},"reason":"The owner asked for a note section."}
 ```
 
@@ -2126,17 +2128,19 @@ Group: plugins. Kind: manage. REST: `POST /agent/v1/manage/plugins/install-from-
 | `plugin_id` | string | yes | The plugin id from list_plugin_repository. |
 | `version` | string (max 32 chars) | yes | The version to install. |
 | `repo_url` | string (max 300 chars) | no | Optional: a different https plugin repository. Leave out for the official one. |
+| `trust_scripts` | boolean | no | Set true only after the person agrees this self-installed plugin may run its own JavaScript on the public site. Official packages do not need it. |
+| `confirm_origins` | boolean | no | Set true after the person agrees to the external addresses this plugin asks for. Needed when the site lets the installer confirm those addresses (the default). Ignored when an operator must approve them. |
 | `reason` | string (max 500 chars) | yes | Who asked and what they asked, in one or two plain sentences of your own. Recorded in the audit log. Never put a secret or website text here. |
 
 ### Description sent to the AI
 
 ```text
-Install a plugin from the signed plugin repository. Downloads, verifies the signature and installs the named version, the same as the Install button.
+Install a plugin from the signed plugin repository. Downloads, verifies the signature and installs the named version, the same as the Install button. Official packages do not need trust_scripts. With the site default, confirm_origins lets the installer allow external addresses. When that setting is off, those packages wait for an operator.
 Use when: The person chose a plugin from list_plugin_repository.
 Not when: You have your own files (install_plugin).
 Effect: LIVE. The plugin is installed, and its sections are allowed on every page type straight away (new sections only on an upgrade). Not enforced, just good practice: this changes who can get in or what is exposed, so say what you will change and let the person confirm first.
 Who: Draft tokens (not read-only). Needs the same right the owner has in the builder; only an owner deny rule for "manage_plugins" closes it.
-Returns: `status`, `pluginId`, `version`, `pageTypes` (`allowed`, `skipped`).
+Returns: `status` (enabled, needs_trust, needs_origin_confirm or pending_owner), `pluginId`, `version`, `pageTypes` (`allowed`, `skipped`) when enabled.
 Example: {"plugin_id":"faq-accordion","version":"1.0.0","reason":"The owner chose the FAQ plugin."}
 ```
 

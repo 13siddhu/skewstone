@@ -232,7 +232,7 @@ function rejectRepo(ctx: ServiceCtx, actor: ActingAs, pluginId: string, version:
 export async function installFromRepository(
   ctx: ServiceCtx,
   actor: ActingAs,
-  input: { id: string; version: string; repoUrl?: string },
+  input: { id: string; version: string; repoUrl?: string; trustScripts?: boolean; confirmOrigins?: boolean },
   deps: FetchDeps = defaultDeps(),
 ): Promise<InstallResult> {
   if (!can(actor, 'plugin.install')) throw forbidden()
@@ -278,5 +278,9 @@ export async function installFromRepository(
   if (!verdict.ok || verdict.trust !== 'official' || verdict.keyId !== entry.keyId) {
     rejectRepo(ctx, actor, entry.id, entry.version, new RepoError('invalid', MSG_INVALID))
   }
-  return installPluginArchive(ctx, actor, archive, Buffer.from(signature, 'utf8'), { via: 'repository', repo: loaded.origin })
+  return installPluginArchive(ctx, actor, archive, Buffer.from(signature, 'utf8'), {
+    trustScripts: input.trustScripts,
+    confirmOrigins: input.confirmOrigins,
+    repository: { via: 'repository', repo: loaded.origin },
+  })
 }

@@ -770,6 +770,7 @@ function renderPluginBlock(block: StoredBlock, site: SiteRenderContext, bag: Col
   for (const origin of runtime.csp.font) bag.fontSrcs.add(origin)
   for (const origin of runtime.csp.frame) bag.frameSrcs.add(origin)
   for (const origin of runtime.csp.connect) bag.connectSrcs.add(origin)
+  for (const origin of runtime.csp.script ?? []) bag.scriptSrcs.add(origin)
   const props = block.props as Record<string, unknown>
   const hooks: TemplateHooks = {
     richtext: (value) => {
@@ -2059,6 +2060,19 @@ function headText(value: string, settings: Record<string, unknown>): string {
   return typeof raw === 'string' ? raw : ''
 }
 
+/** One defer tag per plugin on the page, in manifest order. Empty when the page has no plugin scripts, so the HTML stays the same. */
+function pluginScriptTags(doc: PageDoc, site: SiteRenderContext): string {
+  const tags: string[] = []
+  const seen = new Set<string>()
+  for (const block of doc.blocks) {
+    const runtime = pluginBlockRuntime(site, block.type)
+    if (!runtime || seen.has(runtime.pluginId)) continue
+    seen.add(runtime.pluginId)
+    for (const src of runtime.scripts ?? []) tags.push(`<script src="${escapeHtml(src)}" defer></script>`)
+  }
+  return tags.length ? '\n  ' + tags.join('\n  ') : ''
+}
+
 function emitPluginHead(doc: PageDoc, site: SiteRenderContext): string {
   let html = ''
   const seen = new Set<string>()
@@ -2146,7 +2160,7 @@ export async function renderPageHtml(input: {
 <body>
   ${body}
   ${bag.needsEmbedJs ? '<script type="module" src="/embed.js"></script>' : ''}
-  ${analytics ? '<script src="/analytics.js" defer></script>' : ''}${bag.needsHeaderJs ? '\n  <script src="/header.js" defer></script>' : ''}${bag.needsHeroJs ? '\n  <script src="/hero.js" defer></script>' : ''}${bag.needsThermometerJs ? '\n  <script src="/thermometer.js" defer></script>' : ''}${bag.needsGlassJs ? '\n  <script type="module" src="/glass.js"></script>' : ''}
+  ${analytics ? '<script src="/analytics.js" defer></script>' : ''}${bag.needsHeaderJs ? '\n  <script src="/header.js" defer></script>' : ''}${bag.needsHeroJs ? '\n  <script src="/hero.js" defer></script>' : ''}${bag.needsThermometerJs ? '\n  <script src="/thermometer.js" defer></script>' : ''}${bag.needsGlassJs ? '\n  <script type="module" src="/glass.js"></script>' : ''}${pluginScriptTags(doc, site)}
 </body>
 </html>
 `

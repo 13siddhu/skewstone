@@ -129,13 +129,12 @@ html.dark .gp {
     radial-gradient(40% 50% at 55% 55%, rgb(20 60 42 / 0.9), transparent 70%),
     linear-gradient(160deg, #1d4a36, #0f2a1f 70%);
 }
-/* Crisp edges behind the glass give it something to bend; the colour fields alone would only look frosted. */
+/* The hero already has soft colour fields; do not add hard discs behind the buttons. */
 .gp-demo { position: absolute; inset: 0 0 auto 0; margin: 0; padding: 0.5rem 1rem; text-align: center; font-size: 0.8rem; background: rgb(0 0 0 / 0.35); }
 .gp-hero-in { position: relative; width: min(100%, 64rem); margin: 0 auto; }
 .gp-hero h1 { margin: 0 0 1rem; font-size: clamp(2.5rem, 7vw, 4.25rem); line-height: 1.04; font-weight: 600; }
 .gp-lede { margin: 0 0 1.75rem; max-width: 26rem; font-size: 1.1rem; line-height: 1.5; }
-.gp-actions { position: relative; isolation: isolate; display: flex; flex-wrap: wrap; gap: 0.75rem; }
-.gp-actions::before { content: ''; position: absolute; z-index: -1; left: 6.5rem; top: -1.25rem; width: 6rem; height: 6rem; border-radius: 50%; background: linear-gradient(150deg, #ecbe82, #c4623d); opacity: 0.85; }
+.gp-actions { display: flex; flex-wrap: wrap; gap: 0.75rem; }
 .gp-cta { background-color: var(--gp-green); color: #fff; }
 
 .gp-section { padding: 4rem 1.5rem; }
@@ -143,7 +142,7 @@ html.dark .gp {
 .gp-narrow { width: min(100%, 36rem); }
 .gp-section h2 { margin: 0 0 1.25rem; font-size: clamp(1.75rem, 4vw, 2.25rem); font-weight: 600; }
 
-/* Glass needs something to bend: soft colour fields behind the tabs and card, and behind the controls. */
+/* Soft colour fields only — no hard discs. The glass bends these gradients after mount. */
 .gp-take {
   background:
     radial-gradient(45% 55% at 85% 20%, rgb(196 98 61 / 0.30), transparent 65%),
@@ -151,11 +150,7 @@ html.dark .gp {
     var(--gp-sand);
 }
 .gp-tabs { margin-bottom: 1.25rem; max-width: 100%; }
-.gp-card-wrap { position: relative; isolation: isolate; max-width: 34rem; }
-.gp-card-wrap::before,
-.gp-card-wrap::after { content: ''; position: absolute; z-index: -1; }
-.gp-card-wrap::before { right: -3.5rem; top: -2rem; width: 11rem; height: 11rem; border-radius: 50%; background: var(--gp-clay); opacity: 0.8; }
-.gp-card-wrap::after { left: 38%; bottom: -1.5rem; width: 9rem; height: 5rem; border-radius: 1.25rem; background: var(--gp-green); opacity: 0.75; }
+.gp-card-wrap { max-width: 34rem; }
 .gp-card { padding: 1.5rem; }
 .gp-card-title { margin: 0 0 0.5rem; font-size: 1.2rem; font-weight: 600; }
 .gp-card p { margin: 0 0 1rem; color: var(--gp-muted); line-height: 1.55; }
@@ -169,8 +164,7 @@ html.dark .gp {
     var(--gp-cream);
 }
 .gp-sub { margin: -0.5rem 0 2rem; color: var(--gp-muted); }
-.gp-controls { position: relative; isolation: isolate; display: grid; gap: 1.75rem; }
-.gp-controls::before { content: ''; position: absolute; z-index: -1; right: -1.5rem; top: 3rem; width: 7rem; height: 7rem; border-radius: 50%; background: var(--gp-clay); opacity: 0.55; }
+.gp-controls { display: grid; gap: 1.75rem; }
 .gp-impact { margin: 1.75rem 0 0; font-size: 1.15rem; }
 
 .gp-foot { padding: 1.5rem; text-align: center; font-size: 0.85rem; color: var(--gp-muted); background: var(--gp-cream); }

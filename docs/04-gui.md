@@ -87,7 +87,7 @@ flowchart TD
 | Integrations | Cloudflare zone and token; email (Google Workspace) | Admin or operator |
 | AI | Provider, model and key, caps, and a test call | Admin |
 | AI personality | How the assistant writes: tone, spelling, and what it must not invent | Admin |
-| Tracking and consent | Named integrations by id: GA4, Tag Manager, Plausible, Cookiebot ([ADR 0011](decisions/0011-named-tracking-integrations.md)) | Admin |
+| Tracking and consent | Named integrations by id: GA4, Tag Manager, Plausible, Cookiebot. Consent Mode defaults to denied; a built-in banner asks visitors unless Cookiebot is set or consent is turned off ([ADR 0011](decisions/0011-named-tracking-integrations.md)) | Admin |
 | SEO and redirects | Editable robots.txt (safe default; if indexing is off, `Disallow: /` always wins), default social image, redirects table | Admin |
 | Security | Embed domain allow-list | Admin |
 | Plugins | Install, turn on and remove plugins; a plugin's options and CSS ([plugins.md](plugins.md)) | Editor and up |

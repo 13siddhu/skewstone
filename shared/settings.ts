@@ -15,8 +15,26 @@ export const trackingSchema = z
     gtm: id(/^GTM-[A-Z0-9]{4,10}$/, 'GTM-ABC1234').nullable().default(null),
     plausible: id(/^[a-z0-9.-]{3,253}$/, 'example.org').nullable().default(null),
     cookiebot: id(/^[0-9a-f-]{36}$/, 'a Cookiebot domain group id (36 characters)').nullable().default(null),
+    /** How visitors are asked before Google tags run (ADR 0011). Unset means 'banner'. 'none' leaves Consent Mode out entirely: your call, for sites outside cookie-law areas. */
+    consent: z.enum(['banner', 'none']).optional(),
+    /** Load Google tags straight away with consent denied (Consent Mode "advanced": cookieless pings). Unset means off: tags wait for Accept. */
+    tagsBeforeConsent: z.boolean().optional(),
+    /** Your own wording for the built-in banner. Blank uses the default sentence. */
+    bannerText: z.string().trim().max(300).nullable().optional(),
   })
   .strict()
+
+export type TrackingSettings = z.infer<typeof trackingSchema>
+
+/** True when Google tags (GA4 or Tag Manager) are set, so consent matters. Plausible is cookieless and needs no banner. */
+export function trackingUsesGoogle(tracking: Pick<TrackingSettings, 'ga4' | 'gtm'>): boolean {
+  return !!(tracking.ga4 || tracking.gtm)
+}
+
+/** True when the public site shows Skewstone's own consent banner: Google tags set, consent on, and no Cookiebot (Cookiebot brings its own). */
+export function builtInConsentBanner(tracking: TrackingSettings): boolean {
+  return trackingUsesGoogle(tracking) && (tracking.consent ?? 'banner') === 'banner' && !tracking.cookiebot
+}
 
 /** True when both ids are set. The public script then loads Tag Manager and leaves out the separate GA4 tag. */
 export function ga4SkippedBecauseGtm(tracking: { ga4?: string | null; gtm?: string | null }): boolean {

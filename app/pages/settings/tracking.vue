@@ -16,6 +16,9 @@ const ga4 = ref('')
 const gtm = ref('')
 const plausible = ref('')
 const cookiebot = ref('')
+const consent = ref<'banner' | 'none'>('banner')
+const tagsBeforeConsent = ref(false)
+const bannerText = ref('')
 const ga4Skipped = computed(() => ga4SkippedBecauseGtm({ ga4: ga4.value, gtm: gtm.value }))
 
 async function load() {
@@ -28,6 +31,9 @@ async function load() {
     gtm.value = t.gtm ?? ''
     plausible.value = t.plausible ?? ''
     cookiebot.value = t.cookiebot ?? ''
+    consent.value = t.consent ?? 'banner'
+    tagsBeforeConsent.value = t.tagsBeforeConsent ?? false
+    bannerText.value = t.bannerText ?? ''
   } catch (err) {
     error.value = err instanceof ApiError ? err.message : 'Could not load settings.'
   } finally {
@@ -42,7 +48,7 @@ async function save() {
   try {
     const data = await api<SettingsPayload>('/settings', {
       method: 'PATCH',
-      body: { tracking: { ga4: emptyToNull(ga4.value), gtm: emptyToNull(gtm.value), plausible: emptyToNull(plausible.value), cookiebot: emptyToNull(cookiebot.value) } },
+      body: { tracking: { ga4: emptyToNull(ga4.value), gtm: emptyToNull(gtm.value), plausible: emptyToNull(plausible.value), cookiebot: emptyToNull(cookiebot.value), consent: consent.value, tagsBeforeConsent: tagsBeforeConsent.value, bannerText: emptyToNull(bannerText.value) } },
     })
     saved.value = data.rebuilding ? 'Saved. Updating the live site now.' : 'Saved.'
   } catch (err) {
@@ -81,6 +87,18 @@ onMounted(load)
       <div class="mb-6">
         <FwbInput v-model="cookiebot" label="Cookiebot domain group id" />
         <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">A 36-character id from Cookiebot, if you use it for consent.</p>
+      </div>
+      <fieldset class="mb-4">
+        <legend class="mb-2 text-sm font-medium text-gray-900 dark:text-gray-100">Consent for Google tags</legend>
+        <label class="mb-1 flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300"><input v-model="consent" type="radio" value="banner" name="consent" /> Ask visitors first (built-in banner, or Cookiebot if set)</label>
+        <label class="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300"><input v-model="consent" type="radio" value="none" name="consent" /> Don't ask (no Consent Mode; only where cookie laws don't apply)</label>
+        <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Google Consent Mode starts as denied until a visitor accepts. Plausible is cookieless, so it never needs the banner.</p>
+      </fieldset>
+      <div v-if="consent === 'banner'" class="mb-4">
+        <label class="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300"><input v-model="tagsBeforeConsent" type="checkbox" /> Load Google tags before consent (cookieless pings while denied)</label>
+      </div>
+      <div v-if="consent === 'banner' && !cookiebot" class="mb-6">
+        <FwbInput v-model="bannerText" label="Banner wording (optional)" placeholder="We would like to use analytics cookies to see how this site is used. Is that OK?" />
       </div>
       <FwbButton type="submit" :disabled="saving">{{ saving ? 'Saving…' : 'Save' }}</FwbButton>
     </form>

@@ -93,12 +93,7 @@ function renderProjection(input: { name: string; primaryDomain: string | null; s
     defaultSocialImage: settings.seo.defaultSocialImage,
     // Only when on, so turning the feature on in code changes nothing for sites that never use it.
     ...(settings.glass.enabled ? { glass: true } : {}),
-    tracking: {
-      ga4: settings.tracking.ga4,
-      gtm: settings.tracking.gtm,
-      plausible: settings.tracking.plausible,
-      cookiebot: settings.tracking.cookiebot,
-    },
+    tracking: settings.tracking,
   })
 }
 

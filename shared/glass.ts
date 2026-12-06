@@ -20,8 +20,8 @@ export interface GlassHookRule {
 
 /**
  * The closed list of hookable types (ADR 0027 section 8; the 6 Dec 2026 addendum added the header button,
- * Numbers, the donation box, the gallery and the Testimonials plugin). `SiteHeader` is the header part's
- * call-to-action button, not a section type.
+ * Numbers, the donation box, the gallery and the Testimonials plugin; the second addendum the rest of the site).
+ * `SiteHeader` and `SiteFooter` are site parts, not section types.
  */
 export const GLASS_HOOKS = {
   Hero: [{ kind: 'button', cls: 'btn' }],
@@ -31,8 +31,21 @@ export const GLASS_HOOKS = {
   Stats: [{ kind: 'card', cls: 'stats' }],
   DonationEmbed: [{ kind: 'card', cls: 'donate-box' }],
   Gallery: [{ kind: 'lens', tag: 'picture', parent: 'gallery' }],
+  TextAndImage: [{ kind: 'lens', tag: 'picture', within: 'split' }],
+  StoryBeforeAfter: [{ kind: 'lens', tag: 'picture', within: 'before-after' }],
+  FAQ: [{ kind: 'card', tag: 'details', parent: 'faq' }],
+  'gift-tiers/Tiers': [{ kind: 'card', tag: 'li', within: 'gift-wrap' }],
   'testimonials/Testimonials': [{ kind: 'card', tag: 'li', within: 'testimonials' }],
-  SiteHeader: [{ kind: 'button', cls: 'cta-btn' }],
+  SiteHeader: [
+    { kind: 'button', cls: 'cta-btn' },
+    { kind: 'button', cls: 'site-title' },
+    { kind: 'button', tag: 'summary', parent: 'nav-hamburger' },
+    { kind: 'card', cls: 'nav-panel' },
+  ],
+  SiteFooter: [
+    { kind: 'button', cls: 'ft-logo' },
+    { kind: 'button', tag: 'a', parent: 'ft-social' },
+  ],
 } as const satisfies Record<string, readonly GlassHookRule[]>
 
 /** Type -> the kind its settings talk about (Settings > Sections shows "buttons", "cards" or "photos"). */
@@ -86,7 +99,8 @@ export const GLASS_STEP_ASIDE_CSS =
   '.btn:where([data-glass-ready]):hover,.cta-btn:where([data-glass-ready]):hover{background:transparent}' +
   '.cta-band.tone-accent a.btn:where([data-glass-ready]){background:transparent;box-shadow:none}' +
   '.card:where([data-glass-ready]),.donate-box:where([data-glass-ready]){background:transparent}' +
-  '.donate-box:has(.donate-preview):where([data-glass-ready]){background:transparent}'
+  '.donate-box:has(.donate-preview):where([data-glass-ready]){background:transparent}' +
+  '.faq details:where([data-glass-ready]){background:transparent}'
 
 /**
  * Plugin surfaces step aside right after the plugin CSS they mirror (same specificity, emitted next), and only
@@ -94,4 +108,5 @@ export const GLASS_STEP_ASIDE_CSS =
  */
 export const GLASS_PLUGIN_STEP_ASIDE_CSS: Record<string, string> = {
   'testimonials/Testimonials': '[data-sb-plugin="testimonials/Testimonials"] .testimonials li:where([data-glass-ready]){background:transparent}',
+  'gift-tiers/Tiers': '[data-sb-plugin="gift-tiers/Tiers"] .gift-wrap li:where([data-glass-ready]){background:transparent}',
 }

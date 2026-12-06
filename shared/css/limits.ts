@@ -23,7 +23,7 @@ export const COMPONENT_CSS_MAX_BYTES = 4096
 export const COMPONENT_CSS_PAGE_MAX_BYTES = 8192
 /** Liquid Glass (ADR 0027): the step-aside rules, the plugin step-aside rules and one tint rule per hookable type
  *  (tests/glass.test.ts sums them). Emitted only on glass pages, so a full page with glass on is not rejected. */
-export const GLASS_CSS_PAGE_MAX_BYTES = 1280
+export const GLASS_CSS_PAGE_MAX_BYTES = 2048
 export const STYLE_MAX_BYTES = SHELL_CSS_MAX_BYTES + SITE_CSS_MAX_BYTES + SECTION_CSS_MAX_BYTES + BLOCK_CSS_MAX_BYTES + PLUGIN_CSS_PAGE_MAX_BYTES + COMPONENT_CSS_PAGE_MAX_BYTES + GLASS_CSS_PAGE_MAX_BYTES
 export const MAX_RULES = 200
 export const DATA_URL_MAX_CHARS = 4096

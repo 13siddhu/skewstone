@@ -19,7 +19,7 @@ function pack(id: string, version: string, css: string) {
     id,
     name: id,
     version,
-    sitebuilder: '>=0.1.0 <0.2.0',
+    sitebuilder: '>=0.1.0 <0.3.0',
     permissions: ['blocks'],
     csp: { img: [], frame: [], script: [], connect: [], font: [] },
     blocks: [{

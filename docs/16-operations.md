@@ -117,6 +117,7 @@ Glass is off unless an admin turns it on for a site. To stop it quickly: set `SI
 
 - Releases follow semantic versioning; how a release is cut is in [releasing.md](releasing.md). Release notes say what changed in the block API ([ADR 0006](decisions/0006-site-layer.md)).
 - Upgrade: take a backup, check out the new tag and rebuild the image (`docker compose build`; no image is published yet), then start it. On start the builder runs database migrations, migrates section documents forward where a section type changed, recompiles the render bundle with the site layer, and re-renders the whole site as a release (which can be rolled back).
+- Read the CHANGELOG entry for the release first: it lists what breaks for self-hosters.
 - If a migration fails, the builder does not start and the previous image can be run again against the backup.
 
 ## When the AI provider is down

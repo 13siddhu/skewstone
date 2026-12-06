@@ -26,7 +26,7 @@ const drain = async (s: ReturnType<typeof setup>) => { while (await runJobsOnce(
 
 function pack() {
   const manifest = {
-    id: 'pin-note', name: 'Pin note', version: '1.0.0', sitebuilder: '>=0.1.0 <0.2.0', permissions: ['blocks', 'settings'],
+    id: 'pin-note', name: 'Pin note', version: '1.0.0', sitebuilder: '>=0.1.0 <0.3.0', permissions: ['blocks', 'settings'],
     csp: { img: [], frame: [], script: [], connect: [], font: [] },
     settings: { type: 'object', fields: { tone: { type: 'string', max: 20, default: 'calm' } } },
     blocks: [{ type: 'Note', v: 1, label: 'Note', category: 'Text', props: { type: 'object', fields: { heading: { type: 'string', max: 80, required: true } } }, template: 'note.html', example: { heading: 'Hello' } }],

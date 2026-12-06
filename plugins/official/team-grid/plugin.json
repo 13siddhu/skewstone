@@ -1,8 +1,8 @@
 {
   "id": "team-grid",
   "name": "Team grid",
-  "version": "1.0.1",
-  "sitebuilder": ">=0.1.0 <0.2.0",
+  "version": "1.0.2",
+  "sitebuilder": ">=0.1.0 <0.3.0",
   "permissions": ["blocks"],
   "csp": { "img": [], "frame": [], "script": [], "connect": [], "font": [] },
   "blocks": [

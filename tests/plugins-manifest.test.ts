@@ -23,7 +23,7 @@ function manifest(over: Record<string, unknown> = {}) {
     id: 'hello-note',
     name: 'Hello note',
     version: '1.0.0',
-    sitebuilder: '>=0.1.0 <0.2.0',
+    sitebuilder: '>=0.1.0 <0.3.0',
     permissions: ['blocks'],
     csp: { img: [], frame: [], script: [], connect: [], font: [] },
     blocks: [block()],
@@ -96,9 +96,9 @@ describe('plugin manifests', () => {
   })
 
   it('rejects a core range that excludes this version, banned schema and a migration gap', () => {
-    const range = issuesOf(manifest({ sitebuilder: '>=0.2.0 <0.3.0' }))
+    const range = issuesOf(manifest({ sitebuilder: '>=0.3.0 <0.4.0' }))
     expect(range).toContainEqual({ path: 'sitebuilder', message: 'This plugin does not support this version of sitebuilder.' })
-    expect(JSON.stringify(range).includes('0.2.0')).toBe(false)
+    expect(JSON.stringify(range).includes('0.3.0')).toBe(false)
 
     const refProps = { type: 'object', fields: { heading: { $ref: '#/defs/heading' } } }
     const refIssues = issuesOf(manifest({ blocks: [block({ props: refProps })] }))
@@ -131,7 +131,7 @@ describe('plugin manifests', () => {
     expect(parseSemver('01.0.0')).toBeNull()
     expect(compareSemver('1.0.0', '1.0.1')).toBe(-1)
     expect(compareSemver('1.2.0', 'nope')).toBeNull()
-    expect(satisfiesCore('>=0.1.0 <0.2.0')).toBe(true)
-    expect(satisfiesCore('>=0.2.0')).toBe(false)
+    expect(satisfiesCore('>=0.1.0 <0.3.0')).toBe(true)
+    expect(satisfiesCore('>=0.3.0')).toBe(false)
   })
 })

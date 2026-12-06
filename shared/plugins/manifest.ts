@@ -498,7 +498,7 @@ export function parseManifest(raw: unknown, files: ReadonlyMap<string, Buffer> |
   if (typeof raw.sitebuilder !== 'string' || !satisfiesCore(raw.sitebuilder)) issues.push({ path: 'sitebuilder', message: 'This plugin does not support this version of sitebuilder.' })
   // A heading is new in core 0.1.1. An older core rejects the unknown key, so the range must leave those cores out.
   if (typeof raw.sitebuilder === 'string' && Array.isArray(raw.blocks) && raw.blocks.some((b) => isRecord(b) && b.heading !== undefined) && satisfiesCore(raw.sitebuilder, '0.1.0')) {
-    issues.push({ path: 'sitebuilder', message: `A block uses heading, which needs sitebuilder ${HEADING_MIN_CORE} or newer. Use a range like ">=${HEADING_MIN_CORE} <0.2.0".` })
+    issues.push({ path: 'sitebuilder', message: `A block uses heading, which needs sitebuilder ${HEADING_MIN_CORE} or newer. Use a range like ">=${HEADING_MIN_CORE} <0.3.0".` })
   }
   let permissions: PluginPermission[] = []
   if (!Array.isArray(raw.permissions) || raw.permissions.length < 1 || raw.permissions.length > 3) issues.push({ path: 'permissions', message: 'List the permissions this plugin needs.' })

@@ -47,7 +47,7 @@ const PLUGIN_FILES = {
     id: 'campaign-kit',
     name: 'Campaign kit',
     version: '1.0.0',
-    sitebuilder: '>=0.1.0 <0.2.0',
+    sitebuilder: '>=0.1.0 <0.3.0',
     permissions: ['blocks', 'settings'],
     csp: { img: [], frame: [], script: [], connect: [], font: [] },
     settings: { type: 'object', fields: { kicker: { type: 'string', max: 40, default: 'Appeal' } } },

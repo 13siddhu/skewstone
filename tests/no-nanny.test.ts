@@ -36,7 +36,7 @@ describe('publish checks are the owner\'s choice (G1)', () => {
   })
 
   it('page-type rules can warn instead of block (G2)', () => {
-    const rules = { label: 'Story', allowedBlocks: ['RichText'], requiredBlocks: ['Hero'], startingBlocks: [] }
+    const rules = { schemaVersion: 1 as const, label: 'Story', allowedBlocks: ['RichText'], requiredBlocks: ['Hero'], startingBlocks: [] }
     const doc = docWith([{ id: 'b_quote002', type: 'Quote', v: 1, props: { text: 'Kind words', attribution: 'A donor' } }])
     expect(runChecks(doc, registry, rules).blocking.map((i) => i.path)).toEqual(['blocks'])
     const warned = runChecks(doc, registry, rules, { ...DEFAULT_CHECK_LEVELS, pageTypeRules: 'warn' })

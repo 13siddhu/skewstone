@@ -5,6 +5,8 @@ WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends python3 make g++ \
   && rm -rf /var/lib/apt/lists/*
 COPY package.json package-lock.json ./
+# Vendored tarballs the lockfile points at (file: dependencies, ADR 0026).
+COPY vendor ./vendor
 RUN npm ci
 
 FROM deps AS build

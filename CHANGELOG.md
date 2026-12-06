@@ -3,6 +3,11 @@
 Releases follow semantic versioning ([docs/16-operations.md](docs/16-operations.md)). The npm packages under
 `packages/` are versioned and published separately.
 
+## Unreleased
+
+- **Builder:** a public design preview page at `/showcase` with Liquid Glass components (Vue port, vendored tarballs under
+  `vendor/liquid-glass/`, ADR 0026). Published sites are unchanged.
+
 ## v0.1.3 (2026-12-05)
 
 Roles move into install.db, and every install gets one.

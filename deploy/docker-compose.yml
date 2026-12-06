@@ -46,7 +46,8 @@ services:
 
   # Automatic HTTPS without Cloudflare. Start with: docker compose --profile https up -d
   # Set SITEBUILDER_HTTP_PORT=127.0.0.1:8080 so nginx stays off the public port 80, and
-  # SITEBUILDER_REAL_IP_CONF=./proxy-real-ip.conf so rate limits see visitors, not Caddy.
+  # SITEBUILDER_REAL_IP_CONF=./proxy-real-ip.conf so rate limits see visitors, not Caddy. Caddy needs PUBLIC_HOST
+  # and BUILDER_HOST in .env (quickstart.sh writes them).
   caddy:
     image: caddy:2-alpine
     profiles: [https]
@@ -56,8 +57,8 @@ services:
       - "${SITEBUILDER_CADDY_HTTP_PORT:-80}:80"
       - "${SITEBUILDER_HTTPS_PORT:-443}:443"
     environment:
-      PUBLIC_HOST: ${PUBLIC_HOST:?set PUBLIC_HOST}
-      BUILDER_HOST: ${BUILDER_HOST:?set BUILDER_HOST}
+      PUBLIC_HOST: ${PUBLIC_HOST:-}
+      BUILDER_HOST: ${BUILDER_HOST:-}
       PREVIEW_HOST: ${PREVIEW_HOST:-preview.localhost}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro

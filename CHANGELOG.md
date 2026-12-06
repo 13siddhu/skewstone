@@ -13,6 +13,9 @@ Releases follow semantic versioning ([docs/16-operations.md](docs/16-operations.
   Gallery photos and Testimonials quotes get glass too. Cards are frosted and keep their borders and shadows.
   Off pages are still byte-identical. `scripts/republish.ts` now loads enabled plugins first, so plugin sections
   no longer render as missing.
+- **Liquid Glass on every component (ADR 0027 second addendum):** photos in TextAndImage and StoryBeforeAfter, FAQ
+  items, Gift tiers, the header logo, phone menu button and drawer, and the footer logo. Tinted glass keeps a
+  user-painted colour as its tint instead of yielding.
 - **Builder:** a public design preview page at `/showcase` with Liquid Glass components (Vue port, vendored tarballs under
   `vendor/liquid-glass/`, ADR 0026; full component library from the fork at 437ae92). It is the public showcase at
   showcase.skewstone.com, with a banner saying the content is fictional. Published sites are unchanged.

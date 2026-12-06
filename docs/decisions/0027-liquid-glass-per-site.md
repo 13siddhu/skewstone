@@ -178,6 +178,23 @@ and every hook is still opt-in through the site toggle.
 5. **Limits:** up to 24 surfaces per page draw (all share one WebGL context); hidden ones (a breakpoint copy) are
    skipped.
 
+## Second addendum: every component (6 Dec 2026)
+
+Spencer asked for glass on every component of the showcase. Added to `GLASS_HOOKS`: TextAndImage and
+StoryBeforeAfter photos (lenses), FAQ items and Gift tiers plugin items (cards), and in the site parts the logo pill,
+the phone menu button and menu drawer (header) and the footer logo (and social buttons when a footer has them).
+
+- **Tinted surfaces keep a painted fill instead of yielding.** Tinted glass reads the fill that wins, the user's
+  included, as its tint, so a plain colour is still the user's. A background image still makes glass yield, and
+  `--sk-glass: off` is still the opt-out. Clear glass still yields to any fill.
+- **Left off on purpose:** desktop nav links (plain text links; pills on each would compete with the call to
+  action), the site banner (no visible change for its CPU cost), hero headings and text (body text over a photo),
+  links and controls inside a card or the donation box (no glass in glass), the match thermometer, quotes,
+  eyebrows and footer columns (no surface of their own: glass would sit flush on the text, and adding padding would
+  move the layout when glass mounts), team portraits (the radius is on an inline image; a lens would need a layout
+  change), and CSS-drawn badges such as "Suggested" (pseudo-elements cannot host a canvas).
+- The glass CSS reserve grows to 2,048 bytes.
+
 ## Open questions
 
 - Real-device CPU check on a mid-range phone before turning glass on for a large site.

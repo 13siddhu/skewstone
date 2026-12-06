@@ -459,9 +459,9 @@ export function hookGlass(root: unknown, rules: readonly GlassHookRule[], bag: {
   return hooked
 }
 
-/** The header part's call-to-action buttons (not the hidden layout reserve copy), when glass is on for SiteHeader. */
-function withHeaderGlass(site: SiteRenderContext, bag: Collector, vnode: VNode | null): VNode | null {
-  if (vnode && activeGlass(site, 'SiteHeader')) hookGlass(vnode, GLASS_HOOKS.SiteHeader, bag)
+/** A site part's hooks (header, footer; never the hidden header layout copy), when glass is on for that part. */
+function withPartGlass(part: 'SiteHeader' | 'SiteFooter', site: SiteRenderContext, bag: Collector, vnode: VNode | null): VNode | null {
+  if (vnode && activeGlass(site, part)) hookGlass(vnode, GLASS_HOOKS[part], bag)
   return vnode
 }
 
@@ -1723,7 +1723,7 @@ function renderShell(doc: PageDoc, site: SiteRenderContext, bag: Collector): VNo
   const barUtility = menuStyleOf(site) === 'hamburger' && site.menus[menuKey] ? utilityLink(site, bag, 'bar') : null
   const mobileNav = renderMobileNav(site, bag)
 
-  const headerNode = withHeaderGlass(site, bag, h('header', { class: headerClass(menuStyleOf(site), site.header?.doc.appearance, overHero, seeThrough) }, [
+  const headerNode = withPartGlass('SiteHeader', site, bag, h('header', { class: headerClass(menuStyleOf(site), site.header?.doc.appearance, overHero, seeThrough) }, [
     h('div', { class: 'site-header-inner' }, [
       h('a', { class: 'site-title', href: '/' }, logoOrName(site, bag, { dark: site.header?.doc.appearance === 'dark' })),
       renderNav(site, bag),
@@ -1758,7 +1758,7 @@ function renderShell(doc: PageDoc, site: SiteRenderContext, bag: Collector): VNo
         ])
       : null,
     ...(Array.isArray(framed) ? framed : [framed]),
-    renderFooter(site, bag, footer),
+    withPartGlass('SiteFooter', site, bag, renderFooter(site, bag, footer)),
   ])
 }
 

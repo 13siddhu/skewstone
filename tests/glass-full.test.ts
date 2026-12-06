@@ -37,7 +37,9 @@ const render = (glass?: SiteRenderContext['glass']) => renderPageHtml({ doc, pag
 describe('glass across the site', () => {
   it('lists every hookable type with its kind', () => {
     expect(GLASS_TYPES).toEqual({
-      Hero: 'button', VideoHero: 'button', CallToAction: 'button', CardGrid: 'card', Stats: 'card', DonationEmbed: 'card', Gallery: 'lens', 'testimonials/Testimonials': 'card', SiteHeader: 'button',
+      Hero: 'button', VideoHero: 'button', CallToAction: 'button', CardGrid: 'card', Stats: 'card', DonationEmbed: 'card', Gallery: 'lens',
+      TextAndImage: 'lens', StoryBeforeAfter: 'lens', FAQ: 'card', 'gift-tiers/Tiers': 'card', 'testimonials/Testimonials': 'card',
+      SiteHeader: 'button', SiteFooter: 'button',
     })
   })
 
@@ -51,6 +53,7 @@ describe('glass across the site', () => {
     expect(on).not.toMatch(/class="stat[^s"][^"]*"[^>]*data-glass/)
     expect(on).toContain(GLASS_STEP_ASIDE_CSS)
     expect(on).toContain('<script type="module" src="/glass.js"></script>')
+    expect(on).toMatch(/<a class="site-title" href="\/" data-glass="button">/)
     // The hidden layout copy of the header button is never hooked.
     expect(on).not.toMatch(/tabindex="-1"[^>]*data-glass/)
   })
@@ -75,6 +78,30 @@ describe('glass across the site', () => {
     expect(html.match(/data-glass/g)).toHaveLength(1)
     expect(html).toContain('<div class="donate-box" data-glass="card">')
     expect(bag.needsGlassJs).toBe(true)
+  })
+
+  it('hooks the phone menu button and drawer, FAQ items, split and before/after photos, gift tiers and the footer logo', async () => {
+    const bag = { needsGlassJs: false }
+    const menu = h('details', { class: 'nav nav-hamburger' }, [h('summary', [h('span')]), h('div', { class: 'nav-panel' }, [h('a', { href: '/' }, 'Home'), h('a', { class: 'cta-btn nav-donate-wide' }, 'Give')])])
+    hookGlass(menu, GLASS_HOOKS.SiteHeader, bag)
+    const m = await renderToString(menu)
+    expect(m).toContain('<summary data-glass="button">')
+    expect(m).toContain('<div class="nav-panel" data-glass="card">')
+    expect(m.match(/data-glass/g)).toHaveLength(2)
+    const faq = h('div', { class: 'faq' }, [h('details', [h('summary', 'Q'), h('p', 'A')])])
+    hookGlass(faq, GLASS_HOOKS.FAQ, bag)
+    expect(await renderToString(faq)).toContain('<details data-glass="card">')
+    const split = h('div', { class: 'split' }, [h('div', { class: 'split-copy' }, [h('p', 'x')]), h('picture', [h('img', { src: '/a.webp' })])])
+    hookGlass(split, GLASS_HOOKS.TextAndImage, bag)
+    expect(await renderToString(split)).toContain('<picture data-glass="lens">')
+    const tiers = h('section', { class: 'gift-tiers' }, [h('div', { class: 'gift-wrap' }, [h('ul', [h('li', [h('p', '£10')]), h('li', [h('p', '£25')])])])])
+    hookGlass(tiers, GLASS_HOOKS['gift-tiers/Tiers'], bag)
+    expect((await renderToString(tiers)).match(/<li data-glass="card"/g)).toHaveLength(2)
+    const foot = h('footer', [h('a', { class: 'ft-logo', href: '/' }, 'Logo'), h('nav', { class: 'ft-links' }, [h('a', { href: '/a' }, 'A')])])
+    hookGlass(foot, GLASS_HOOKS.SiteFooter, bag)
+    const f = await renderToString(foot)
+    expect(f).toContain('<a class="ft-logo" href="/" data-glass="button">')
+    expect(f.match(/data-glass/g)).toHaveLength(1)
   })
 
   it('steps plugin surfaces aside with the plugin rule\'s own specificity', () => {

@@ -94,7 +94,9 @@ function mount(el: HTMLElement) {
     os.inset = '0'
     os.zIndex = '1'
     os.pointerEvents = 'none'
-    os.borderRadius = getComputedStyle(el).borderRadius
+    const pr = getComputedStyle(el).borderRadius
+    const img = el.querySelector('img')
+    os.borderRadius = pr && pr !== '0px' ? pr : img ? getComputedStyle(img).borderRadius : '0px'
     os.transition = 'opacity .3s'
     host.dataset.glassLens = ''
     host.dataset.glass = kind
@@ -126,7 +128,10 @@ function mount(el: HTMLElement) {
   cs.width = '0'
   cs.height = '0'
   host.dataset.glassOn = ''
-  host.prepend(canvas)
+  // The canvas is drawn behind the content whatever its place; a menu button's bars are styled by position
+  // (span:nth-child), so there it goes last.
+  if (host.tagName === 'SUMMARY') host.append(canvas)
+  else host.prepend(canvas)
   const ref = <T>(current: T) => ({ current })
   // Buttons keep their own fill as the tint (the theme's accent, or the user's colour) unless a tint is set.
   // Cards with their own fill or rim read both (the engine redraws the rim over the canvas, which would cover it);
@@ -164,6 +169,9 @@ function mount(el: HTMLElement) {
   if (host !== el) el.dataset.glassState = 'on'
   const yieldIfClaimed = () => {
     if (!('glassReady' in host.dataset) || !paintsItself(host)) return
+    // Tinted glass reads the fill that wins (the user's too) as its tint, so a plain colour is kept, not hidden.
+    // A background image still wins over the glass.
+    if (material === 'tinted' && getComputedStyle(host).backgroundImage === 'none') return
     mo.disconnect()
     teardown()
     canvas.remove()

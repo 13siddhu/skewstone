@@ -53,6 +53,8 @@ DEMO_HOST_CMD='ssh <proxmox-host> pct exec <container-id> --' deploy/skewstone/d
 
 It backs up first (`/root/backup-demo-pre-<tag>-<stamp>`: image tag `sitebuilder:rollback-<stamp>`, `golden.tar`, nginx config and maps, compose file), builds the image from the tag on the host, builds the golden snapshot in that image with the signed packages from `/srv/skewstone/plugins`, writes the host maps and checks `nginx -t`, then swaps golden and image, moves old sandboxes to `sandboxes.prev-<stamp>`, restarts the builder and reloads nginx. The previous golden stays as `golden.prev-<stamp>`.
 
+The signed repository in `/srv/skewstone/plugins` must list packages whose `core` range includes the tag's version. If it does not, the golden build fails before anything is swapped. Rebuild it from `plugins/official` with `scripts/plugin-repo-build.ts` and the signing key on a maintainer's machine, then copy it over.
+
 Undo it with `deploy-demo.sh --rollback <stamp>`.
 
 The golden is a whole multisite install: Riverside (site #1, riverside.skewstone.com) and Lumenvale Group (demo.skewstone.com). Each visitor's sandbox copies all of it, and the demo person is the operator there, so both sites are in the switcher. Domains and new sites are locked.

@@ -11,7 +11,7 @@ function manifest(): PluginManifest {
     id: 'hello-note',
     name: 'Hello note',
     version: '1.0.0',
-    sitebuilder: '>=0.1.0 <0.2.0',
+    sitebuilder: '>=0.1.0 <0.3.0',
     permissions: ['blocks'],
     csp: { img: [], frame: [], script: [], connect: [], font: [] },
     scripts: [],

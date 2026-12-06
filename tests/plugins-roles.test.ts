@@ -44,7 +44,7 @@ function manifest(id: string, over: Record<string, unknown> = {}) {
     id,
     name: id,
     version: '1.0.0',
-    sitebuilder: '>=0.1.0 <0.2.0',
+    sitebuilder: '>=0.1.0 <0.3.0',
     permissions: ['blocks', 'settings'],
     csp: { img: [] as string[], frame: [] as string[], script: [] as string[], connect: [] as string[], font: [] as string[] },
     settings: { type: 'object', fields: { tone: { type: 'string', max: 20, default: 'calm' } } },

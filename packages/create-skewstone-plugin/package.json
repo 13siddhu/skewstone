@@ -1,6 +1,6 @@
 {
   "name": "create-skewstone-plugin",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Scaffold, check and pack a Skewstone plugin (declarative blocks). Never signs.",
   "license": "MIT",
   "author": "Spencer Hardy <spence.hardy@gmail.com>",

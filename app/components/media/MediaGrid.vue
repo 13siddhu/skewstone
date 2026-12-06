@@ -4,9 +4,25 @@ import type { MediaItem } from '../../utils/media'
 import { mediaFileUrl } from '../../utils/media'
 
 const props = defineProps<{
-  kind?: 'image' | 'video'
+  kind?: 'image' | 'video' | 'document' | 'font'
   selectedId?: string | null
 }>()
+
+const FILE_EXT = new Set(['pdf', 'docx', 'xlsx', 'pptx', 'odt', 'csv', 'txt', 'woff2'])
+
+const accept = computed(() => {
+  if (props.kind === 'image' || props.kind === 'video') return 'image/jpeg,image/png,image/webp,image/avif,video/mp4,video/webm'
+  if (props.kind === 'document' || props.kind === 'font') return '.pdf,.docx,.xlsx,.pptx,.odt,.csv,.txt,.woff2'
+  return 'image/jpeg,image/png,image/webp,image/avif,image/svg+xml,video/mp4,video/webm,.pdf,.docx,.xlsx,.pptx,.odt,.csv,.txt,.woff2'
+})
+
+function takeFile(file: File): boolean {
+  const photoOrVideo = file.type.startsWith('image/') || file.type.startsWith('video/')
+  if (props.kind === 'image' || props.kind === 'video') return photoOrVideo
+  if (photoOrVideo) return true
+  const ext = file.name.split('.').pop()?.toLowerCase() ?? ''
+  return FILE_EXT.has(ext)
+}
 const emit = defineEmits<{ choose: [item: MediaItem]; uploaded: [item: MediaItem] }>()
 
 const items = ref<MediaItem[]>([])
@@ -40,9 +56,9 @@ onMounted(load)
 watch(() => props.kind, load)
 
 async function uploadFiles(files: FileList | File[]) {
-  const list = [...files].filter((f) => f.type.startsWith('image/') || f.type.startsWith('video/'))
+  const list = [...files].filter((f) => takeFile(f))
   if (!list.length) {
-    error.value = 'Use a JPEG, PNG, WebP, AVIF or a prepared video.'
+    error.value = props.kind === 'image' || props.kind === 'video' ? 'Use a JPEG, PNG, WebP, AVIF or a prepared video.' : 'Use a photo, a prepared video, a document (PDF, Word, Excel, PowerPoint, OpenDocument, csv or txt) or a WOFF2 font.'
     return
   }
   uploading.value = true
@@ -83,10 +99,10 @@ defineExpose({ load, items: () => items.value })
   <div>
     <div class="mb-4 flex flex-wrap items-center gap-3">
       <div class="w-64 max-w-full">
-        <FwbInput v-model="search" placeholder="Search photos" @keyup.enter="load" />
+        <FwbInput v-model="search" :placeholder="kind === 'document' || kind === 'font' ? 'Search files' : kind ? 'Search photos' : 'Search the library'" @keyup.enter="load" />
       </div>
       <FwbButton color="light" size="sm" @click="load">Search</FwbButton>
-      <input ref="input" type="file" accept="image/jpeg,image/png,image/webp,image/avif,video/mp4,video/webm" multiple class="hidden" @change="input?.files && uploadFiles(input.files); if (input) input.value = ''" />
+      <input ref="input" type="file" :accept="accept" multiple class="hidden" @change="input?.files && uploadFiles(input.files); if (input) input.value = ''" />
       <FwbButton size="sm" @click="input?.click()">Upload</FwbButton>
     </div>
     <FwbAlert v-if="error" type="danger" class="mb-4">{{ error }}</FwbAlert>
@@ -100,7 +116,7 @@ defineExpose({ load, items: () => items.value })
       @drop.prevent="onDrop"
     >
       <p v-if="loading" class="p-6 text-gray-500 dark:text-gray-400">Loading photos…</p>
-      <p v-else-if="!items.length" class="p-6 text-center text-gray-500 dark:text-gray-400">No photos yet. Drag some here.</p>
+      <p v-else-if="!items.length" class="p-6 text-center text-gray-500 dark:text-gray-400">{{ kind === 'document' || kind === 'font' ? 'No files yet.' : kind ? 'No photos yet. Drag some here.' : 'No files yet. Drag a photo, video or document here.' }}</p>
       <ul v-else class="m-0 grid list-none grid-cols-2 gap-3 p-1 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
         <li v-for="item in items" :key="item.id">
           <button
@@ -110,11 +126,19 @@ defineExpose({ load, items: () => items.value })
             @click.stop="emit('choose', item)"
           >
             <img
-              v-if="item.preview || item.placeholder"
+              v-if="item.kind !== 'document' && item.kind !== 'font' && (item.preview || item.placeholder)"
               :src="item.preview ? mediaFileUrl(item.id, item.preview) : item.placeholder!"
               :alt="item.alt || item.filename"
               class="aspect-square h-auto w-full object-cover"
             />
+            <div v-else-if="item.kind === 'document' || item.kind === 'font'" class="flex aspect-square flex-col items-center justify-center gap-1 text-gray-500 dark:text-gray-400">
+              <svg viewBox="0 0 24 24" class="h-8 w-8" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5">
+                <path d="M7 3.5h7l5 5V20a1.5 1.5 0 0 1-1.5 1.5h-10.5A1.5 1.5 0 0 1 5.5 20V5A1.5 1.5 0 0 1 7 3.5z" />
+                <path d="M14 3.5V9h5.5" />
+                <path d="M8 13h8M8 16.5h8" />
+              </svg>
+              <span class="text-xs">{{ item.kind === 'font' ? 'Font' : 'Document' }}</span>
+            </div>
             <div v-else class="flex aspect-square items-center justify-center text-xs text-gray-500 dark:text-gray-400">
               {{ item.status === 'processing' ? 'Processing…' : item.filename }}
             </div>

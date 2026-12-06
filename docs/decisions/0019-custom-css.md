@@ -50,3 +50,7 @@ Decided by Spencer (2 Dec 2026, 18:34 BKK). This updates the previous evening am
 
 - **Brand (site-wide) CSS** still follows `brand.edit`, and `brand.edit` is now Editor and up. A publisher is refused; an editor can write and publish it.
 - **Section CSS** is unchanged: it follows `page.edit`.
+
+## Amendment, 7 December 2026: site CSS may load an uploaded WOFF2
+
+`@font-face` stays rejected in section, plugin and type CSS. In site CSS only, `@font-face` is allowed when every `src` `url()` is an uploaded file at `/media/med_<id>.woff2`. Remote URLs, `/fonts/…`, data URLs and other media files are still rejected. `font-src` stays `'self'`. `</style>`, `@import` and the other scans are unchanged. The generic `url()` rule for images is not widened.

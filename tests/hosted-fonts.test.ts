@@ -1,7 +1,7 @@
 // Hosted fonts (shared/fonts.ts): a brand can turn on up to two self-hosted families; nothing loads from a third party.
 import { describe, expect, it } from 'vitest'
 import { HOSTED_FONT_DATA } from '../server/services/fonts-data'
-import { defaultBrandDoc, validateBrandDoc } from '../shared/brand'
+import { brandContrastChecks, defaultBrandDoc, validateBrandDoc } from '../shared/brand'
 import { HOSTED_FONTS, HOSTED_FONT_KEYS, hostedFontFaceCss, hostedFontFiles } from '../shared/fonts'
 import { DEFAULT_THEME_TOKENS, themeCssFromTokens } from '../shared/theme-css'
 import { formatMoney, groupThousands } from '../shared/amounts'
@@ -14,14 +14,21 @@ describe('hosted fonts', () => {
     }
   })
 
-  it('accepts up to two hosted families in the brand pack, and refuses more or unknown ones', () => {
+  it('accepts every hosted family and warns when more than two are on', () => {
     const base = defaultBrandDoc()
     const ok = validateBrandDoc({ ...base, fonts: { body: HOSTED_FONTS.inter.stack, heading: HOSTED_FONTS['source-serif-4'].stack, hosted: ['inter', 'source-serif-4'] } })
     expect(ok.ok).toBe(true)
-    expect(validateBrandDoc({ ...base, fonts: { ...base.fonts, hosted: ['inter', 'source-serif-4', 'atkinson-hyperlegible'] } }).ok).toBe(false)
+    if (ok.ok) expect(brandContrastChecks(ok.doc).warnings.filter((issue) => issue.path === 'fonts.hosted')).toEqual([])
+    const three = validateBrandDoc({ ...base, fonts: { ...base.fonts, hosted: ['inter', 'source-serif-4', 'atkinson-hyperlegible'] } })
+    expect(three.ok).toBe(true)
+    if (three.ok) {
+      const warnings = brandContrastChecks(three.doc).warnings.filter((issue) => issue.path === 'fonts.hosted')
+      expect(warnings.map((issue) => issue.message)).toEqual(['This site loads 3 hosted fonts. More than 2 slows the first page.'])
+    }
     expect(validateBrandDoc({ ...base, fonts: { ...base.fonts, hosted: ['comic-sans'] } }).ok).toBe(false)
     // Leaving it out is the same as before: no font files, no @font-face.
     expect(defaultBrandDoc().fonts.hosted).toBeUndefined()
+    expect(brandContrastChecks(defaultBrandDoc()).warnings.filter((issue) => issue.path === 'fonts.hosted')).toEqual([])
   })
 
   it('adds same-origin @font-face rules with font-display swap, and nothing when none are chosen', () => {

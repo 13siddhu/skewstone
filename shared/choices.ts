@@ -1,6 +1,7 @@
 // Owner choices that used to be hard rules (no-nanny, 7 Dec 2026). Sensible defaults; the admin decides.
 // See docs/04-gui.md (Settings › Choices).
 import { z } from 'zod'
+import { mediaChoicesSchema } from './choices-media'
 
 export const CHECK_LEVELS = ['block', 'warn', 'off'] as const
 export type CheckLevel = (typeof CHECK_LEVELS)[number]
@@ -37,6 +38,8 @@ export const choicesSchema = z
     customCode: z.boolean(),
     /** G3: HTML added to the <head> of every published page when customCode is on. */
     headHtml: z.string().max(CUSTOM_HTML_MAX).nullable(),
+    /** G11: upload limits (shared/choices-media.ts); defaults applied when the limit is read. */
+    ...mediaChoicesSchema.shape,
   })
   .partial()
   .strict()

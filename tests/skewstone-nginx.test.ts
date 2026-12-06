@@ -46,6 +46,14 @@ describe('skewstone nginx', () => {
     expect(section('demo-admin')).toContain('public, max-age=31536000, immutable')
   })
 
+  it('downloads documents as attachments and allows a 500 MB builder body', () => {
+    expect(section('demo-site')).toContain('Content-Disposition "attachment"')
+    expect(section('demo-site')).toContain('application/pdf pdf;')
+    expect(section('demo-admin')).toContain('client_max_body_size 500m;')
+    expect(section('demo agent door (private)')).toContain('client_max_body_size 500m;')
+    expect(nginx).not.toContain('client_max_body_size 30m;')
+  })
+
   it('serves each demo host from its own site directory, in the sandbox first, then the golden', () => {
     expect(nginx).toContain('include /etc/nginx/skewstone-demo-site.map;')
     expect(nginx).toContain('include /etc/nginx/skewstone-demo-media.map;')

@@ -4093,8 +4093,8 @@
     "/media": {
       "get": {
         "operationId": "list_media",
-        "summary": "List photos and videos in the media library, newest first.",
-        "description": "List photos and videos in the media library, newest first. Lists the library: id, file name, alt text, size and whether renditions are ready, plus the exact value to put in a section image field (use_in_props).\nUse when: You need a photo for a section. You want to check a photo is already in the library before importing it.\nNot when: You need the photos on one page: get_page shows them in its sections.\nEffect: Nothing changes. Safe to call at any time.\nWho: Read-only tokens too.\nReturns: `media` (each with media_id, filename, kind, alt, decorative, width, height, status, use_in_props), `page`, `page_size`, `total`.\nExample: {\"search\":\"dog\"}",
+        "summary": "List photos, videos, documents and fonts in the media library, newest first.",
+        "description": "List photos, videos, documents and fonts in the media library, newest first. Lists the library: id, file name, alt text, size and whether renditions are ready, plus use_in_props. A photo uses { media, alt }. A video uses { media }. A document or font uses { href } for a link.\nUse when: You need a photo for a section. You want to check a photo is already in the library before importing it.\nNot when: You need the photos on one page: get_page shows them in its sections.\nEffect: Nothing changes. Safe to call at any time.\nWho: Read-only tokens too.\nReturns: `media` (each with media_id, filename, kind, alt, decorative, width, height, status, use_in_props), `page`, `page_size`, `total`.\nExample: {\"search\":\"dog\"}",
         "tags": [
           "Read"
         ],
@@ -4162,13 +4162,15 @@
             "name": "kind",
             "in": "query",
             "required": false,
-            "description": "Only images or only videos.",
+            "description": "Only images, only videos, only documents, or only uploaded fonts.",
             "schema": {
-              "description": "Only images or only videos.",
+              "description": "Only images, only videos, only documents, or only uploaded fonts.",
               "type": "string",
               "enum": [
                 "image",
-                "video"
+                "video",
+                "document",
+                "font"
               ]
             }
           },
@@ -4411,8 +4413,8 @@
     "/media/uploads": {
       "post": {
         "operationId": "upload_media",
-        "summary": "Upload photo files (base64), up to 20 per call, with alt text and optional focal point.",
-        "description": "Upload photo files (base64), up to 20 per call, with alt text and optional focal point. Adds each file to the library like the builder upload (type checked from the bytes, GPS and other hidden data removed), with its alt text and optional focal point. A photo already there comes back as that one. A bad file fails on its own.\nUse when: The person gave you photo files, not web addresses.\nNot when: The photo is at a public address: import_media. It is already in the library: list_media.\nFirst: Make sure the person has the right to use the photos. Alt text for each, or decorative: true.\nEffect: DRAFT tokens, no rule or approval. Library only: nothing goes live until a published page uses the photo.\nWho: Draft tokens. No rule needed; a photo goes live only on a published page.\nReturns: `uploaded`, `failed`, `results[]` (each `filename`, `status` done or failed, `duplicate`, `media` as in list_media, or `error`) and `next_steps`.\nErrors: validation_failed: Missing alt text, bad base64, or over 20 MB in all. Nothing was uploaded.\nExample: {\"files\":[{\"filename\":\"team.jpg\",\"data_base64\":\"/9j/4AAQ...\",\"alt\":\"Three volunteers packing food.\",\"focal\":{\"x\":50,\"y\":35}}],\"reason\":\"Photos for the About page.\"}",
+        "summary": "Upload photos, video, documents or a WOFF2 (base64). One call carries at most 20 MB decoded.",
+        "description": "Upload photos, video, documents or a WOFF2 (base64). One call carries at most 20 MB decoded. Adds each file to the library. Photos, prepared video (mp4 or webm), documents (PDF, Word, Excel, PowerPoint, OpenDocument, csv, txt) and WOFF2 fonts are accepted; the type is checked from the bytes. Alt text is required for photos only. A larger video is uploaded in the library: this call stays at 20 MB decoded because the bytes are base64. A file already there comes back as that one. A bad file fails on its own.\nUse when: The person gave you photo, video, document or font files, not web addresses.\nNot when: The photo is at a public address: import_media. It is already in the library: list_media. The video is larger than 20 MB: upload it in the library.\nFirst: Make sure the person has the right to use the files. Alt text for each photo, or decorative: true. Documents, video and fonts do not need alt text.\nEffect: DRAFT tokens, no rule or approval. Library only: nothing goes live until a published page uses the file.\nWho: Draft tokens. No rule needed; a photo goes live only on a published page.\nReturns: `uploaded`, `failed`, `results[]` (each `filename`, `status` done or failed, `duplicate`, `media` as in list_media, or `error`) and `next_steps`.\nErrors: validation_failed: Missing alt text on a photo, bad base64, or over 20 MB decoded in all. Nothing was uploaded.\nExample: {\"files\":[{\"filename\":\"team.jpg\",\"data_base64\":\"/9j/4AAQ...\",\"alt\":\"Three volunteers packing food.\",\"focal\":{\"x\":50,\"y\":35}}],\"reason\":\"Photos for the About page.\"}",
         "tags": [
           "Edit (drafts)"
         ],
@@ -4498,7 +4500,7 @@
                         "data_base64": {
                           "type": "string",
                           "minLength": 1,
-                          "description": "The file, base64 (no data: prefix). JPEG, PNG, WebP, AVIF or SVG."
+                          "description": "The file, base64 (no data: prefix). A photo (JPEG, PNG, WebP, AVIF, SVG), a prepared video (mp4, webm), a document (PDF, Word, Excel, PowerPoint, OpenDocument, csv, txt) or a WOFF2 font."
                         },
                         "alt": {
                           "type": "string",
@@ -5655,10 +5657,25 @@
                           }
                         },
                         "additionalProperties": false
+                      },
+                      "choices": {
+                        "type": "object",
+                        "properties": {
+                          "maxVideoMb": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 500
+                          },
+                          "maxDocumentMb": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 100
+                          }
+                        }
                       }
                     },
                     "additionalProperties": false,
-                    "description": "Any subset of: name, primaryDomain (the public domain, like example.org), titlePattern, allowedEmbedProviders, tracking, seo, ai, mail. Only the fields you send change."
+                    "description": "Any subset of: name, primaryDomain (the public domain, like example.org), titlePattern, allowedEmbedProviders, tracking, seo, ai, mail, choices (maxVideoMb, maxDocumentMb). Only the fields you send change."
                   },
                   "reason": {
                     "type": "string",

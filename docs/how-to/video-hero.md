@@ -2,7 +2,7 @@
 
 **Type:** how-to. The block is `VideoHero` (one clip). For several clips use `Hero` in a video carousel mode.
 
-Skewstone does not transcode video. Prepare the files first; uploads take mp4 or webm up to 8 MB.
+Skewstone does not transcode video. Prepare the files first; uploads take mp4 or webm. The library limit is the setting **Largest video upload** (default 50 MB, at most 500 MB). The builder also stops a request over 500 MB. An agent `upload_media` call still carries at most 20 MB decoded; upload a larger clip in the library.
 
 ## 1. Prepare the files
 
@@ -28,7 +28,7 @@ ffmpeg -i film-master.mp4 -vf "scale=1280:720:flags=lanczos,format=yuv420p" -c:v
   -preset slow -crf 26 -c:a aac -b:a 128k -movflags +faststart film-720.mp4
 ```
 
-Keep it under 8 MB. Have the words of the voice-over ready as a transcript.
+Keep it under the video upload setting (default 50 MB). Have the words of the voice-over ready as a transcript.
 
 ## 2. Upload
 

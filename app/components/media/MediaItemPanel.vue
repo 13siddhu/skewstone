@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { api, ApiError } from '../../utils/api'
 import type { MediaDetails, MediaItem } from '../../utils/media'
+import { mediaPublicPath } from '#shared/media-files'
 import { mediaFileUrl } from '../../utils/media'
 import { can } from '#shared/roles'
 
@@ -137,8 +138,15 @@ async function bin() {
 const previewUrl = computed(() => {
   const d = details.value
   if (!d) return null
+  if (d.media.kind === 'document' || d.media.kind === 'font') return null
   const name = d.preview ?? d.renditions.find((n) => n.endsWith('.webp')) ?? null
   return name ? mediaFileUrl(d.media.id, name) : d.media.placeholder
+})
+
+const filePath = computed(() => {
+  const media = details.value?.media
+  if (!media || (media.kind !== 'document' && media.kind !== 'font')) return null
+  return mediaPublicPath(media.id, media.mime)
 })
 
 const focalStyle = computed(() => {
@@ -153,7 +161,12 @@ const focalStyle = computed(() => {
     <p v-if="!details && !error" class="text-sm text-gray-500 dark:text-gray-400">Loading…</p>
     <FwbAlert v-if="error" type="danger" class="mb-3">{{ error }}</FwbAlert>
     <template v-if="details">
-      <div class="mb-3 flex justify-center overflow-hidden rounded-md bg-gray-100 dark:bg-gray-800">
+      <div v-if="filePath" class="mb-3 rounded-md border border-gray-200 bg-gray-50 p-3 dark:border-gray-700 dark:bg-gray-900">
+        <p class="mb-1 text-sm font-medium text-gray-900 dark:text-gray-100">{{ details.media.kind === 'font' ? 'Font' : 'Document' }}</p>
+        <p class="mb-1 break-all font-mono text-xs text-gray-800 dark:text-gray-200">{{ filePath }}</p>
+        <p class="m-0 text-xs text-gray-500 dark:text-gray-400">Use this address in a button or a link, for example [label]({{ filePath }}).</p>
+      </div>
+      <div v-else class="mb-3 flex justify-center overflow-hidden rounded-md bg-gray-100 dark:bg-gray-800">
         <div v-if="previewUrl" class="relative inline-block max-h-64 max-w-full">
           <img
             :src="previewUrl"
@@ -175,7 +188,7 @@ const focalStyle = computed(() => {
         · {{ details.media.status === 'ready' ? 'Ready' : details.media.status === 'processing' ? 'Processing' : 'Failed' }}
       </p>
 
-      <div class="mb-3">
+      <div v-if="!filePath" class="mb-3">
         <FwbInput v-model="alt" label="Alt text" :disabled="decorative || saving" @blur="saveAlt" />
         <label class="mt-2 flex items-center gap-2 text-sm text-gray-800 dark:text-gray-200">
           <input type="checkbox" :checked="decorative" :disabled="saving" @change="decorative = ($event.target as HTMLInputElement).checked; saveAlt()">

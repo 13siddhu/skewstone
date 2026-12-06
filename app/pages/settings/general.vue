@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { DOCUMENT_MB_CEILING, DOCUMENT_MB_DEFAULT, VIDEO_MB_CEILING, VIDEO_MB_DEFAULT, mediaUploadLimits } from '#shared/choices-media'
 import { api, ApiError } from '../../utils/api'
 import { emptyToNull, type SettingsPayload } from '../../utils/settings'
 import SettingsNav from '../../components/settings/SettingsNav.vue'
@@ -13,6 +14,8 @@ const saved = ref('')
 const name = ref('')
 const primaryDomain = ref('')
 const titlePattern = ref('{page} | {site}')
+const maxVideoMb = ref(VIDEO_MB_DEFAULT)
+const maxDocumentMb = ref(DOCUMENT_MB_DEFAULT)
 
 async function load() {
   loading.value = true
@@ -22,6 +25,9 @@ async function load() {
     name.value = data.name
     primaryDomain.value = data.primaryDomain ?? ''
     titlePattern.value = data.settings.titlePattern
+    const limits = mediaUploadLimits(data.settings.choices)
+    maxVideoMb.value = limits.maxVideoMb
+    maxDocumentMb.value = limits.maxDocumentMb
   } catch (err) {
     error.value = err instanceof ApiError ? err.message : 'Could not load settings.'
   } finally {
@@ -40,6 +46,7 @@ async function save() {
         name: name.value.trim(),
         ...(demoStatus.value?.demo ? {} : { primaryDomain: emptyToNull(primaryDomain.value)?.toLowerCase() ?? null }),
         titlePattern: titlePattern.value.trim() || '{page} | {site}',
+        choices: { maxVideoMb: Number(maxVideoMb.value), maxDocumentMb: Number(maxDocumentMb.value) },
       },
     })
     saved.value = data.rebuilding ? 'Saved. Updating the live site now.' : 'Saved.'
@@ -75,9 +82,17 @@ onMounted(() => {
         <FwbInput v-model="primaryDomain" label="Primary domain" placeholder="example.org" :disabled="!!demoStatus?.demo" />
         <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">{{ demoStatus?.demo ? 'The public demo cannot change its hostname.' : "Just the domain, without https://. Leave blank if it isn't set yet." }}</p>
       </div>
-      <div class="mb-6">
+      <div class="mb-4">
         <FwbInput v-model="titlePattern" label="Page title pattern" />
         <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Use {page} for the page title and {site} for the site name. For example, {page} | {site}.</p>
+      </div>
+      <div class="mb-4">
+        <FwbInput v-model="maxVideoMb" label="Largest video upload (MB)" type="number" />
+        <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Default {{ VIDEO_MB_DEFAULT }}. The most you can set is {{ VIDEO_MB_CEILING }}.</p>
+      </div>
+      <div class="mb-6">
+        <FwbInput v-model="maxDocumentMb" label="Largest document or font upload (MB)" type="number" />
+        <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">PDF, Word, Excel, PowerPoint, OpenDocument, csv, txt and WOFF2. Default {{ DOCUMENT_MB_DEFAULT }}. The most you can set is {{ DOCUMENT_MB_CEILING }}. The builder also stops any upload over {{ VIDEO_MB_CEILING }} MB, and an agent upload stays at 20 MB per call.</p>
       </div>
       <FwbButton type="submit" :disabled="saving">{{ saving ? 'Saving…' : 'Save' }}</FwbButton>
     </form>

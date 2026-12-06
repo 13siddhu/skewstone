@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import type { LinkTarget } from '#shared/site-parts'
+import { mediaPublicPath } from '#shared/media-files'
+import type { MediaItem } from '../../utils/media'
 import type { PageOption } from '../../utils/site-parts'
+import MediaPickerModal from '../media/MediaPickerModal.vue'
 
 const props = defineProps<{
   modelValue: LinkTarget
@@ -24,6 +27,14 @@ function setPage(pageId: string) {
 
 function setUrl(url: string) {
   emit('update:modelValue', { type: 'url', url })
+}
+
+const pickingFile = ref(false)
+
+function onFile(item: MediaItem) {
+  pickingFile.value = false
+  const href = mediaPublicPath(item.id, item.mime)
+  if (href) setUrl(href)
 }
 
 const selectedPage = computed(() => {
@@ -54,7 +65,11 @@ const draftWarning = computed(() => selectedPage.value && selectedPage.value.sta
       :options="pages.map((p) => ({ name: p.path ? `${p.title} (${p.path})` : p.title, value: p.id }))"
       @update:model-value="setPage(String($event))"
     />
-    <FwbInput v-else :model-value="modelValue.type === 'url' ? modelValue.url : ''" placeholder="https://" @update:model-value="setUrl(String($event))" />
+    <div v-else class="space-y-2">
+      <FwbInput :model-value="modelValue.type === 'url' ? modelValue.url : ''" placeholder="https://" @update:model-value="setUrl(String($event))" />
+      <button type="button" class="text-sm text-blue-700 hover:underline dark:text-blue-400" @click="pickingFile = true">Choose a file</button>
+    </div>
     <p v-if="draftWarning" class="m-0 text-xs text-amber-700 dark:text-amber-400">This page isn’t live yet. The link will be a warning until it is published.</p>
+    <MediaPickerModal v-if="pickingFile" kind="document" title="Choose a file" @close="pickingFile = false" @pick="onFile" />
   </div>
 </template>

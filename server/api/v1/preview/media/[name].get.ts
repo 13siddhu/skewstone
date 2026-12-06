@@ -5,16 +5,16 @@ import { notFound } from '../../../../services/errors'
 import { mediaPaths } from '../../../../services/media'
 import { defineApi, param, requireCan } from '../../../../utils/api'
 import { mediaDir } from '../../../../utils/state'
+import { servedFileType } from '../../../../../shared/media-files'
 import { SVG_CSP } from '../../../../../shared/svg-sanitize'
-
-const TYPES: Record<string, string> = { webp: 'image/webp', avif: 'image/avif', svg: 'image/svg+xml', mp4: 'video/mp4', webm: 'video/webm', jpg: 'image/jpeg', png: 'image/png' }
 
 // A rendition file by its published name (/media/<name> on the public site), for builder previews.
 export default defineApi((event) => {
   requireCan(event, 'page.read')
   const name = param(event, 'name')
-  const ext = /^med_[0-9A-Za-z]{26}(?:-[0-9A-Za-z]+)*\.([a-z0-9]+)$/.exec(name)?.[1]
-  if (!ext || !TYPES[ext]) throw notFound('That file')
+  if (!/^med_[0-9A-Za-z]{26}(?:-[0-9A-Za-z]+)*\.([a-z0-9]+)$/.test(name)) throw notFound('That file')
+  const served = servedFileType(name)
+  if (!served) throw notFound('That file')
   const file = join(mediaPaths(mediaDir()).renditions, name)
   if (!existsSync(file)) throw notFound('That file')
   const st = statSync(file)
@@ -26,7 +26,8 @@ export default defineApi((event) => {
     setResponseStatus(event, 304)
     return undefined
   }
-  setResponseHeader(event, 'content-type', TYPES[ext]!)
-  if (ext === 'svg') setResponseHeader(event, 'content-security-policy', SVG_CSP)
+  setResponseHeader(event, 'content-type', served.mime)
+  if (served.attachment) setResponseHeader(event, 'content-disposition', 'attachment')
+  if (name.endsWith('.svg')) setResponseHeader(event, 'content-security-policy', SVG_CSP)
   return sendStream(event, createReadStream(file))
 })

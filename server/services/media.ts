@@ -6,11 +6,14 @@ import { join } from 'node:path'
 import { and, desc, eq, inArray, isNull, like, or, sql } from 'drizzle-orm'
 import sharp, { type Metadata } from 'sharp'
 import { z } from 'zod'
+import { mediaUploadLimits } from '../../shared/choices-media'
 import { cropRectError, defaultCropRect, type CropRect } from '../../shared/crop'
 import { newId } from '../../shared/ids'
 import { zodIssues } from '../../shared/issues'
+import { SERVED_FILES } from '../../shared/media-files'
 import { can } from '../../shared/roles'
-import { brandPacks, media, mediaCrops, pages, versions } from '../db/schema'
+import { readSettings } from '../../shared/settings'
+import { brandPacks, media, mediaCrops, pages, sites, versions } from '../db/schema'
 import { audit } from './audit'
 import { inTx, iso, type ActingAs, type ServiceCtx } from './context'
 import { demoMode } from './demo-mode'
@@ -19,8 +22,6 @@ import { enqueueJob, type JobHandler } from './jobs'
 import { SVG_MAX_BYTES, looksLikeSvg, sanitizeSvg, SvgSanitiseError, svgPublicName } from '../../shared/svg-sanitize'
 
 export const MEDIA_MAX_BYTES = 25 * 1024 * 1024
-/** Prepared looping hero videos (transcoding is later). A few megabytes, with a little headroom. */
-export const VIDEO_MAX_BYTES = 8 * 1024 * 1024
 export const MEDIA_MAX_PIXELS = 100_000_000
 export const RENDITION_WIDTHS = [320, 640, 960, 1280, 1920, 2560] as const
 export const RENDITION_FORMATS = ['avif', 'webp'] as const
@@ -47,13 +48,120 @@ export function looksLikeVideo(data: Buffer): { mime: string; ext: string } | nu
   return null
 }
 
+export function looksLikeWoff2(data: Buffer): boolean {
+  return data.length >= 4 && data.subarray(0, 4).toString('ascii') === 'wOF2'
+}
+
+/** True when the buffer is a ZIP local-file header. Office documents are zips; other zips are refused. */
+export function looksLikeZip(data: Buffer): boolean {
+  return data.length >= 4 && data.readUInt32LE(0) === 0x04034b50
+}
+
+interface ZipLocal {
+  name: string
+  method: number
+  /** Stored (uncompressed) payload, capped. Empty when the entry is deflated. */
+  payload: Buffer
+}
+
+/** Walk ZIP local headers and read names. Does not inflate, so a compressed entry cannot expand into a zip bomb. */
+function zipLocalEntries(data: Buffer): ZipLocal[] | null {
+  if (!looksLikeZip(data)) return null
+  const out: ZipLocal[] = []
+  let off = 0
+  for (let n = 0; n < 64 && off + 30 <= data.length; n++) {
+    if (data.readUInt32LE(off) !== 0x04034b50) break
+    const flags = data.readUInt16LE(off + 6)
+    const method = data.readUInt16LE(off + 8)
+    const compSize = data.readUInt32LE(off + 18)
+    const nameLen = data.readUInt16LE(off + 26)
+    const extraLen = data.readUInt16LE(off + 28)
+    const nameStart = off + 30
+    if (nameLen > 512 || nameStart + nameLen + extraLen > data.length) break
+    const name = data.subarray(nameStart, nameStart + nameLen).toString('utf8')
+    const dataStart = nameStart + nameLen + extraLen
+    // Bit 3: sizes live in a data descriptor after the payload, so the scan cannot skip ahead.
+    if ((flags & 0x08) !== 0 && compSize === 0) {
+      out.push({ name, method, payload: Buffer.alloc(0) })
+      break
+    }
+    if (compSize > data.length || dataStart + compSize > data.length) break
+    const payload = method === 0 ? data.subarray(dataStart, dataStart + Math.min(compSize, 256)) : Buffer.alloc(0)
+    out.push({ name, method, payload })
+    const next = dataStart + compSize
+    if (next <= off) break
+    off = next
+  }
+  return out
+}
+
+function officeType(data: Buffer): { ext: string; mime: string } | null {
+  const entries = zipLocalEntries(data)
+  if (!entries) return null
+  const mimeEntry = entries.find((entry) => entry.name === 'mimetype')
+  if (mimeEntry && mimeEntry.method === 0 && mimeEntry.payload.toString('utf8').startsWith('application/vnd.oasis.opendocument.text')) return SERVED_FILES.odt!
+  const names = entries.map((entry) => entry.name)
+  if (names.some((name) => name === 'word/' || name.startsWith('word/'))) return SERVED_FILES.docx!
+  if (names.some((name) => name === 'xl/' || name.startsWith('xl/'))) return SERVED_FILES.xlsx!
+  if (names.some((name) => name === 'ppt/' || name.startsWith('ppt/'))) return SERVED_FILES.pptx!
+  return null
+}
+
+function filenameExt(filename: string): string {
+  const match = /\.([A-Za-z0-9]{1,8})$/.exec(filename.trim())
+  return match ? match[1]!.toLowerCase() : ''
+}
+
+/** UTF-8 text with no NUL and no leading <. HTML and binary files fail. */
+function looksLikePlainText(data: Buffer): boolean {
+  if (!data.length) return false
+  let start = 0
+  if (data.length >= 3 && data[0] === 0xef && data[1] === 0xbb && data[2] === 0xbf) start = 3
+  if (start >= data.length || data[start] === 0x3c || data.includes(0)) return false
+  try {
+    new TextDecoder('utf-8', { fatal: true }).decode(data.subarray(start))
+    return true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * PDF (must start with %PDF), Word/Excel/PowerPoint/OpenDocument (zip names, no inflate),
+ * or csv/txt once the bytes are plain text. The extension chooses csv vs txt only after that.
+ */
+export function looksLikeDocument(data: Buffer, filename: string): { ext: string; mime: string } | null {
+  if (data.length >= 4 && data.subarray(0, 4).toString('ascii') === '%PDF') return SERVED_FILES.pdf!
+  const office = officeType(data)
+  if (office) return office
+  const ext = filenameExt(filename)
+  if ((ext === 'csv' || ext === 'txt') && looksLikePlainText(data)) return ext === 'csv' ? SERVED_FILES.csv! : SERVED_FILES.txt!
+  return null
+}
+
+/** The largest upload this site will accept, plus a little room for the multipart wrapper. Checked before the body is read. */
+export function uploadRequestCap(ctx: ServiceCtx): number {
+  const limits = uploadLimits(ctx)
+  return Math.max(limits.maxVideoBytes, limits.maxDocumentBytes, MEDIA_MAX_BYTES)
+}
+
+function uploadLimits(ctx: ServiceCtx) {
+  const row = ctx.db.select({ settings: sites.settings }).from(sites).where(eq(sites.id, ctx.siteId)).get()
+  return mediaUploadLimits(readSettings(row?.settings).choices)
+}
+
+function tooBig(label: string, maxBytes: number): never {
+  const mb = Math.round(maxBytes / (1024 * 1024))
+  throw new AppError('validation_failed', `That ${label} is too big. The limit is ${mb} MB.`, [{ path: 'file', message: 'Too big.' }])
+}
+
 export function isSvgMedia(row: Pick<MediaRow, 'mime'> & { kind?: MediaRow['kind'] }): boolean {
   return row.kind === 'svg' || row.mime === 'image/svg+xml'
 }
 
 export function masterPath(dir: string, row: Pick<MediaRow, 'id' | 'mime'> & { kind?: MediaRow['kind'] }) {
   if (isSvgMedia(row)) return join(mediaPaths(dir).originals, svgPublicName(row.id))
-  const ext = Object.values(FORMATS).find((f) => f.mime === row.mime)?.ext ?? VIDEO_TYPES[row.mime]?.ext ?? 'bin'
+  const ext = Object.values(FORMATS).find((f) => f.mime === row.mime)?.ext ?? VIDEO_TYPES[row.mime]?.ext ?? Object.values(SERVED_FILES).find((f) => f.mime === row.mime)?.ext ?? 'bin'
   return join(mediaPaths(dir).originals, `${row.id}.${ext}`)
 }
 
@@ -63,10 +171,20 @@ export function videoPublicName(row: Pick<MediaRow, 'id' | 'mime'>): string {
   return `${row.id}.${ext}`
 }
 
+/** Public filename of a video, document or font copied into renditions. Null for an image. */
+function readyPublicName(row: Pick<MediaRow, 'id' | 'kind' | 'mime'>): string | null {
+  if (row.kind === 'video') return videoPublicName(row)
+  if (row.kind !== 'document' && row.kind !== 'font') return null
+  const ext = Object.values(SERVED_FILES).find((file) => file.mime === row.mime)?.ext
+  return ext ? `${row.id}.${ext}` : null
+}
+
 /** Builder preview filename for a ready item, or null while it is still processing. */
 export function previewFileName(row: Pick<MediaRow, 'id' | 'kind' | 'mime' | 'width' | 'status'>): string | null {
   if (row.status !== 'ready') return null
   if (row.kind === 'video') return videoPublicName(row)
+  // Documents and fonts have no picture preview. The library draws an icon instead of an <img>.
+  if (row.kind === 'document' || row.kind === 'font') return null
   if (isSvgMedia(row)) return svgPublicName(row.id)
   const widths = widthsFor(row.width ?? 0)
   const w = widths.find((n) => n >= 320) ?? widths.at(-1)
@@ -99,9 +217,15 @@ function requireMedia(ctx: ServiceCtx, id: string): MediaRow {
 export async function uploadMedia(ctx: ServiceCtx, actor: ActingAs, input: { filename: string; data: Buffer; mediaDir: string }) {
   if (!can(actor, 'media.upload')) throw forbidden()
   if (!input.data.length) throw new AppError('validation_failed', 'That file is empty.', [{ path: 'file', message: 'Empty.' }])
+  // Sniff before the size check so a document or a video is not judged against the image limit.
   const videoType = looksLikeVideo(input.data)
+  const fontType = !videoType && looksLikeWoff2(input.data)
+  const docType = !videoType && !fontType ? looksLikeDocument(input.data, input.filename) : null
+  const limits = uploadLimits(ctx)
   if (videoType) {
-    if (input.data.length > VIDEO_MAX_BYTES) throw new AppError('validation_failed', 'That video is too big. Prepare it to under 8 MB before uploading.', [{ path: 'file', message: 'Too big.' }])
+    if (input.data.length > limits.maxVideoBytes) tooBig('video', limits.maxVideoBytes)
+  } else if (fontType || docType) {
+    if (input.data.length > limits.maxDocumentBytes) tooBig('file', limits.maxDocumentBytes)
   } else if (input.data.length > MEDIA_MAX_BYTES) {
     throw new AppError('validation_failed', 'That file is too big. The limit is 25 MB.', [{ path: 'file', message: 'Too big.' }])
   }
@@ -117,7 +241,13 @@ export async function uploadMedia(ctx: ServiceCtx, actor: ActingAs, input: { fil
   const dup = ctx.db.select().from(media).where(and(eq(media.siteId, ctx.siteId), eq(media.sha256, sha256), isNull(media.deletedAt))).get()
   if (dup) return { media: dup, duplicate: true, jobId: null }
 
-  if (videoType) return uploadPreparedVideo(ctx, actor, input, videoType, sha256)
+  if (fontType) return storeReadyFile(ctx, actor, input, { kind: 'font', ext: 'woff2', mime: 'font/woff2' }, sha256)
+  if (docType) return storeReadyFile(ctx, actor, input, { kind: 'document', ext: docType.ext, mime: docType.mime }, sha256)
+  if (videoType) return storeReadyFile(ctx, actor, input, { kind: 'video', ext: videoType.ext, mime: videoType.mime }, sha256)
+  // A zip we could not recognise is not an image. Refuse it before sharp tries to read it.
+  if (looksLikeZip(input.data)) {
+    throw new AppError('validation_failed', 'That file is not a Word, Excel, PowerPoint or OpenDocument file.', [{ path: 'file', message: 'Not a supported document.' }])
+  }
 
   let meta: Metadata
   try {
@@ -247,15 +377,23 @@ async function uploadSanitisedSvg(ctx: ServiceCtx, actor: ActingAs, input: { fil
   return { media: row, duplicate: false, jobId }
 }
 
-function uploadPreparedVideo(ctx: ServiceCtx, actor: ActingAs, input: { filename: string; data: Buffer; mediaDir: string }, type: { ext: string; mime: string }, sha256: string) {
+/** Video, document and font: copy the bytes to originals and renditions, ready at once, no sharp job. */
+function storeReadyFile(
+  ctx: ServiceCtx,
+  actor: ActingAs,
+  input: { filename: string; data: Buffer; mediaDir: string },
+  file: { kind: 'video' | 'document' | 'font'; ext: string; mime: string },
+  sha256: string,
+) {
   const id = newId('media', ctx.now().getTime())
-  const filename = input.filename.replace(/[^\w.() -]+/g, '_').slice(0, 120) || 'video'
+  const fallback = file.kind === 'video' ? 'video' : file.kind === 'font' ? 'font.woff2' : `file.${file.ext}`
+  const filename = input.filename.replace(/[^\w.() -]+/g, '_').slice(0, 120) || fallback
   const row: MediaRow = {
     id,
     siteId: ctx.siteId,
-    kind: 'video',
+    kind: file.kind,
     filename,
-    mime: type.mime,
+    mime: file.mime,
     bytes: input.data.length,
     width: null,
     height: null,
@@ -275,10 +413,10 @@ function uploadPreparedVideo(ctx: ServiceCtx, actor: ActingAs, input: { filename
   mkdirSync(paths.originals, { recursive: true })
   mkdirSync(paths.renditions, { recursive: true })
   writeFileSync(masterPath(input.mediaDir, row), input.data)
-  writeFileSync(join(paths.renditions, videoPublicName(row)), input.data)
+  writeFileSync(join(paths.renditions, `${id}.${file.ext}`), input.data)
   inTx(ctx, () => {
     ctx.db.insert(media).values(row).run()
-    audit(ctx, actor, 'media.uploaded', { type: 'media', id }, { filename, bytes: row.bytes, kind: 'video' })
+    audit(ctx, actor, 'media.uploaded', { type: 'media', id }, { filename, bytes: row.bytes, kind: file.kind })
   })
   return { media: row, duplicate: false, jobId: null }
 }
@@ -322,7 +460,7 @@ export function createMediaRenditionsHandler(mediaDir: string): JobHandler {
   }
 }
 
-export function listMedia(ctx: ServiceCtx, q: { search?: string; kind?: 'image' | 'video'; page: number; pageSize: number }) {
+export function listMedia(ctx: ServiceCtx, q: { search?: string; kind?: 'image' | 'video' | 'document' | 'font'; page: number; pageSize: number }) {
   const where = and(
     eq(media.siteId, ctx.siteId),
     isNull(media.deletedAt),
@@ -372,10 +510,11 @@ export function mediaUsage(ctx: ServiceCtx, mediaId: string): MediaUsage[] {
 export function getMedia(ctx: ServiceCtx, id: string) {
   const row = requireMedia(ctx, id)
   const crops = ctx.db.select().from(mediaCrops).where(eq(mediaCrops.mediaId, id)).all()
+  const ready = row.status === 'ready' ? readyPublicName(row) : null
   return {
     media: row,
     preview: previewFileName(row),
-    renditions: row.status === 'ready' ? (row.kind === 'video' ? [videoPublicName(row)] : renditionNames(row)) : [],
+    renditions: row.status === 'ready' ? (ready ? [ready] : renditionNames(row)) : [],
     crops: crops.map((c) => ({ ...c, renditions: renditionNames({ id: row.id, width: c.width }, c.ratio) })),
     usedOn: mediaUsage(ctx, id),
   }

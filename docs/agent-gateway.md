@@ -194,7 +194,7 @@ Listing is not a permission. A hidden tool is callable, and a listed one still c
 
 On connect the MCP server sends instructions, and offers:
 
-- **Tools**: 100 of them, each with a long description (what, when, when not, before, effect, permission, returns, errors, example) and a full input schema with a description and example on every field.
+- **Tools**: 102 of them, each with a long description (what, when, when not, before, effect, permission, returns, errors, example) and a full input schema with a description and example on every field.
 - **Resources**: guides at `sitebuilder://guide/overview`, `tools`, `rules`, `content-model`, `markdown`, `errors`, and `sitebuilder://you` (its own live permissions).
 - `get_site.personality` and `sitebuilder://soul` are the tone of voice. `update_soul` replaces it, as the owner would on Settings, AI personality. It does not change what the token may do. Other settings have their own tools (see Managing the site).
 - **Prompts and recipes**, with the same text as resources at `sitebuilder://recipe/<name>`: `take_a_link_down`, `update_policy_text`, `change_words`, `edit_a_section`, `create_a_page`, `publish_or_ask`, `undo_a_change`, `menu_and_banner`, `when_you_are_refused`.
@@ -217,10 +217,21 @@ The "Manage the site" tools do what an owner can do in the builder, as that owne
 
 Descriptions carry "good practice, not enforced" hints for destructive or security-sensitive tools (show the person what will change first). Nothing checks them.
 
+Create a publisher and mint their token (REST; MCP takes the same arguments with `tools/call`):
+
+```text
+POST /agent/v1/manage/users/invite   {"email":"pub-bot@example.org","name":"Pub Bot","role":"publisher","active":true,"reason":"..."}
+POST /agent/v1/manage/tokens/create  {"name":"Pub Bot AI","owner_user_id":"<user.id>","expires_in_days":90,"reason":"..."}
+  -> { "token": {...}, "secret": "sbt_..." }   (shown once)
+POST /agent/v1/manage/tokens/rotate  {"token_id":"agt_...","reason":"..."}   -> new secret once, old one stops
+POST /agent/v1/manage/tokens/revoke  {"token_id":"agt_...","reason":"..."}
+```
+
 Kept on purpose:
 
 - **Secrets are never returned.** `write_secret` and the alert signing secret are write-only. Alert addresses come back as the host only. The `agent.tool` audit event keeps the tool name and reason, never the input.
-- **No `create_token`.** A new token's secret would land in the model's transcript. A person makes tokens in Settings, Agents. A token can list, rename, narrow, pause and revoke other tokens.
+- **Tokens mint tokens (7 Dec 2026).** A token acts with its owner's full rights, minting included. An admin or operator token can `create_token` (for itself or another active user) and `rotate_token`, and gets the new secret back once. It can never mint above itself: the owner's role must be at most the caller's (operators only for operators), a read-only token makes only read-only tokens, the caller's deny rules and address list carry over, and the new token expires no later than the caller. Minted tokens expire after 90 days unless `expires_in_days` says otherwise (`null` for never). `invite_user` with `active: true` makes an account that is active at once (no password, no invite email) so it can own a token straight away. Every step is audited with the acting token. Publisher and editor tokens cannot mint.
+- **Keep minted secrets out of training data.** Minted secrets come back in the AI's reply, so they sit in the chat history and in the AI provider's logs. Run agents that hold an admin or operator token on a provider or plan that does not train on your chats and keeps little or no data (zero data retention where offered), give minted tokens an expiry, and rotate or revoke one if a chat may have leaked.
 - **A token cannot change its own access, rules, limits, expiry or address list, or un-pause itself,** because that would undo the owner's deny rules. It can pause or revoke itself.
 - **Backup restore** stays the offline `npm run backup -- restore` step. `create_backup` and `list_backups` work.
 - **Undoing someone else's change regardless of its rules** (`adminUndoChange`) stays a person's action. A token undoes its own changes with `undo_change`.

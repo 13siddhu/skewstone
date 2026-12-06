@@ -121,10 +121,12 @@ MCP `tools/list` shows the content group by default, plus `load_tools` (full des
 | [`disconnect_google_mail`](#disconnect_google_mail) | site_admin | manage | `POST /agent/v1/manage/mail/google/disconnect` | Disconnect the Google Workspace mail connection. |
 | [`disconnect_xai_login`](#disconnect_xai_login) | site_admin | manage | `POST /agent/v1/manage/ai/xai/disconnect` | Disconnect the xAI sign-in used by the builder assistant. |
 | [`list_users`](#list_users) | site_admin | read | `GET /agent/v1/manage/users` | List the people who can sign in, with their role and status. |
-| [`invite_user`](#invite_user) | site_admin | manage | `POST /agent/v1/manage/users/invite` | Invite a person and give them a role. They get an invite email. |
+| [`invite_user`](#invite_user) | site_admin | manage | `POST /agent/v1/manage/users/invite` | Invite a person and give them a role. They get an invite email, or with `active: true` are active at once. |
 | [`update_user`](#update_user) | site_admin | manage | `POST /agent/v1/manage/users/update` | Change a user's role, operator flag or active status. |
 | [`list_tokens`](#list_tokens) | site_admin | read | `GET /agent/v1/manage/tokens` | List the agent tokens: name, access, rules, status. Never the secrets. |
 | [`update_token`](#update_token) | site_admin | manage | `POST /agent/v1/manage/tokens/update` | Change another agent token: name, access, deny rules, limits, expiry, pause or resume. |
+| [`create_token`](#create_token) | site_admin | manage | `POST /agent/v1/manage/tokens/create` | Make an agent token for a user (or your own owner). Returns the secret once. |
+| [`rotate_token`](#rotate_token) | site_admin | manage | `POST /agent/v1/manage/tokens/rotate` | Give a token a new secret. The old secret stops at once. Returns the new one once. |
 | [`revoke_token`](#revoke_token) | site_admin | manage | `POST /agent/v1/manage/tokens/revoke` | Revoke an agent token for good. Revoking your own ends this connection. |
 | [`set_agents_paused`](#set_agents_paused) | site_admin | manage | `POST /agent/v1/manage/agents/pause` | Pause or resume every agent token at once (the kill switch). |
 | [`get_brand`](#get_brand) | design | read | `GET /agent/v1/manage/brand` | Read the brand draft: colours, fonts, logo, theme and site-wide CSS. |
@@ -1573,7 +1575,7 @@ Example: {}
 
 ## invite_user
 
-**Invite a person and give them a role. They get an invite email.**
+**Invite a person and give them a role. They get an invite email, or with `active: true` are active at once.**
 
 Group: site_admin. Kind: manage. REST: `POST /agent/v1/manage/users/invite`.
 
@@ -1585,12 +1587,13 @@ Group: site_admin. Kind: manage. REST: `POST /agent/v1/manage/users/invite`.
 | `name` | string (max 100 chars) | yes | A name, in plain words. |
 | `role` | one of "publisher", "editor", "admin", "none" | yes | publisher, editor or admin (the ladder: admin > editor > publisher), or none (operators only). |
 | `is_operator` | boolean | no | Operator flag (god mode). Only an operator owner may set it. |
+| `active` | boolean | no | true: active now, no password or invite email, so it can own a token at once. Forgot password sets one later. |
 | `reason` | string (max 500 chars) | yes | Who asked and what they asked, in one or two plain sentences of your own. Recorded in the audit log. Never put a secret or website text here. |
 
 ### Description sent to the AI
 
 ```text
-Invite a person and give them a role. They get an invite email. Creates the account and emails the invite link. Roles: publisher, editor, admin or none (operators only). Only an operator owner can set the operator flag.
+Invite a person and give them a role. They get an invite email, or with `active: true` are active at once. Creates the account and emails the invite link (not with `active: true`). Roles: publisher, editor, admin or none (operators only). Only an operator owner can set the operator flag.
 Use when: The person asked to add someone to the site.
 Not when: You want to change an existing user (update_user).
 Effect: LIVE. The account exists at once and an email is queued. Not enforced, just good practice: this changes who can get in or what is exposed, so say what you will change and let the person confirm first.
@@ -1681,6 +1684,59 @@ Returns: The token summary.
 Example: {"token_id":"agt_01K...","status":"paused","reason":"The owner asked to pause the drafting token."}
 ```
 
+## create_token
+
+**Make an agent token for a user (or your own owner). Returns the secret once.**
+
+Group: site_admin. Kind: manage. REST: `POST /agent/v1/manage/tokens/create`.
+
+### Inputs
+
+| Field | Type | Required | Meaning |
+| --- | --- | --- | --- |
+| `name` | string (max 80 chars) | yes | A name people will recognise, for example "Claude Code, Sam". |
+| `owner_user_id` | string (max 80 chars) | no | The user the token acts as (from list_users). Leave out for your own owner. |
+| `access` | one of "read", "draft" (default "draft") | no | read (cannot change anything) or draft (acts as its owner). |
+| `expires_in_days` | any (default 90) | no | Days until the token stops working. Default 90. null for never. |
+| `reason` | string (max 500 chars) | yes | Who asked and what they asked, in one or two plain sentences of your own. Recorded in the audit log. Never put a secret or website text here. |
+
+### Description sent to the AI
+
+```text
+Make an agent token for a user (or your own owner). Returns the secret once. Acts as its owner with the owner's role. Never wider than you: owner's role at most yours, your deny rules and address list carry over, and it expires no later than you. Narrow it after with update_token.
+Use when: The person asked for a token for themselves, a colleague or another AI.
+Not when: You want a new secret for an existing token (rotate_token).
+Effect: LIVE. Works at once. Hand the secret over once; do not repeat it.
+Who: Draft tokens (not read-only). Needs the same right the owner has in the builder; only an owner deny rule for "manage_tokens" closes it.
+Returns: `token` (summary) and `secret` (shown once).
+Example: {"name":"Sam's AI","owner_user_id":"usr_01K...","expires_in_days":90,"reason":"The owner asked for a token for Sam's assistant."}
+```
+
+## rotate_token
+
+**Give a token a new secret. The old secret stops at once. Returns the new one once.**
+
+Group: site_admin. Kind: manage. REST: `POST /agent/v1/manage/tokens/rotate`.
+
+### Inputs
+
+| Field | Type | Required | Meaning |
+| --- | --- | --- | --- |
+| `token_id` | string (max 80 chars) | yes | The token id from list_tokens. |
+| `reason` | string (max 500 chars) | yes | Who asked and what they asked, in one or two plain sentences of your own. Recorded in the audit log. Never put a secret or website text here. |
+
+### Description sent to the AI
+
+```text
+Give a token a new secret. The old secret stops at once. Returns the new one once. Everything else about the token stays. Rotating your own ends this connection.
+Use when: The person asked to rotate a token, or its secret leaked.
+Not when: You want to cut a token off for good (revoke_token).
+Effect: LIVE. The old secret stops at once.
+Who: Draft tokens (not read-only). Needs the same right the owner has in the builder; only an owner deny rule for "manage_tokens" closes it.
+Returns: `token` (summary) and `secret` (shown once).
+Example: {"token_id":"agt_01K...","reason":"The owner thinks the old secret leaked."}
+```
+
 ## revoke_token
 
 **Revoke an agent token for good. Revoking your own ends this connection.**
@@ -1697,7 +1753,7 @@ Group: site_admin. Kind: manage. REST: `POST /agent/v1/manage/tokens/revoke`.
 ### Description sent to the AI
 
 ```text
-Revoke an agent token for good. Revoking your own ends this connection. Marks the token revoked. It stops working at once and cannot be restored; a new one has to be made in Settings, Agents.
+Revoke an agent token for good. Revoking your own ends this connection. Marks the token revoked. It stops working at once and cannot be restored; make a new one with create_token or in Settings, Agents.
 Use when: The person asked to cut off a token.
 Not when: You only want a pause (update_token with status "paused").
 Effect: LIVE. The token stops working at once. Not enforced, just good practice: say what will be lost and let the person confirm first, unless they asked for exactly this.

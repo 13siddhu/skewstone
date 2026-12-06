@@ -3,8 +3,9 @@
 // exactly its owner's access (ADR 0005, amended 2 Dec 2026: full equality of tools). Only a deny rule the owner wrote
 // can close an area to a token (callOperation checks `manageDenial`). Secrets are write-only: nothing here returns one.
 //
-// Not here, on purpose: creating an agent token (its secret would be shown to the model), and restoring a backup
-// (that is an offline command-line step for people too: `npm run backup -- restore`).
+// Tokens act with their owner's full rights, minting included (Spencer, 7 Dec 2026): an admin or operator token can
+// create_token and rotate_token, and gets the new secret back once, never above its own rights (services/agent/tokens.ts).
+// Not here, on purpose: restoring a backup (an offline command-line step for people too: `npm run backup -- restore`).
 import { z } from 'zod'
 import { ROLES_WITH_NONE, can, type Action } from '../../../shared/roles'
 import type { ManageAction } from '../../../shared/agent/rules'
@@ -18,7 +19,8 @@ import { getSettings, updateSettings } from '../settings'
 import { getSoul, saveSoul } from '../soul'
 import { writeSecret, listUsers, inviteAndNotify, listAudit, jobStatus, listBackups, startBackup } from '../site-admin'
 import { updateUser } from '../users'
-import { listAgentTokens, revokeAgentToken, setAgentsPaused, updateAgentToken } from './tokens'
+import { createAgentToken, listAgentTokens, revokeAgentToken, setAgentsPaused, TOKEN_DEFAULT_EXPIRY_DAYS, updateAgentToken } from './tokens'
+import { regenerateAgentToken } from './user-tokens'
 import { setWebhook, webhookView } from './webhook'
 import { editBrand, getBrand, listBrandVersions } from '../brand'
 import { publishBrand, publishTemplate } from '../publish-now'
@@ -77,7 +79,7 @@ const I = {
   setAgentAlerts: z.object({ url: z.string().max(500).nullable().meta({ description: 'The https address that receives alerts, or null to turn alerts off.' }), events: z.array(z.enum(['published', 'blocked', 'token_paused'])).max(3), secret: z.string().min(8).max(200).nullable().optional().meta({ description: 'Signing secret (write-only). A string sets it, null removes it, leave out to keep it.' }), reason }).strict(),
   sendTestEmail: z.object({ to: z.string().trim().toLowerCase().max(254).optional().meta({ description: 'Where to send it. Default: the owner\'s own address.' }), reason }).strict(),
   listUsers: none,
-  inviteUser: z.object({ email: z.string().trim().email().max(254), name: z.string().trim().min(1).max(100), role: z.enum(ROLES_WITH_NONE).meta({ description: 'publisher, editor or admin (the ladder: admin > editor > publisher), or none (operators only).' }), is_operator: z.boolean().optional().meta({ description: 'Operator flag (god mode). Only an operator owner may set it.' }), reason }).strict(),
+  inviteUser: z.object({ email: z.string().trim().email().max(254), name: z.string().trim().min(1).max(100), role: z.enum(ROLES_WITH_NONE).meta({ description: 'publisher, editor or admin (the ladder: admin > editor > publisher), or none (operators only).' }), is_operator: z.boolean().optional().meta({ description: 'Operator flag (god mode). Only an operator owner may set it.' }), active: z.boolean().optional().meta({ description: 'true: active now, no password or invite email, so it can own a token at once. Forgot password sets one later.' }), reason }).strict(),
   updateUser: z.object({ user_id: ident('The user id from list_users.', 'usr_01K...'), role: z.enum(ROLES_WITH_NONE).optional(), is_operator: z.boolean().optional(), status: z.enum(['active', 'deactivated']).optional(), reason }).strict(),
   updateToken: z
     .object({
@@ -93,6 +95,16 @@ const I = {
     })
     .strict(),
   revokeToken: z.object({ token_id: ident('The token id from list_tokens.', 'agt_01K...'), reason }).strict(),
+  createToken: z
+    .object({
+      name: z.string().trim().min(1).max(80).meta({ description: 'A name people will recognise, for example "Claude Code, Sam".' }),
+      owner_user_id: ident('The user the token acts as (from list_users). Leave out for your own owner.', 'usr_01K...').optional(),
+      access: z.enum(['read', 'draft']).default('draft'),
+      expires_in_days: z.number().int().min(1).max(3650).nullable().default(TOKEN_DEFAULT_EXPIRY_DAYS).meta({ description: `Days until the token stops working. Default ${TOKEN_DEFAULT_EXPIRY_DAYS}. null for never.` }),
+      reason,
+    })
+    .strict(),
+  rotateToken: z.object({ token_id: ident('The token id from list_tokens.', 'agt_01K...'), reason }).strict(),
   setAgentsPaused: z.object({ paused: z.boolean().meta({ description: 'true stops every token at once (this one too, after this call). false resumes.' }), reason }).strict(),
   getBrand: none,
   editBrand: z
@@ -351,9 +363,9 @@ export const ADMIN_OPERATIONS: Operation[] = [
   }),
   m({
     name: 'invite_user', action: 'manage_users', path: '/manage/users/invite', input: I.inviteUser,
-    run: (ctx, agent, input) => inviteAndNotify(ctx, actorOf(agent), { email: input.email, name: input.name, role: input.role, isOperator: input.is_operator }),
-    summary: 'Invite a person and give them a role. They get an invite email.',
-    what: 'Creates the account and emails the invite link. Roles: publisher, editor, admin or none (operators only). Only an operator owner can set the operator flag.',
+    run: (ctx, agent, input) => inviteAndNotify(ctx, actorOf(agent), { email: input.email, name: input.name, role: input.role, isOperator: input.is_operator, active: input.active }),
+    summary: 'Invite a person and give them a role. They get an invite email, or with `active: true` are active at once.',
+    what: 'Creates the account and emails the invite link (not with `active: true`). Roles: publisher, editor, admin or none (operators only). Only an operator owner can set the operator flag.',
     use: 'The person asked to add someone to the site.', not: 'You want to change an existing user (update_user).',
     effect: 'LIVE. The account exists at once and an email is queued.', returns: '`user` (id, email, name, role, status).', hint: HINT_SECURITY,
     example: { email: 'sam@example.org', name: 'Sam Lee', role: 'editor', reason: 'The owner asked to add Sam as an editor.' },
@@ -384,10 +396,36 @@ export const ADMIN_OPERATIONS: Operation[] = [
     effect: 'LIVE. Applies at once.', returns: 'The token summary.', hint: HINT_SECURITY, example: { token_id: 'agt_01K...', status: 'paused', reason: 'The owner asked to pause the drafting token.' },
   }),
   m({
+    name: 'create_token', action: 'manage_tokens', path: '/manage/tokens/create', input: I.createToken,
+    run: (ctx, agent, i) =>
+      createAgentToken(ctx, actorOf(agent), {
+        name: i.name,
+        access: i.access,
+        rules: [],
+        expiresAt: i.expires_in_days === null ? null : new Date(ctx.now().getTime() + i.expires_in_days * 86_400_000).toISOString(),
+        ...(i.owner_user_id ? { ownerUserId: i.owner_user_id } : {}),
+      }),
+    summary: 'Make an agent token for a user (or your own owner). Returns the secret once.',
+    what: `Acts as its owner with the owner's role. Never wider than you: owner's role at most yours, your deny rules and address list carry over, and it expires no later than you. Narrow it after with update_token.`,
+    use: 'The person asked for a token for themselves, a colleague or another AI.', not: 'You want a new secret for an existing token (rotate_token).',
+    effect: 'LIVE. Works at once.', returns: '`token` (summary) and `secret` (shown once).',
+    hint: ' Hand the secret over once; do not repeat it.',
+    example: { name: 'Sam\'s AI', owner_user_id: 'usr_01K...', expires_in_days: 90, reason: 'The owner asked for a token for Sam\'s assistant.' },
+  }),
+  m({
+    name: 'rotate_token', action: 'manage_tokens', path: '/manage/tokens/rotate', input: I.rotateToken,
+    run: (ctx, agent, input) => regenerateAgentToken(ctx, actorOf(agent), input.token_id),
+    summary: 'Give a token a new secret. The old secret stops at once. Returns the new one once.',
+    what: 'Everything else about the token stays. Rotating your own ends this connection.',
+    use: 'The person asked to rotate a token, or its secret leaked.', not: 'You want to cut a token off for good (revoke_token).',
+    effect: 'LIVE. The old secret stops at once.', returns: '`token` (summary) and `secret` (shown once).',
+    example: { token_id: 'agt_01K...', reason: 'The owner thinks the old secret leaked.' },
+  }),
+  m({
     name: 'revoke_token', action: 'manage_tokens', path: '/manage/tokens/revoke', input: I.revokeToken,
     run: (ctx, agent, input) => revokeAgentToken(ctx, actorOf(agent), input.token_id),
     summary: 'Revoke an agent token for good. Revoking your own ends this connection.',
-    what: 'Marks the token revoked. It stops working at once and cannot be restored; a new one has to be made in Settings, Agents.',
+    what: 'Marks the token revoked. It stops working at once and cannot be restored; make a new one with create_token or in Settings, Agents.',
     use: 'The person asked to cut off a token.', not: 'You only want a pause (update_token with status "paused").',
     effect: 'LIVE. The token stops working at once.', returns: 'The token summary.', hint: HINT_DESTRUCTIVE, example: { token_id: 'agt_01K...', reason: 'The owner lost the laptop that held this token.' },
   }),

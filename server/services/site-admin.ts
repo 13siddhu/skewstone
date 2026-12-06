@@ -40,7 +40,7 @@ export function listUsers(ctx: ServiceCtx, actor: ActingAs) {
 }
 
 /** Invite a person and queue their invite email. Only an operator may set the operator flag (the service says 403 otherwise). */
-export function inviteAndNotify(ctx: ServiceCtx, actor: ActingAs, input: { email: string; name: string; role: Role; isOperator?: boolean }) {
+export function inviteAndNotify(ctx: ServiceCtx, actor: ActingAs, input: { email: string; name: string; role: Role; isOperator?: boolean; active?: boolean }) {
   requireRight(actor, 'users.manage')
   // Multisite: on any site but #1, people live in install.db, so the invite does too (services/multisite/invites.ts).
   // There is no per-site mail path for those yet, so the admin gets the one-time link to pass on.
@@ -51,8 +51,8 @@ export function inviteAndNotify(ctx: ServiceCtx, actor: ActingAs, input: { email
     return { user: r.user, existing: r.existing, inviteUrl: r.inviteToken ? `${origin}/invite#token=${r.inviteToken}` : undefined }
   }
   const { user } = inviteUser(ctx, actor, input)
-  // No raw token in the job payload: the email job mints its own invite link when it sends.
-  enqueueJob(ctx, 'send_email', { kind: 'invite', userId: user.id }, { createdBy: actor.id })
+  // No raw token in the job payload: the email job mints its own invite link when it sends. An active account gets no invite.
+  if (!input.active) enqueueJob(ctx, 'send_email', { kind: 'invite', userId: user.id }, { createdBy: actor.id })
   return { user: { id: user.id, email: user.email, name: user.name, role: user.role, status: user.status } }
 }
 

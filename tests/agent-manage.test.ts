@@ -95,9 +95,8 @@ describe('an admin owner', () => {
     expect(JSON.stringify(w.ctx.db.select().from(auditEvents).all())).not.toContain(SECRET)
   })
 
-  it('has no tool that makes a token, and cannot change its own limits, but can pause or revoke itself', async () => {
+  it('cannot change its own limits, but can pause or revoke itself', async () => {
     const w = await world()
-    expect(await code(() => call(w, 'create_token', { name: 'x' }))).toBe('not_found')
     const other = addToken(w, { name: 'Other agent', access: 'read' })
     expect(call(w, 'update_token', { token_id: other.id, access: 'draft', name: 'Renamed' }).access).toBe('draft')
     expect(call(w, 'list_tokens').tokens.map((t: any) => t.name)).toContain('Renamed')

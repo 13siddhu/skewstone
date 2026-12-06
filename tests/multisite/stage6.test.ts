@@ -8,6 +8,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { loadMigrationsFromDir } from '../../server/db/migrations-fs'
 import { revokeAllSessions } from '../../server/services/auth'
 import { authenticateAgent, createAgentToken, setAgentsPaused } from '../../server/services/agent/tokens'
+import { callOperation } from '../../server/services/agent/operations'
 import { enqueueJob, type JobHandlers } from '../../server/services/jobs'
 import { checkInstallLogin, createInstallSession, installSessionIdentity } from '../../server/services/multisite/install-sessions'
 import { linkInstall } from '../../server/services/install-db'
@@ -167,6 +168,25 @@ describe('tokens (gate 7)', () => {
     setAgentsPaused(f.ctx, adminA, true)
     expect(() => authenticateAgent(f.ctx, tokenA, null)).toThrow()
     expect(authenticateAgent(b, tokenB, null)).toBeTruthy()
+  })
+})
+
+describe('minted tokens stay on their site (gate 7)', () => {
+  it("a token on site B creates an active publisher there and mints their token; it works on B only", () => {
+    const { siteId, slug } = provision('harbour')
+    const b = pool.get({ id: siteId, slug, storageRef: 'v2', status: 'active' }).ctx()
+    const host = { id: f.people.host.id, role: 'admin' as const, isOperator: true }
+    const agentB = authenticateAgent(b, createAgentToken(b, host, { name: 'B bot', access: 'draft' } as never).secret as string, null)
+    const reason = 'The owner asked for a publisher on harbour.'
+    const made = callOperation(b, agentB, 'invite_user', { email: 'pub-bot@example.org', name: 'Pub Bot', role: 'publisher', active: true, reason }) as { user: { id: string; status: string }; inviteUrl?: string }
+    expect(made.user.status).toBe('active')
+    expect(made.inviteUrl).toBeUndefined()
+    const minted = callOperation(b, agentB, 'create_token', { name: 'Pub AI', owner_user_id: made.user.id, reason }) as { secret: string }
+    expect(authenticateAgent(b, minted.secret, null).actor).toMatchObject({ id: made.user.id, role: 'publisher' })
+    expect(() => authenticateAgent(f.ctx, minted.secret, null)).toThrow()
+    // On site #1 the new person has no membership, so no token can be minted for them there.
+    const adminA = { id: f.people.admin.id, role: 'admin' as const, isOperator: false }
+    expect(() => createAgentToken(f.ctx, adminA, { name: 'x', ownerUserId: made.user.id } as never)).toThrow()
   })
 })
 

@@ -4,7 +4,7 @@ title: Tools
 
 # Agent tools
 
-Generated from `docs/agent-gateway-tools.md`. This reference lists **100** tools. The count is produced by the generator.
+Generated from `docs/agent-gateway-tools.md`. This reference lists **102** tools. The count is produced by the generator.
 
 | Tool | Kind | REST | What it does |
 | --- | --- | --- | --- |
@@ -58,10 +58,12 @@ Generated from `docs/agent-gateway-tools.md`. This reference lists **100** tools
 | `disconnect_google_mail` | site_admin | manage | `POST /agent/v1/manage/mail/google/disconnect` | Disconnect the Google Workspace mail connection. |
 | `disconnect_xai_login` | site_admin | manage | `POST /agent/v1/manage/ai/xai/disconnect` | Disconnect the xAI sign-in used by the builder assistant. |
 | `list_users` | site_admin | read | `GET /agent/v1/manage/users` | List the people who can sign in, with their role and status. |
-| `invite_user` | site_admin | manage | `POST /agent/v1/manage/users/invite` | Invite a person and give them a role. They get an invite email. |
+| `invite_user` | site_admin | manage | `POST /agent/v1/manage/users/invite` | Invite a person and give them a role. They get an invite email, or with `active: true` are active at once. |
 | `update_user` | site_admin | manage | `POST /agent/v1/manage/users/update` | Change a user's role, operator flag or active status. |
 | `list_tokens` | site_admin | read | `GET /agent/v1/manage/tokens` | List the agent tokens: name, access, rules, status. Never the secrets. |
 | `update_token` | site_admin | manage | `POST /agent/v1/manage/tokens/update` | Change another agent token: name, access, deny rules, limits, expiry, pause or resume. |
+| `create_token` | site_admin | manage | `POST /agent/v1/manage/tokens/create` | Make an agent token for a user (or your own owner). Returns the secret once. |
+| `rotate_token` | site_admin | manage | `POST /agent/v1/manage/tokens/rotate` | Give a token a new secret. The old secret stops at once. Returns the new one once. |
 | `revoke_token` | site_admin | manage | `POST /agent/v1/manage/tokens/revoke` | Revoke an agent token for good. Revoking your own ends this connection. |
 | `set_agents_paused` | site_admin | manage | `POST /agent/v1/manage/agents/pause` | Pause or resume every agent token at once (the kill switch). |
 | `get_brand` | design | read | `GET /agent/v1/manage/brand` | Read the brand draft: colours, fonts, logo, theme and site-wide CSS. |
@@ -105,7 +107,7 @@ Generated from `docs/agent-gateway-tools.md`. This reference lists **100** tools
 | `add_memory` | site_admin | manage | `POST /agent/v1/manage/memory/add` | Save a short note in the assistant's memory. |
 | `delete_memory` | site_admin | manage | `POST /agent/v1/manage/memory/delete` | Delete a memory note. |
 | `get_system_status` | site_admin | read | `GET /agent/v1/manage/system` | Operator only: server version, disk, database, last publish, last backup and job queue. |
-| `list_backups` | site_admin | read | `GET /agent/v1/manage/backups` | List backup jobs and the stored backup files. |
+| `list_backups` | site_admin | read | `GET /agent/v1/manage/backups` | Backup settings, recent backup runs and the stored backup folders. |
 | `create_backup` | site_admin | manage | `POST /agent/v1/manage/backups/create` | Start a backup now. |
 | `get_job` | site_admin | read | `GET /agent/v1/manage/job` | Check a background job (a backup, a publish, an email). |
 

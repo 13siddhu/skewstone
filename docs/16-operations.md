@@ -105,6 +105,12 @@ One install can hold several sites: a SQLite file per site plus one small shared
 
 Glass is off unless an admin turns it on for a site. To stop it quickly: set `SITEBUILDER_GLASS=off` and restart (the next render of every site drops the hooks; republish to rewrite live pages), or turn the site toggle off in Settings > Publishing, or roll the site back (releases pin the glass settings). For an instant stop without a rebuild, nginx can answer `/glass.js` with an empty script: pages then keep their normal buttons and cards.
 
+## AI agent tokens
+
+- An admin or operator token can create users (`invite_user` with `active: true`) and mint, rotate and revoke tokens from chat; the new secret is returned once. Minted tokens expire after 90 days unless the caller says otherwise. See [ADR 0018](decisions/0018-agent-gateway.md#amendment-7-december-2026-tokens-mint-tokens).
+- **Provider choice:** minted secrets persist in chat history and the AI provider's logs. Run agents that hold admin or operator tokens on a provider or plan that does not train on your chats and has minimal or zero data retention.
+- **Clean-up:** the audit log (`agent.token.created`, `agent.token.regenerated`, `agent.token.revoked`, `user.created`) names the token that acted. Revoke with `revoke_token`, Settings, Agents, or `npm run agent-token -- revoke agt_...`; `npm run agent-token -- pause-all` stops every token.
+
 ## Upgrades
 
 - Releases follow semantic versioning. Release notes say what changed in the block API ([ADR 0006](decisions/0006-site-layer.md)).

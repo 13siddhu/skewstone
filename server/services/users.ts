@@ -29,12 +29,12 @@ function checkOperatorOnly(role: Role, isOperator: boolean) {
   }
 }
 
-export function inviteUser(ctx: ServiceCtx, actor: ActingAs, input: { email: string; name: string; role: Role; isOperator?: boolean }) {
+export function inviteUser(ctx: ServiceCtx, actor: ActingAs, input: { email: string; name: string; role: Role; isOperator?: boolean; active?: boolean }) {
   const isOperator = input.isOperator ?? false
   if ((isOperator || input.role === NO_CONTENT_ROLE) && !canGrantOperator(actor)) throw forbidden('Only an operator can make someone an operator.')
   checkOperatorOnly(input.role, isOperator)
   const created = createUser(ctx, { ...input, isOperator })
-  audit(ctx, actor, 'user.invited', { type: 'user', id: created.user.id }, { role: created.user.role, isOperator: created.user.isOperator })
+  audit(ctx, actor, input.active ? 'user.created' : 'user.invited', { type: 'user', id: created.user.id }, { role: created.user.role, isOperator: created.user.isOperator, status: created.user.status })
   if (isOperator) audit(ctx, actor, 'user.operator_granted', { type: 'user', id: created.user.id }, { via: 'invite' })
   notifyUsersChanged(ctx)
   return created

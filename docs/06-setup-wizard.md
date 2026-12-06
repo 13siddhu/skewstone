@@ -28,14 +28,14 @@ These become design tokens (a Tailwind theme) used by every block.
 
 - Pick which page templates staff can use (for example Home, Standard, Campaign or donation, Story, News post, Event).
 - For each template, choose which blocks are allowed and any required blocks (a campaign page must include a donation embed, for example).
-- Register donation forms and other embeds (for example Virtuous form IDs) so editors and the agent can pick them by name rather than pasting code. After setup, editors can register more forms in **Forms and embeds**, but only from domains on the allow-list in Settings > Security (Admin).
+- Register donation forms and other embeds (a Virtuous form id, a YouTube or Vimeo video, a Google Map, a Calendly, Mailchimp or Eventbrite link, or an https page) so editors and the agent can pick them by name rather than pasting code. After setup, editors register more in **Forms and embeds**. An admin chooses which providers are allowed, and which hosts a generic iframe may use, in Settings > Security. Leaving the provider list unset allows every known provider. A generic iframe is limited to that host list unless any https host is turned on.
 
 ## Step 4: Integrations
 
 - AI model provider and key (bring your own).
 - Cloudflare zone and API token for cache purge (Zone, Cache Purge only), required before first publish. The wizard checks that the origin only accepts Cloudflare and that Cloudflare Access protects the builder ([ADR 0007](decisions/0007-single-site-install.md)).
 - Email: connect a Google Workspace account (for example noreply@) for invites, password resets and approval emails ([ADR 0015](decisions/0015-gmail-workspace-mail.md), [16-operations.md](16-operations.md#email)).
-- Allowed embed domains.
+- Allowed embed providers, and the host list for a generic iframe.
 - Tracking and consent by id (GA4, Tag Manager, Plausible, Cookiebot) ([ADR 0011](decisions/0011-named-tracking-integrations.md)).
 - There is no workflow question about how many people approve. Publish is the last gate ([ADR 0005](decisions/0005-rollback-and-approval.md)).
 

@@ -38,9 +38,9 @@ Generated from `docs/agent-gateway-tools.md`. This reference lists **102** tools
 | `set_banner` | content | draft | `POST /agent/v1/edits/banner` | Show, change or hide the site-wide banner. |
 | `set_header` | content | draft | `POST /agent/v1/edits/header` | Change the header: its button (Donate, Give), the heart, the small link, see-through, style, colours (light or dark) and menu. |
 | `set_footer` | content | draft | `POST /agent/v1/edits/footer` | Change the footer words, contact, social links, tagline, layout, appearance (light or dark), menus or charity number. |
-| `list_media` | content | read | `GET /agent/v1/media` | List photos and videos in the media library, newest first. |
+| `list_media` | content | read | `GET /agent/v1/media` | List photos, videos, documents and fonts in the media library, newest first. |
 | `import_media` | content | draft | `POST /agent/v1/media/imports` | Import photos into the media library from public addresses, one or up to 25 per call (runs in the background). |
-| `upload_media` | content | draft | `POST /agent/v1/media/uploads` | Upload photo files (base64), up to 20 per call, with alt text and optional focal point. |
+| `upload_media` | content | draft | `POST /agent/v1/media/uploads` | Upload photos, video, documents or a WOFF2 (base64). One call carries at most 20 MB decoded. |
 | `set_media_focal_point` | content | draft | `POST /agent/v1/media/{media_id}/focal-point` | Set the point of a photo to keep in view when it is cropped to fit. |
 | `get_media_import` | content | read | `GET /agent/v1/media/imports/{import_id}` | See whether a photo import has finished, and get its media_id. |
 | `set_alt_text` | content | draft | `POST /agent/v1/media/{media_id}/alt` | Set the alt text of a photo in the library (or mark it decorative). |
@@ -91,7 +91,7 @@ Generated from `docs/agent-gateway-tools.md`. This reference lists **102** tools
 | `create_redirect` | site_ops | manage | `POST /agent/v1/manage/redirects/create` | Add a redirect from an old address to a new one. |
 | `delete_redirect` | site_ops | manage | `POST /agent/v1/manage/redirects/delete` | Delete a redirect. |
 | `list_embeds` | site_ops | read | `GET /agent/v1/manage/embeds` | List registered donation forms and embeds. |
-| `create_embed` | site_ops | manage | `POST /agent/v1/manage/embeds/create` | Register a donation form or embed (Virtuous, YouTube, Tally, Google Forms). |
+| `create_embed` | site_ops | manage | `POST /agent/v1/manage/embeds/create` | Register a donation form or embed. |
 | `delete_page` | site_ops | manage | `POST /agent/v1/manage/pages/delete` | Move a page to the bin (taking it offline if it was live). |
 | `list_deleted_pages` | site_ops | read | `GET /agent/v1/manage/pages/deleted` | List pages in the bin. |
 | `restore_deleted_page` | site_ops | manage | `POST /agent/v1/manage/pages/restore` | Bring a page back from the bin as a draft. |

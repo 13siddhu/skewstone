@@ -13,7 +13,7 @@ behind Cloudflare or Caddy (automatic HTTPS) on any VPS: see [Deploy on a $6 VPS
 
 ## Status
 
-Skewstone includes the Nuxt builder UI, AI chat assistant with model calls (OpenAI-compatible providers and optional Sign in with xAI), static publish renderer, Cloudflare cache-tag purging, Google Workspace mail, full local backups (optionally encrypted), signed declarative plugin catalogue, public sandbox demo mode, VitePress documentation (`docs-site/`), and Docker Compose install. Start with the [docs map](docs/README.md) (tutorials, how-to guides, reference, explanation), decisions in [`docs/decisions/`](docs/decisions/README.md), and the [roadmap](docs/09-roadmap.md).
+Skewstone includes the Nuxt builder UI, AI chat assistant with model calls (OpenAI-compatible providers and optional Sign in with xAI), static publish renderer, Cloudflare cache-tag purging, Google Workspace mail, full local backups (optionally encrypted), optional two-factor sign-in, forms and embeds (presets plus a generic iframe), signed declarative plugin catalogue, public sandbox demo mode, VitePress documentation (`docs-site/`), and Docker Compose install. Start with the [docs map](docs/README.md) (tutorials, how-to guides, reference, explanation), decisions in [`docs/decisions/`](docs/decisions/README.md), and the [roadmap](docs/09-roadmap.md).
 
 Open source under the [MIT licence](LICENSE). See [CONTRIBUTING.md](CONTRIBUTING.md), [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md), the live site at [skewstone.com](https://skewstone.com), the docs at [docs.skewstone.com](https://docs.skewstone.com), and the public demo at [demo-admin.skewstone.com](https://demo-admin.skewstone.com).
 
@@ -27,7 +27,7 @@ Not in core: a payments engine, ecommerce, memberships or visitor accounts, foru
 
 - **Simple as possible.** Fewest moving parts that do the job well.
 - **Speed first.** Static output, tiny pages, images resized automatically, a built-in speed advisor.
-- **Guardrails by design.** The AI never writes HTML or JavaScript. It may draft section CSS through the same sanitiser and scope as a person, and a person must approve it. It does not write site-wide CSS. It can only assemble approved blocks inside a locked brand, and nothing goes live until a person (or their own token, acting as them) publishes it. Its token has its owner's rights, so an admin's agent can install a plugin (`install_plugin`) just as that admin could; a Self-installed plugin that ships scripts still needs an explicit trust confirm.
+- **Guardrails by design.** The AI does not write its own HTML or JavaScript: it places a Custom HTML section only with code the person gave it, and only when an admin has turned custom HTML on. It may set section CSS through the same sanitiser and scope as a person, and that CSS goes live when the page is published. It does not write site-wide CSS. It can only assemble approved blocks inside a locked brand, and nothing goes live until a person (or their own token, acting as them) publishes it. Its token has its owner's rights, so an admin's agent can install a plugin (`install_plugin`) just as that admin could; a Self-installed plugin that ships scripts still needs an explicit trust confirm.
 - **Own your site.** Self-hostable on one small server, with no platform lock-in.
 - **No payments engine in core.** Donations go through embeds (for example Virtuous forms) or a Stripe donation section that links to your own Stripe Payment Links ([guide](docs-site/guide/stripe-donations.md)). Skewstone holds no Stripe keys.
 
@@ -65,7 +65,7 @@ See [docs/02-architecture.md](docs/02-architecture.md).
 
 Needs Node 22 or newer.
 
-Production installs use Docker Compose (see [`deploy/install.sh`](deploy/install.sh) and [operations](docs/16-operations.md#install)).
+Production installs use Docker Compose: [`deploy/quickstart.sh`](deploy/quickstart.sh) sets up a VPS with Caddy for HTTPS ([guide](docs-site/guide/vps.md)); [`deploy/install.sh`](deploy/install.sh) is the longer route with Node on the host ([operations](docs/16-operations.md#install)).
 
 ```bash
 npm install

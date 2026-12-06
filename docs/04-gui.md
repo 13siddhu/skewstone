@@ -72,7 +72,7 @@ flowchart TD
 | **Site parts** | Header, footer, menus. Later: reusable sections, site banner | Editors and up |
 | **Sections** | Every section type, core or plugin, in one screen: the list on the left, a live preview in the middle, and the type's CSS and defaults on the right, with a full-screen button for the preview. See [Sections](#sections) | Editors and up |
 | **Media** | Library, upload, processing status, alt text, crops, bin | Editors and up |
-| **Forms and embeds** | Registered donation forms (for example Virtuous) and other embeds by name. Only from domains on the allow-list in Settings > Security | Editors and up |
+| **Forms and embeds** | Register a form or embed by name (Virtuous, YouTube, Vimeo, Google Maps, Calendly, Mailchimp, Eventbrite, Tally, Google Forms, or a generic https iframe) and preview it. Which providers and hosts are allowed is set in Settings > Security | Editors and up |
 | **Publish history** | A record of publishes and failures | Editors and up |
 | **Brand and Design** 🤖 | Brand pack, contrast checks, favicon from logo, optional logo for dark backgrounds, re-run wizard steps, Design tab for themes, and custom CSS for the whole site ([11-theming.md](11-theming.md)) | Editors and up |
 | **Page types** 🤖 | Allowed page types, allowed and required sections per type | Editors and up |

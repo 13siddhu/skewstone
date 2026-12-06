@@ -74,7 +74,7 @@ const withReason = z.object({ reason }).strict()
 
 const I = {
   getSettings: none,
-  updateSettings: z.object({ patch: settingsPatchSchema.meta({ description: 'Any subset of: name, primaryDomain (the public domain, like example.org), titlePattern, allowedEmbedProviders, tracking, seo, ai, mail, choices (maxVideoMb, maxDocumentMb). Only the fields you send change.' }), reason }).strict(),
+  updateSettings: z.object({ patch: settingsPatchSchema.meta({ description: 'Any subset of: name, primaryDomain (the public domain, like example.org), titlePattern, allowedEmbedProviders, tracking, seo, ai, mail, choices (media limits, embedHosts, embedAnyHost). Only the fields you send change.' }), reason }).strict(),
   writeSecret: z.object({ name: z.enum(USER_SECRET_NAMES), value: z.string().min(1).max(4000).meta({ description: 'The new secret value. It is stored encrypted and can never be read back.' }), reason }).strict(),
   setAgentAlerts: z.object({ url: z.string().max(500).nullable().meta({ description: 'The https address that receives alerts, or null to turn alerts off.' }), events: z.array(z.enum(['published', 'blocked', 'token_paused'])).max(3), secret: z.string().min(8).max(200).nullable().optional().meta({ description: 'Signing secret (write-only). A string sets it, null removes it, leave out to keep it.' }), reason }).strict(),
   sendTestEmail: z.object({ to: z.string().trim().toLowerCase().max(254).optional().meta({ description: 'Where to send it. Default: the owner\'s own address.' }), reason }).strict(),
@@ -134,7 +134,12 @@ const I = {
   }).strict(),
   pluginRef: ident('The plugin id (like "acme-note") from list_plugins.', 'acme-note'),
   createRedirect: z.object({ from_path: z.string().max(300).meta({ description: 'The old address, starting with /.' }), to_path: z.string().max(500).meta({ description: 'Where it goes: an address on this site or a full https link.' }), status_code: z.union([z.literal(301), z.literal(302)]).optional(), reason }).strict(),
-  createEmbed: z.object({ provider: z.string().min(1).max(40).meta({ description: 'virtuous, youtube, tally or google_forms.' }), name: z.string().trim().min(1).max(100), config: z.record(z.string(), z.string().max(100)).meta({ description: 'Provider fields, for example { "formId": "..." }.' }), reason }).strict(),
+  createEmbed: z.object({
+    provider: z.string().min(1).max(40).meta({ description: 'virtuous, youtube, vimeo, google_maps, calendly, mailchimp, eventbrite, tally, google_forms, iframe.' }),
+    name: z.string().trim().min(1).max(100),
+    config: z.record(z.string().max(40), z.string().max(4000)).meta({ description: 'formId, videoId, url or eventId.' }),
+    reason,
+  }).strict(),
   mediaRef: ident('The media id from list_media.', 'med_01K...'),
   pageVersion: ident('The version id from list_page_versions.', 'ver_01K...'),
   createSitePart: z.object({ kind: z.enum(['menu', 'banner']), label: z.string().trim().min(1).max(60), reason }).strict(),
@@ -674,8 +679,9 @@ export const ADMIN_OPERATIONS: Operation[] = [
   m({
     name: 'create_embed', action: 'manage_redirects', path: '/manage/embeds/create', input: I.createEmbed,
     run: (ctx, agent, input) => createEmbed(ctx, actorOf(agent), input),
-    summary: 'Register a donation form or embed (Virtuous, YouTube, Tally, Google Forms).', what: 'Registers an embed so sections can use it. The provider must be allowed in settings.',
-    use: 'The person gave you a form or video id to register.', not: 'It is already registered (list_embeds).', effect: 'LIVE. It becomes available to sections; pages change only when edited and published.', returns: 'The embed.',
+    summary: 'Register an embed or donation form.',
+    what: 'Registers an embed for sections.',
+    use: 'The person gave you an id or address to register.', not: 'It is already registered (list_embeds).', effect: 'LIVE for sections; pages change only when published.', returns: 'The embed.',
     hint: HINT_SECURITY, example: { provider: 'tally', name: 'Volunteer form', config: { formId: 'abc123' }, reason: 'The owner asked to add the volunteer form.' },
   }),
   // ------------------------------------------------------------------ pages and media

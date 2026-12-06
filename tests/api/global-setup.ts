@@ -14,7 +14,8 @@ declare module 'vitest' {
 }
 
 export default async function setup(project: TestProject) {
-  server = await startServer()
+  // Every file signs in on this one server; the default per-email sign-in limit is for real people.
+  server = await startServer({ SITEBUILDER_LOGIN_LIMIT: '1000' })
   const admin = new Client(server.baseUrl)
   await admin.login(ADMIN_EMAIL, PASSWORD)
   const PEOPLE = [['editor@example.org', 'editor', 'Asha'], ['priya@example.org', 'admin', 'Priya'], ['pat@example.org', 'publisher', 'Pat']] as const

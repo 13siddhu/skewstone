@@ -4,7 +4,7 @@ title: Editing overview
 
 # Editing overview
 
-Pages are drafts until someone publishes them. The editor and the assistant change the same page model: a list of approved blocks, such as a hero, text, a gallery, or a donation embed.
+Pages are drafts until someone publishes them. The editor and the assistant change the same page model: a list of approved blocks, such as a hero, text, a gallery, or an embed (a donation form, a video, a map).
 
 The assistant does not write HTML or JavaScript. It assembles blocks the site already allows. Custom CSS on a section, when it is offered, needs an admin, the same as for a person: the assistant acts as the person it works for.
 
@@ -22,6 +22,6 @@ the middle and the type's **CSS** and **defaults** on the right. A button makes 
 
 Both are checked on save, and both are kept with each release, so a site rollback puts them back too.
 
-Donation forms from a provider you already use, such as Virtuous, stay embeds. To take a gift with your own Stripe account, add a Stripe donation section: it is only links to Payment Links you create. See [Take donations with Stripe Payment Links](/guide/stripe-donations). Skewstone does not take the payment itself.
+Donation forms, videos, maps and sign-up forms are embeds from a provider you already use, such as Virtuous, Vimeo or Mailchimp. A generic iframe can frame any https page whose host an admin has allowed under Settings, Security. To take a gift with your own Stripe account, add a Stripe donation section: it is only links to Payment Links you create. See [Take donations with Stripe Payment Links](/guide/stripe-donations). Skewstone does not take the payment itself.
 
 Next: [Review and publish](/guide/review-and-publish).

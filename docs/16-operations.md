@@ -53,12 +53,11 @@ Outbound email is needed for invites, password resets and approvals, so it is pa
 
 ## Backups and restore
 
-- **What:** the SQLite database (taken with SQLite's online backup API, safe while running), `media/originals`, and the site configuration. Renditions and releases are not backed up; they are rebuilt.
-- **The secret key is not in the backup.** It is backed up once, separately, at install (the installer prints instructions). See [15-security.md](15-security.md#secrets).
-- **When:** nightly as a `backup` job, kept 14 nightly and 8 weekly copies.
-- **Where:** off-site, to any S3-compatible bucket (for example Cloudflare R2 or Backblaze B2). Encrypted before upload.
-- **Restore:** stop the builder, then `npx tsx scripts/restore.ts --file path.sbk` (or `--name` to fetch from the configured store). The command restores the database and originals, remakes image renditions, and re-renders the whole site into a new release. Operators should do a test restore twice a year. The secret key must already be in the environment.
-- **On demand:** an operator or admin can start a backup with `POST /api/v1/backups`. `GET /api/v1/backups` lists recent jobs and stored archives.
+- **What:** the whole install, nightly: `install.db` (people, roles, the operator flag) and every site's database and media originals, into one folder per run with a manifest and SHA-256 checksums. Renditions and releases are rebuilt on restore. See [ADR 0028](decisions/0028-local-backups.md).
+- **Where:** a folder on the server (Settings › Backups; default `/opt/skewstone/backups`). Copy it off the box yourself. Kept: 14 daily and 8 weekly.
+- **Encryption:** optional, with a dedicated backup key shown once. The secret key is not in any backup; keep it separately ([15-security.md](15-security.md#secrets)).
+- **Status:** every run is `ok`, `failed` or `skipped` with the reason; admins and operators see a banner when a run fails.
+- **Restore:** [how-to/backup-and-restore.md](how-to/backup-and-restore.md). Do a test restore twice a year.
 - **Export** (Settings > Backups, for "own your site"): still to come. The backup archive is already enough to restore this install; a portable JSON export will follow.
 
 ## Monitoring
@@ -88,7 +87,7 @@ One install can hold several sites: a SQLite file per site plus one small shared
 - **Sites.** A platform operator creates a site from **Settings, Sites**, or with `POST /api/v1/sites` (`{ "name", "slug"? }`). Each new site gets `<data>/sites/<id>/` with its own `site.db`, media, releases and `current`, and the creator is its first admin. Someone who is not a member of a site gets a 404 there. Site #1 keeps its plain paths.
 - **Switcher.** Builder pages for another site are at `/s/<slug>/…`; the left rail has a site switcher for people in more than one site ([04-gui.md](04-gui.md#several-sites)).
 - **Invites.** On the first site, **Settings, Users** still sends the invite by email. On any other site, people live in `install.db`, and there is no per-site mail path yet: a brand-new person gets a one-time link (`/invite#token=…`), shown once to the admin who invited them, valid for 7 days, stored hashed; they set a name and password on that page. Someone who already has an account is given a membership and can sign in and open the site at once. Operators are made on the first site.
-- **Worker and backups.** The worker drains every active site, and one site failing does not stop the others. Backups of new sites go to `<SITEBUILDER_BACKUP_DIR>/<site id>/` (or the S3 prefix plus `/<site id>`); site #1 keeps its old location.
+- **Worker and backups.** The worker drains every active site, and one site failing does not stop the others. One install-wide backup covers every site (ADR 0028).
 - **Plugins** are installed per site, so two sites can run different versions of a plugin ([plugins.md](plugins.md)).
 - **AI tokens** belong to a person and belong to one site; a token used on another site gets `401` ([agent-gateway.md](agent-gateway.md#make-a-token)).
 - **Domains and the edge config.** `server/services/multisite/domains.ts` keeps each site's hostnames in `install.db` (built-in `<slug>.<root>`, custom domains `pending` until an operator confirms the DNS, one primary, the rest redirect). `npm run edge-config -- --install <install.db> --out <dir> --sites-root <dir>` writes `sites.conf`: one nginx server block per v2 site with live domains, a 301 for redirect domains, and an empty 404 `default_server` for unknown hosts. Once `<data>/edge` exists, the builder keeps that file in step with `install.db` (a couple of seconds after start, every 10 seconds, and straight after a site is created; it only rewrites the file when the text changes). Set `SITEBUILDER_EDGE_SYNC=0` to stop that. The nginx entrypoint reloads when the file or a site's live maps change, and only after `nginx -t` passes. The shipped nginx config still does not include the file until you add the include at go-live; site #1 keeps its `PUBLIC_HOST` block. There is no Domains screen yet.

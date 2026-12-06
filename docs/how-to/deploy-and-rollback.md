@@ -44,10 +44,9 @@ If the new version ran migrations, restore the database copy first (stop the bui
 Publishing makes a new release folder and flips the `current` symlink. An admin can switch back to any kept release
 in **Settings, Publishing** (the releases list). One page can go back to an earlier version from its history. See [08-hosting.md, Site rollback](../08-hosting.md#site-rollback).
 
-## Restore from a backup archive
+## Restore from a backup
 
-Stop the builder, then `npx tsx scripts/restore.ts --file path.sbk`. It restores the database and originals,
-rebuilds renditions and re-renders the site. See [16-operations.md, Backups and restore](../16-operations.md#backups-and-restore).
+See [backup-and-restore.md](backup-and-restore.md).
 
 ## Several installs on one host
 

@@ -138,7 +138,7 @@ describe('REST', () => {
 
     // The admin sees it, with the token's name, and can undo it in one step.
     const all = await admin.get('/agent/changes')
-    expect(all.body.changes[0]).toMatchObject({ id, tokenName: 'Claude, emergencies', status: 'published' })
+    expect(all.body.changes[0]).toMatchObject({ id, tokenName: 'Claude, emergencies (Admin)', status: 'published' })
     const undo = await admin.post(`/agent/changes/${id}/undo`, { reason: 'Claire wants it back' })
     expect(undo.status).toBe(200)
     expect(undo.body.published).toBe(true)

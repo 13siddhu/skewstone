@@ -5,6 +5,12 @@ Releases follow semantic versioning ([docs/16-operations.md](docs/16-operations.
 
 ## Unreleased
 
+- **Backups (ADR 0028):** one install-wide backup per night (install.db plus every site's database and media originals)
+  into a local folder with a manifest and SHA-256 checksums. Settings › Backups sets the folder, optional encryption
+  with a dedicated backup key (shown once), and lists every run as ok, failed or skipped; admins see a banner when a
+  run fails. `npm run backup -- run|status|verify|restore`. Restore checks the secret key and needs
+  `--backup-key-file` for encrypted backups. Removed: S3 upload, `.sbk` archives and `scripts/restore.ts`.
+
 - **Liquid Glass (ADR 0027):** an admin-only, per-site toggle (off by default) puts real refraction glass on Hero,
   VideoHero and CallToAction buttons and CardGrid cards. Per-type on/off and tint live in Sections; a section can opt
   out with `--sk-glass: off`. User CSS always wins. Off pages are byte-identical. No CSP change. Migration 0014 adds

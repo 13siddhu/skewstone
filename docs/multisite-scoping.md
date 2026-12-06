@@ -94,7 +94,7 @@ Decided 2 Dec 2026: plugins are unique to each site. There is no install-level s
 | `server/services/backup.ts` | Per-site backup: `sqliteOnlineBackup` of `site.db`, that site's media, destination path includes the site id. `ensureBackupScheduled` per site. Restore replaces one site. `install.db` gets its own small backup. |
 | `server/services/jobs.ts`, `02.worker.ts` | Per-site lanes. Poll sites with recent writes, plus a slow sweep. A failing site does not block others. |
 | `server/services/email.ts`, `gmail.ts`, `server/api/v1/settings/*` (mail, Google OAuth) | Install-level mailer. Site `mail.from` becomes reply-to or is dropped per open question 3. Google OAuth callback stays on the builder origin. |
-| `server/services/install.ts`, `scripts/install.ts`, `scripts/seed.ts`, `scripts/restore.ts`, `scripts/republish.ts` | Take a site (default: the only one). `seed` creates the install and site #1. `restore` is per site. New `scripts/site.ts`. |
+| `server/services/install.ts`, `scripts/install.ts`, `scripts/seed.ts`, `scripts/backup.ts`, `scripts/republish.ts` | Take a site (default: the only one). `seed` creates the install and site #1. `backup` is install-wide (ADR 0028). New `scripts/site.ts`. |
 | `server/services/agent/gateway.ts`, `docs/agent-gateway*.md`, `scripts/agent-docs.ts` and generated docs | Site in the path, token routing, alias for the legacy path. Regenerate agent docs and run `tests/agent-docs.test.ts`. |
 | `server/utils/rate-limit.ts` | Keys that mean a person (login, reset) stay install-wide. Keys that mean a site (agent auth) include the site. |
 | `app/**` | `/s/<slug>` mounting, site picker, install area. Spike first. |

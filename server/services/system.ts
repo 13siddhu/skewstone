@@ -1,5 +1,6 @@
 // System status for operators: version, disk, database, last publish, last backup, job queue.
 // See docs/16-operations.md#monitoring.
+import { maybeInstallOf } from './install-db'
 import { statfsSync, statSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { and, desc, eq, sql } from 'drizzle-orm'
@@ -53,7 +54,9 @@ export function systemStatus(ctx: ServiceCtx, paths: SystemPaths) {
     .limit(5)
     .all()
   const lastRelease = ctx.db.select({ id: releases.id, kind: releases.kind, state: releases.state, createdAt: releases.createdAt, finishedAt: releases.finishedAt }).from(releases).where(eq(releases.siteId, ctx.siteId)).orderBy(desc(releases.createdAt)).get()
-  const lastBackup = ctx.db.select({ finishedAt: jobs.finishedAt, state: jobs.state }).from(jobs).where(and(eq(jobs.siteId, ctx.siteId), eq(jobs.kind, 'backup'))).orderBy(desc(jobs.createdAt)).get()
+  // Backups are install-wide (ADR 0028): the last recorded run, ok, failed or skipped.
+  const install = maybeInstallOf(ctx)
+  const lastBackup = install ? ((install.prepare('SELECT finished_at AS finishedAt, state, reason FROM backup_runs ORDER BY started_at DESC LIMIT 1').get() as { finishedAt: string | null; state: string; reason: string | null } | undefined) ?? null) : null
   const memory = process.memoryUsage()
   return {
     version: paths.version,

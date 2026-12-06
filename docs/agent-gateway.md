@@ -222,7 +222,7 @@ Kept on purpose:
 - **Secrets are never returned.** `write_secret` and the alert signing secret are write-only. Alert addresses come back as the host only. The `agent.tool` audit event keeps the tool name and reason, never the input.
 - **No `create_token`.** A new token's secret would land in the model's transcript. A person makes tokens in Settings, Agents. A token can list, rename, narrow, pause and revoke other tokens.
 - **A token cannot change its own access, rules, limits, expiry or address list, or un-pause itself,** because that would undo the owner's deny rules. It can pause or revoke itself.
-- **Backup restore** stays the offline `npm run restore` step. `create_backup` and `list_backups` work.
+- **Backup restore** stays the offline `npm run backup -- restore` step. `create_backup` and `list_backups` work.
 - **Undoing someone else's change regardless of its rules** (`adminUndoChange`) stays a person's action. A token undoes its own changes with `undo_change`.
 - **Core rules that bind everyone**: only an operator grants the operator flag, demo-mode limits, and the last-admin rule.
 

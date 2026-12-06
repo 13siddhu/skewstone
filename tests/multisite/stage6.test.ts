@@ -1,6 +1,6 @@
 // Multisite stage 6 (ADR 0025): provisioning, one sign-in across sites, /api/v1/s/<slug> routing, tokens, the worker
-// across sites, separate release trees and per-site backups. Gates 3, 4, 6, 7, 9, 10 and 11 of docs/multisite-scoping.md.
-import { existsSync, readdirSync } from 'node:fs'
+// across sites and separate release trees (install-wide backups: tests/backup.test.ts). Gates 3, 4, 6, 7, 9, 10 and 11 of docs/multisite-scoping.md.
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { createEvent, type H3Event } from 'h3'
@@ -8,7 +8,6 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { loadMigrationsFromDir } from '../../server/db/migrations-fs'
 import { revokeAllSessions } from '../../server/services/auth'
 import { authenticateAgent, createAgentToken, setAgentsPaused } from '../../server/services/agent/tokens'
-import { applyRestoredFiles, createBackupArchive, decryptBackupArchive, resolveBackupStore } from '../../server/services/backup'
 import { enqueueJob, type JobHandlers } from '../../server/services/jobs'
 import { checkInstallLogin, createInstallSession, installSessionIdentity } from '../../server/services/multisite/install-sessions'
 import { linkInstall } from '../../server/services/install-db'
@@ -23,7 +22,7 @@ import { createFileReleaseWriter, readCurrentReleaseId } from '../../server/serv
 import { SitePool } from '../../server/services/site-pool'
 import { SiteRuntime } from '../../server/services/site-runtime'
 import { createSite } from '../../server/services/site'
-import { mediaDir, setDbHandle } from '../../server/utils/state'
+import { setDbHandle } from '../../server/utils/state'
 import { createDefaultRegistry } from '../../shared/blocks/registry'
 import { PASSWORD, singleSiteFixture, type SiteFixture } from './fixture'
 
@@ -171,7 +170,7 @@ describe('tokens (gate 7)', () => {
   })
 })
 
-describe('worker, releases and backups (gates 6, 9 and 10)', () => {
+describe('worker and releases (gates 6, 9 and 10)', () => {
   it('jobs for two sites both drain, and one site failing does not stop the other', async () => {
     const a = provision('alpha')
     const c = provision('gamma')
@@ -206,33 +205,6 @@ describe('worker, releases and backups (gates 6, 9 and 10)', () => {
     expect(existsSync(join(f.dir, 'current'))).toBe(false)
   })
 
-  it('each site backs up to its own folder; restoring one leaves the other untouched', async () => {
-    const key = Buffer.alloc(32, 7)
-    process.env.SITEBUILDER_SECRET_KEY = key.toString('base64')
-    const backupDir = join(f.dir, 'backups')
-    const out = ['alpha', 'gamma'].map((slug) => {
-      const { siteId } = provision(slug)
-      return pool.get({ id: siteId, slug, storageRef: 'v2', status: 'active' })
-    })
-    const [a, c] = out as [SiteRuntime, SiteRuntime]
-    expect(mediaDir(a.ctx())).toBe(a.paths.media)
-    const archive = await createBackupArchive(a.ctx(), { mediaDir: a.paths.media })
-    const storeA = resolveBackupStore({ SITEBUILDER_BACKUP_DIR: backupDir }, a.siteId)!
-    await storeA.put('a.sbk', archive.bytes)
-    expect(readdirSync(join(backupDir, a.siteId))).toEqual(['a.sbk'])
-    expect(existsSync(join(backupDir, c.siteId))).toBe(false)
-    expect(resolveBackupStore({ SITEBUILDER_BACKUP_DIR: backupDir })!.location).toBe(backupDir)
-
-    a.handle.sqlite.prepare("UPDATE sites SET name = 'Changed'").run()
-    const cBefore = c.handle.sqlite.prepare('SELECT name FROM sites').pluck().get()
-    pool.close(a.siteId)
-    const opened = decryptBackupArchive(archive.bytes, key)
-    applyRestoredFiles(opened.extractDir, { dbPath: a.paths.db, mediaDir: a.paths.media })
-    opened.cleanup()
-    const reopened = pool.get({ id: a.siteId, slug: 'alpha', storageRef: 'v2', status: 'active' })
-    expect(reopened.handle.sqlite.prepare('SELECT name FROM sites').pluck().get()).toBe('Site alpha')
-    expect(c.handle.sqlite.prepare('SELECT name FROM sites').pluck().get()).toBe(cBefore)
-  })
 })
 
 describe('site pool', () => {

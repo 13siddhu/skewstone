@@ -36,9 +36,9 @@ export default defineNitroPlugin((nitro) => {
             const handlers = buildHandlers()
             const ctx = useServiceCtx()
             while (await runJobsOnce(ctx, handlers)) {}
-            // A whole-install sandbox (stage 8): drain its other sites too. Backups stay off on the demo.
+            // A whole-install sandbox (stage 8): drain its other sites too. Backups are off on the demo.
             const ms = ensureSandboxMultisite(sandbox)
-            if (ms) await drainOtherSites(ms, sandboxHandlers(sandbox.id), { backups: false })
+            if (ms) await drainOtherSites(ms, sandboxHandlers(sandbox.id))
           })
         }
       } catch (error) {
@@ -62,6 +62,7 @@ export default defineNitroPlugin((nitro) => {
       if (!runtime) throw new Error('This builder has not been set up yet.')
       const ctx = runtime.ctx()
       handlers ??= buildHandlers(runtime)
+      // One install-wide backup a day, queued on site #1 (ADR 0028).
       ensureBackupScheduled(ctx)
       while (await runJobsOnce(ctx, handlers)) {}
       // Multisite stage 6: drain every other active site too. One site's failure never stops the others.

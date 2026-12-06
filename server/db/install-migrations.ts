@@ -121,4 +121,24 @@ CREATE TABLE schema_versions (
 );
 `,
   },
+  {
+    // Install-wide backups (ADR 0028): one row per run, ok, failed or skipped, with the reason.
+    name: '0001_backup_runs.sql',
+    sql: `
+CREATE TABLE backup_runs (
+  id text PRIMARY KEY NOT NULL,
+  started_at text NOT NULL,
+  finished_at text,
+  state text NOT NULL CHECK (state IN ('running', 'ok', 'failed', 'skipped')),
+  reason text,
+  path text,
+  bytes integer,
+  files integer,
+  encrypted integer NOT NULL DEFAULT 0,
+  trigger text NOT NULL
+);
+--> statement-breakpoint
+CREATE INDEX backup_runs_started ON backup_runs (started_at);
+`,
+  },
 ]

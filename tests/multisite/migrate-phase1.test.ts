@@ -32,11 +32,11 @@ const NOW = () => new Date('2026-12-02T10:00:00Z')
 const rows = (db: Database.Database, sql: string, ...args: unknown[]) => db.prepare(sql).all(...args) as Record<string, any>[]
 
 describe('phase 1: install.db from a single-site database', () => {
-  it('creates install.db with the tables the ADR lists', () => {
+  it('creates install.db with the tables the ADRs list (0021, and backup_runs from 0028)', () => {
     const f = fixture()
     const db = install(f)
     const tables = rows(db, "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name <> '__migrations' ORDER BY name").map((r) => r.name)
-    expect(tables).toEqual(['audit_events', 'auth_tokens', 'domains', 'identities', 'install_settings', 'memberships', 'schema_versions', 'sessions', 'sites', 'slug_tombstones', 'trusted_keys'])
+    expect(tables).toEqual(['audit_events', 'auth_tokens', 'backup_runs', 'domains', 'identities', 'install_settings', 'memberships', 'schema_versions', 'sessions', 'sites', 'slug_tombstones', 'trusted_keys'])
   })
 
   it('copies every person into identities with the same id, a lowercase email and the password hash', () => {

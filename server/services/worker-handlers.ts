@@ -1,5 +1,5 @@
 // Job handlers for one site, and the multisite drain across sites (ADR 0009, ADR 0025 stage 6). Used by the worker plugin.
-import { createBackupHandler, ensureBackupScheduled, resolveBackupStore } from './backup'
+import { createBackupHandler } from './backup'
 import { createPurgeCacheHandler } from './cloudflare'
 import { createWebhookHandler } from './agent/webhook'
 import { createMediaImportHandler } from './agent/media'
@@ -12,10 +12,11 @@ import type { Multisite } from './multisite/state'
 import { activeSites } from './site-pool'
 import type { SiteRuntime } from './site-runtime'
 import { mediaDir, siteRoot } from '../utils/state'
+import { appVersion, backupScope } from '../utils/backup-scope'
 
 const skipped = (what: string) => ({ run: () => ({ skipped: `${what} is not built yet` }) })
 
-export function buildHandlers(runtime?: SiteRuntime, perSiteBackups = false): JobHandlers {
+export function buildHandlers(runtime?: SiteRuntime): JobHandlers {
   const root = runtime?.paths.root ?? siteRoot()
   const media = runtime ? () => runtime.paths.media : mediaDir
   return {
@@ -31,21 +32,21 @@ export function buildHandlers(runtime?: SiteRuntime, perSiteBackups = false): Jo
   media_renditions: createMediaRenditionsHandler(media()),
   run_checks: skipped('Rendered-page checks'),
   render_preview: skipped('Preview rendering'),
-  backup: createBackupHandler({ mediaDir: media, getStore: () => resolveBackupStore(process.env, perSiteBackups ? runtime!.siteId : undefined) }),
+  // Install-wide: runs on site #1 only; on other sites a stray backup job is a no-op.
+  backup: createBackupHandler({ legacy: () => backupScope()?.legacy ?? null, dataRoot: () => backupScope()?.dataRoot ?? '', appVersion }),
   bin_cleanup: skipped('Bin clean-up'),
   }
 }
 
 /** Run queued jobs for every active v2 site. Exported for tests. */
-export async function drainOtherSites(ms: Multisite, cache: Map<string, JobHandlers>, opts: { backups?: boolean } = {}): Promise<void> {
+export async function drainOtherSites(ms: Multisite, cache: Map<string, JobHandlers>): Promise<void> {
   for (const site of activeSites(ms.install)) {
     if (site.storageRef === 'legacy') continue
     try {
       const rt = ms.pool.get(site)
       let h = cache.get(site.id)
-      if (!h) cache.set(site.id, (h = buildHandlers(rt, true)))
+      if (!h) cache.set(site.id, (h = buildHandlers(rt)))
       const ctx = rt.ctx()
-      if (opts.backups !== false) ensureBackupScheduled(ctx)
       while (await runJobsOnce(ctx, h)) {}
     } catch (error) {
       console.error(JSON.stringify({ level: 'error', msg: 'worker', siteId: site.id, error: String(error) }))

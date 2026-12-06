@@ -4,7 +4,7 @@
 // can close an area to a token (callOperation checks `manageDenial`). Secrets are write-only: nothing here returns one.
 //
 // Not here, on purpose: creating an agent token (its secret would be shown to the model), and restoring a backup
-// (that is an offline command-line step for people too: `npm run restore`).
+// (that is an offline command-line step for people too: `npm run backup -- restore`).
 import { z } from 'zod'
 import { ROLES_WITH_NONE, can, type Action } from '../../../shared/roles'
 import type { ManageAction } from '../../../shared/agent/rules'
@@ -16,9 +16,8 @@ import { AppError, forbidden } from '../errors'
 import type { ServiceCtx } from '../context'
 import { getSettings, updateSettings } from '../settings'
 import { getSoul, saveSoul } from '../soul'
-import { writeSecret, listUsers, inviteAndNotify, listAudit, jobStatus, listBackups } from '../site-admin'
+import { writeSecret, listUsers, inviteAndNotify, listAudit, jobStatus, listBackups, startBackup } from '../site-admin'
 import { updateUser } from '../users'
-import { requestBackup } from '../backup'
 import { listAgentTokens, revokeAgentToken, setAgentsPaused, updateAgentToken } from './tokens'
 import { setWebhook, webhookView } from './webhook'
 import { editBrand, getBrand, listBrandVersions } from '../brand'
@@ -728,13 +727,13 @@ export const ADMIN_OPERATIONS: Operation[] = [
   m({
     name: 'list_backups', action: 'manage_backups', read: true, path: '/manage/backups', input: none,
     run: (ctx, agent) => listBackups(ctx, actorOf(agent)),
-    summary: 'List backup jobs and the stored backup files.', what: 'Returns recent backup jobs and the files in the backup store, newest first.', use: 'The person asks when the last backup ran.', not: 'You want to restore one: restoring is an offline command (npm run restore) for people too.',
-    returns: '`jobs`, `store`.', example: {},
+    summary: 'Backup settings, recent backup runs and the stored backup folders.', what: 'Returns the backup folder and encryption setting, the last runs (ok, failed or skipped, with the reason) and the backup folders on disk, newest first.', use: 'The person asks when the last backup ran or whether it worked.', not: 'You want to restore one: restoring is an offline command (npm run backup -- restore) for people too.',
+    returns: '`settings`, `runs`, `banner`, `stored`.', example: {},
   }),
   m({
     name: 'create_backup', action: 'manage_backups', path: '/manage/backups/create', input: withReason,
-    run: (ctx, agent) => requestBackup(ctx, actorOf(agent)),
-    summary: 'Start a backup now.', what: 'Queues a backup job; use get_job to follow it.', use: 'The person asked for a backup before a risky change.', not: 'A backup just ran (list_backups).', effect: 'Queues an encrypted backup. Nothing on the site changes.', returns: '`jobId`.', example: { reason: 'The owner wants a backup before the rebrand.' },
+    run: (ctx, agent) => startBackup(ctx, actorOf(agent)),
+    summary: 'Start a backup now.', what: 'Queues a backup job; use get_job to follow it.', use: 'The person asked for a backup before a risky change.', not: 'A backup just ran (list_backups).', effect: 'Queues an install-wide backup to the backup folder (encrypted if that is turned on). Nothing on the site changes.', returns: '`jobId`.', example: { reason: 'The owner wants a backup before the rebrand.' },
   }),
   m({
     name: 'get_job', action: 'manage_backups', read: true, path: '/manage/job', input: I.jobId,

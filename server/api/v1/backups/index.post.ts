@@ -1,7 +1,4 @@
-import { requestBackup } from '../../../services/backup'
-import { defineApi, requireCan } from '../../../utils/api'
+import { startBackup } from '../../../services/site-admin'
+import { defineApi, requireActor } from '../../../utils/api'
 
-export default defineApi((event, ctx) => {
-  const actor = requireCan(event, 'backups.manage')
-  return requestBackup(ctx, actor)
-})
+export default defineApi((event, ctx) => startBackup(ctx, requireActor(event)))

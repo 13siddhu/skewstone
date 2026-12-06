@@ -6,6 +6,7 @@ import { can } from '../../shared/roles'
 import { componentCss, isComponentType } from '../../shared/css/component'
 import { COMPONENT_CSS_MAX_BYTES, CssRejected, cssIssueMessage } from '../../shared/css/sanitize'
 import { zodIssues } from '../../shared/issues'
+import { cleanComponentGlass, componentGlassSchema, GLASS_TYPES, isGlassType, type ComponentGlass, type GlassKind } from '../../shared/glass'
 import { componentSettings, type ReleaseManifest } from '../db/schema'
 import { inTx, iso, type ActingAs, type ServiceCtx } from './context'
 import { audit } from './audit'
@@ -22,6 +23,9 @@ export interface ComponentItem {
   defaults: Record<string, unknown>
   /** The type's own sample props: what a new section starts with before the site's defaults. */
   sample: Record<string, unknown>
+  /** Liquid Glass (ADR 0027): set for the hookable types only. `glass` is null when on with the theme's colour. */
+  glassKind?: GlassKind
+  glass?: ComponentGlass | null
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value)
@@ -40,6 +44,10 @@ export function listComponents(ctx: ServiceCtx, actor: ActingAs): ComponentItem[
       const row = saved.get(def.type)
       const item: ComponentItem = { type: def.type, label: def.label, category: def.category, css: row?.css ?? '', defaults: isRecord(row?.defaults) ? row.defaults : {}, sample: def.sample as Record<string, unknown> }
       if (def.plugin) item.plugin = def.plugin.id
+      if (isGlassType(def.type)) {
+        item.glassKind = GLASS_TYPES[def.type]
+        item.glass = cleanComponentGlass(row?.glass)
+      }
       return item
     })
     .sort((a, b) => Number(!!a.plugin) - Number(!!b.plugin) || a.category.localeCompare(b.category) || a.label.localeCompare(b.label))
@@ -79,21 +87,50 @@ export function checkComponentDefaults(ctx: ServiceCtx, type: string, defaults: 
 }
 
 /** Save a type's CSS and/or defaults. CSS changes re-render the live site; defaults only affect new sections. */
-export function saveComponentSettings(ctx: ServiceCtx, actor: ActingAs, type: string, input: { css?: string; defaults?: Record<string, unknown> }) {
+export function saveComponentSettings(ctx: ServiceCtx, actor: ActingAs, type: string, input: { css?: string; defaults?: Record<string, unknown>; glass?: ComponentGlass | null }) {
   if (!can(actor, 'template.edit')) throw forbidden()
   if (!isComponentType(type) || !ctx.registry.has(type)) throw notFound('That section type')
   const where = and(eq(componentSettings.siteId, ctx.siteId), eq(componentSettings.type, type))
   const existing = ctx.db.select().from(componentSettings).where(where).get()
   const css = input.css === undefined ? (existing?.css ?? '') : checkComponentCss(type, input.css)
   const defaults = input.defaults === undefined ? (isRecord(existing?.defaults) ? existing.defaults : {}) : checkComponentDefaults(ctx, type, input.defaults)
+  const before = cleanComponentGlass(existing?.glass)
+  const glass = input.glass === undefined ? before : checkComponentGlass(type, input.glass)
+  const glassChanged = JSON.stringify(before) !== JSON.stringify(glass)
+  // Turning glass on, off or retinting it is an admin's call (Spencer, 6 Dec 2026), like the site toggle.
+  if (glassChanged && !can(actor, 'glass.manage')) throw forbidden('Only an admin can change Liquid Glass.')
   const cssChanged = (existing?.css ?? '') !== css
   inTx(ctx, () => {
-    if (existing) ctx.db.update(componentSettings).set({ css: css || null, defaults, updatedAt: iso(ctx), updatedBy: actor.id }).where(where).run()
-    else ctx.db.insert(componentSettings).values({ siteId: ctx.siteId, type, css: css || null, defaults, updatedAt: iso(ctx), updatedBy: actor.id }).run()
-    audit(ctx, actor, 'component.saved', { type: 'component', id: type }, { cssBytes: Buffer.byteLength(css, 'utf8'), defaults: Object.keys(defaults) })
+    if (existing) ctx.db.update(componentSettings).set({ css: css || null, defaults, glass, updatedAt: iso(ctx), updatedBy: actor.id }).where(where).run()
+    else ctx.db.insert(componentSettings).values({ siteId: ctx.siteId, type, css: css || null, defaults, glass, updatedAt: iso(ctx), updatedBy: actor.id }).run()
+    audit(ctx, actor, 'component.saved', { type: 'component', id: type }, { cssBytes: Buffer.byteLength(css, 'utf8'), defaults: Object.keys(defaults), ...(glassChanged ? { glass } : {}) })
   })
-  const rebuilding = cssChanged ? queueComponentRebuild(ctx, actor) : false
-  return { type, css, defaults, rebuilding }
+  const rebuilding = cssChanged || glassChanged ? queueComponentRebuild(ctx, actor) : false
+  const out: { type: string; css: string; defaults: Record<string, unknown>; rebuilding: boolean; glass?: ComponentGlass | null } = { type, css, defaults, rebuilding }
+  if (isGlassType(type)) out.glass = glass
+  return out
+}
+
+/** Glass settings for a type: only the hookable ones, checked and normalised (defaults dropped). */
+export function checkComponentGlass(type: string, value: unknown): ComponentGlass | null {
+  if (value === null) return null
+  if (!isGlassType(type)) throw new AppError('validation_failed', 'Liquid Glass is not available for this section type.', [{ path: 'glass', message: 'Not available for this section type.' }])
+  const parsed = componentGlassSchema.safeParse(value)
+  if (!parsed.success) {
+    const issues = zodIssues(parsed.error, 'glass')
+    throw new AppError('validation_failed', issues[0]?.message ?? 'These glass settings are not valid.', issues)
+  }
+  return cleanComponentGlass(parsed.data)
+}
+
+/** type -> glass settings, set ones only. What a release pins and renders with. */
+export function readComponentGlass(ctx: ServiceCtx): Record<string, ComponentGlass> {
+  const out: Record<string, ComponentGlass> = {}
+  for (const row of rows(ctx).sort((a, b) => a.type.localeCompare(b.type))) {
+    const glass = isGlassType(row.type) ? cleanComponentGlass(row.glass) : null
+    if (glass) out[row.type] = glass
+  }
+  return out
 }
 
 /** One queued re-render is enough: the job reads the latest CSS when it runs. */
@@ -128,10 +165,30 @@ export function stampComponentCss(ctx: ServiceCtx, manifest: ReleaseManifest): b
   const next = readComponentCss(ctx)
   const prev = manifest.componentCss
   manifest.componentCss = next
-  return prev !== undefined && JSON.stringify(prev) !== JSON.stringify(next)
+  const cssChanged = prev !== undefined && JSON.stringify(prev) !== JSON.stringify(next)
+  // Glass per type (ADR 0027): pinned only once set, so releases of sites that never use it are unchanged.
+  const glass = readComponentGlass(ctx)
+  const prevGlass = manifest.componentGlass ?? {}
+  if (Object.keys(glass).length) manifest.componentGlass = glass
+  else delete manifest.componentGlass
+  return cssChanged || JSON.stringify(prevGlass) !== JSON.stringify(glass)
 }
 
 /** Put the CSS back to a release's pin (the pin lists every type that had CSS). Defaults are left alone. In a transaction. */
+/** Put the per-type glass back to a release's pin (missing pin: none set). In a transaction. */
+export function restoreComponentGlass(ctx: ServiceCtx, actor: ActingAs, pin: Record<string, ComponentGlass>): void {
+  const saved = new Map(rows(ctx).map((row) => [row.type, row]))
+  for (const [type, row] of saved) {
+    const want = isGlassType(type) ? cleanComponentGlass(pin[type]) : null
+    if (JSON.stringify(cleanComponentGlass(row.glass)) === JSON.stringify(want)) continue
+    ctx.db.update(componentSettings).set({ glass: want, updatedAt: iso(ctx), updatedBy: actor.id }).where(and(eq(componentSettings.siteId, ctx.siteId), eq(componentSettings.type, type))).run()
+  }
+  for (const [type, glass] of Object.entries(pin)) {
+    if (saved.has(type) || !isGlassType(type)) continue
+    ctx.db.insert(componentSettings).values({ siteId: ctx.siteId, type, css: null, defaults: {}, glass: cleanComponentGlass(glass), updatedAt: iso(ctx), updatedBy: actor.id }).run()
+  }
+}
+
 export function restoreComponentCss(ctx: ServiceCtx, actor: ActingAs, pin: Record<string, string>): void {
   const saved = new Map(rows(ctx).map((row) => [row.type, row]))
   for (const [type, row] of saved) {

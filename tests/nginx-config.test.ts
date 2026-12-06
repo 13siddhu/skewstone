@@ -68,7 +68,7 @@ describe('nginx config', () => {
       expect(matches, `location = ${path}`).toHaveLength(1)
       return matches[0]![1]!
     }
-    for (const path of ['/embed.js', '/header.js', '/hero.js', '/thermometer.js']) {
+    for (const path of ['/embed.js', '/header.js', '/hero.js', '/thermometer.js', '/glass.js', '/glass-engine.js', '/glass.css']) {
       const body = block(path)
       expect(body).toContain('add_header Cache-Tag $cache_tags always;')
       expect(body).toContain('add_header Cache-Control "public, max-age=300, s-maxage=3600" always;')
@@ -114,7 +114,7 @@ describe('nginx config', () => {
       }
       throw new Error(`unclosed ${marker}`)
     }
-    const scripts = ['location = /embed.js {', 'location = /header.js {', 'location = /hero.js {', 'location = /thermometer.js {', 'location = /analytics.js {']
+    const scripts = ['location = /embed.js {', 'location = /header.js {', 'location = /hero.js {', 'location = /thermometer.js {', 'location = /glass.js {', 'location = /glass-engine.js {', 'location = /glass.css {', 'location = /analytics.js {']
     const media = ['location ~* ^/media/(.+\\.svg)$ {', 'location /media/ {']
     for (const marker of [...scripts, ...media]) {
       const body = locationBody(marker)

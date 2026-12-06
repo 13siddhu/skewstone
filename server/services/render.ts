@@ -10,6 +10,7 @@ import { renderToString } from 'vue/server-renderer'
 import { sanitizeBadgeHtml } from '../../shared/badge-html'
 import { COMPONENT_CSS_PAGE_MAX_BYTES, CssRejected, PLUGIN_CSS_PAGE_MAX_BYTES, sanitizeCss, STYLE_MAX_BYTES } from '../../shared/css/sanitize'
 import { componentCss as componentCssFor } from '../../shared/css/component'
+import { GLASS_HOOK_CLASS, GLASS_STEP_ASIDE_CSS, GLASS_TYPES, isGlassType, type ComponentGlass, type GlassRenderConfig } from '../../shared/glass'
 import { formatMoney, hasEnded, progressPercent, endOfUtcDay } from '../../shared/amounts'
 import {
   ENDED_TEXT,
@@ -171,6 +172,8 @@ export interface SiteRenderContext {
   pluginBlocks?: Record<string, PluginBlockRuntime>
   /** The site's CSS per section type (component_settings): the release's pin, or the saved CSS in a preview. */
   componentCss?: Record<string, string>
+  /** Liquid Glass (ADR 0027): the site toggle and per-type settings. Missing or disabled: no hooks, byte-identical. */
+  glass?: GlassRenderConfig
 }
 
 interface Collector {
@@ -189,6 +192,8 @@ interface Collector {
   needsHeaderJs: boolean
   needsHeroJs: boolean
   needsThermometerJs: boolean
+  /** A section got a data-glass hook: glass.js and the step-aside rules go on this page. */
+  needsGlassJs: boolean
   /** Photos drawn with a focal point: class name to object-position, emitted into the page sheet. */
   focal: Map<string, string>
   /** Clock for server-rendered countdowns. Publish uses the real time. Goldens pass a fixed instant. */
@@ -199,7 +204,7 @@ interface Collector {
 }
 
 function newCollector(site: SiteRenderContext, now = new Date()): Collector {
-  return { media: new Set(), links: new Set(), linkedPageIds: new Set(), siteParts: new Set(), scriptSrcs: new Set(), styleSrcs: new Set(), frameSrcs: new Set(), imgSrcs: new Set(), fontSrcs: new Set(), connectSrcs: new Set(), needsEmbedJs: false, needsVirtuousEmbed: false, needsHeaderJs: false, needsHeroJs: false, needsThermometerJs: false, focal: new Map(), now, pageIdByPath: pageIdByPath(site.pagesById), origin: site.origin, aliases: site.pathAliases ?? new Map() }
+  return { media: new Set(), links: new Set(), linkedPageIds: new Set(), siteParts: new Set(), scriptSrcs: new Set(), styleSrcs: new Set(), frameSrcs: new Set(), imgSrcs: new Set(), fontSrcs: new Set(), connectSrcs: new Set(), needsEmbedJs: false, needsVirtuousEmbed: false, needsHeaderJs: false, needsHeroJs: false, needsThermometerJs: false, needsGlassJs: false, focal: new Map(), now, pageIdByPath: pageIdByPath(site.pagesById), origin: site.origin, aliases: site.pathAliases ?? new Map() }
 }
 
 /** Record an internal target and return the href that should be written (the live path, if known). */
@@ -408,9 +413,41 @@ function emitSiteCss(brand: SiteRenderContext['brand']): string {
   return sanitizeCss(css, { scope: 'site', mode: 'emit' })
 }
 
-/** The data-sb-type hook on a core section, added only when the site has CSS for its type (byte-identical otherwise). */
+/** The type's glass settings when glass draws on it: the site toggle is on, the type is hookable and not off. */
+function activeGlass(site: SiteRenderContext, type: string): ComponentGlass | null {
+  if (!site.glass?.enabled || !isGlassType(type)) return null
+  const settings = site.glass.types[type] ?? {}
+  return settings.off ? null : settings
+}
+
+/** data-glass on the type's hook elements (ADR 0027). Only when glass is active, so other pages stay byte-identical. */
+function withGlass(block: StoredBlock, site: SiteRenderContext, bag: Collector, vnode: VNode): VNode {
+  if (!vnode || !activeGlass(site, block.type)) return vnode
+  const kind = GLASS_TYPES[block.type as keyof typeof GLASS_TYPES]
+  const token = GLASS_HOOK_CLASS[kind]
+  const visit = (node: unknown) => {
+    if (!node || typeof node !== 'object') return
+    if (Array.isArray(node)) return node.forEach(visit)
+    const v = node as VNode
+    if (typeof v.type === 'string') {
+      const cls = typeof v.props?.class === 'string' ? v.props.class.split(/\s+/) : []
+      // The film play button is a control over the photo, not a call to action.
+      if (cls.includes(token) && !cls.includes('btn-film')) {
+        v.props = { ...v.props, 'data-glass': kind }
+        bag.needsGlassJs = true
+        // No glass inside glass: a card's own button stays the theme's.
+        if (kind === 'card') return
+      }
+    }
+    if (Array.isArray(v.children)) v.children.forEach(visit)
+  }
+  visit(vnode)
+  return vnode
+}
+
+/** The data-sb-type hook on a core section, added only when the site has CSS or a glass tint for its type (byte-identical otherwise). */
 function withTypeCss(block: StoredBlock, site: SiteRenderContext, vnode: VNode): VNode {
-  if (block.type.includes('/') || !authoredCss(site.componentCss?.[block.type])) return vnode
+  if (block.type.includes('/') || (!authoredCss(site.componentCss?.[block.type]) && !activeGlass(site, block.type)?.tint)) return vnode
   const attrs = { 'data-sb-type': block.type }
   if (vnode && typeof vnode.type === 'string') return cloneVNode(vnode, attrs)
   return h('div', attrs, [vnode])
@@ -418,15 +455,19 @@ function withTypeCss(block: StoredBlock, site: SiteRenderContext, vnode: VNode):
 
 /** Each section type on the page once: the site's CSS for it, scoped to that type. */
 function emitComponentCss(doc: PageDoc, site: SiteRenderContext): string {
-  if (!site.componentCss) return ''
+  if (!site.componentCss && !site.glass?.enabled) return ''
   let css = ''
+  let tints = ''
   for (const type of new Set(doc.blocks.map((block) => block.type))) {
-    const text = authoredCss(site.componentCss[type])
+    // The type's glass tint comes first, so the type's own CSS (and a section's) can override --sk-glass-tint.
+    const tint = activeGlass(site, type)?.tint
+    if (tint && /^#[0-9a-f]{6}$/i.test(tint)) tints += `[data-sb-type="${type}"]{--sk-glass-tint:${tint}}`
+    const text = authoredCss(site.componentCss?.[type])
     if (!text || (type.includes('/') && !pluginBlockRuntime(site, type))) continue
     css += componentCssFor(type, text, 'emit')
   }
   if (Buffer.byteLength(css, 'utf8') > COMPONENT_CSS_PAGE_MAX_BYTES) throw new CssRejected(1, 1, "This page's section-type CSS is over the limit.")
-  return css
+  return tints + css
 }
 
 /** The attribute is added only when this section has CSS, so pages without it stay byte-identical. */
@@ -1683,7 +1724,7 @@ function renderShell(doc: PageDoc, site: SiteRenderContext, bag: Collector): VNo
       const drawn = () => renderBlock(block as StoredBlock, site, bag, eager, reserve)
       const vnode = site.preview ? previewBlock(block as StoredBlock, () => drawn() ?? missingPluginNote()) : drawn()
       if (!vnode) return null
-      return withSectionCss(block as StoredBlock, withTypeCss(block as StoredBlock, site, vnode))
+      return withSectionCss(block as StoredBlock, withTypeCss(block as StoredBlock, site, withGlass(block as StoredBlock, site, bag, vnode)))
     }),
   )
   const framed = seeThrough ? h('div', { class: 'over-frame' }, [headerNode, mainNode]) : [headerNode, mainNode]
@@ -2000,7 +2041,7 @@ export async function renderPageHtml(input: {
   )
   const body = await renderToString(app)
   // Built after the body so the photos actually drawn decide the focal-point rules.
-  const css = (site.themeCss ?? THEME_CSS) + shellOptionCss(site) + carouselCss + videoHeroCss + thermometerCss + pickerCss + donateCss + rhythmCss + emitThemeCss(site.brand) + heroSizeCss + emitSiteCss(site.brand) + pluginCss + doc.blocks.map((block) => emitSectionCss(block as StoredBlock, site)).join('') + focalCss(bag)
+  const css = (site.themeCss ?? THEME_CSS) + shellOptionCss(site) + carouselCss + videoHeroCss + thermometerCss + pickerCss + donateCss + rhythmCss + emitThemeCss(site.brand) + (bag.needsGlassJs ? GLASS_STEP_ASIDE_CSS : '') + heroSizeCss + emitSiteCss(site.brand) + pluginCss + doc.blocks.map((block) => emitSectionCss(block as StoredBlock, site)).join('') + focalCss(bag)
   if (css.toLowerCase().includes('</')) throw new CssRejected(1, 1, 'The generated CSS was rejected.')
   if (Buffer.byteLength(css, 'utf8') > STYLE_MAX_BYTES) throw new CssRejected(1, 1, `This page CSS is over the ${STYLE_MAX_BYTES.toLocaleString('en-GB')} byte limit.`)
   const csp = buildCsp(bag, site.tracking, css)
@@ -2038,7 +2079,7 @@ export async function renderPageHtml(input: {
 <body>
   ${body}
   ${bag.needsEmbedJs ? '<script type="module" src="/embed.js"></script>' : ''}
-  ${analytics ? '<script src="/analytics.js" defer></script>' : ''}${bag.needsHeaderJs ? '\n  <script src="/header.js" defer></script>' : ''}${bag.needsHeroJs ? '\n  <script src="/hero.js" defer></script>' : ''}${bag.needsThermometerJs ? '\n  <script src="/thermometer.js" defer></script>' : ''}
+  ${analytics ? '<script src="/analytics.js" defer></script>' : ''}${bag.needsHeaderJs ? '\n  <script src="/header.js" defer></script>' : ''}${bag.needsHeroJs ? '\n  <script src="/hero.js" defer></script>' : ''}${bag.needsThermometerJs ? '\n  <script src="/thermometer.js" defer></script>' : ''}${bag.needsGlassJs ? '\n  <script type="module" src="/glass.js"></script>' : ''}
 </body>
 </html>
 `
@@ -2177,7 +2218,14 @@ export function loadSiteRenderContext(ctx: ServiceCtx, manifest: ReleaseManifest
     embeds: embedCatalog,
     pluginBlocks: pluginRuntimesFor(ctx.siteId),
     componentCss: manifest.componentCss ?? {},
+    glass: glassRenderConfig(settings.glass?.enabled === true, manifest.componentGlass ?? {}),
   }
+}
+
+/** The kill switch (ADR 0027): SITEBUILDER_GLASS=off renders no hooks for any site at the next rebuild. */
+export function glassRenderConfig(enabled: boolean, types: Record<string, ComponentGlass>): GlassRenderConfig | undefined {
+  if (!enabled || process.env.SITEBUILDER_GLASS === 'off') return undefined
+  return { enabled: true, types }
 }
 
 function loadPart<T>(ctx: ServiceCtx, manifest: ReleaseManifest, kind: SitePartKind): { id: string; doc: T } | null {

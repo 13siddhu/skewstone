@@ -1,0 +1,6 @@
+/* glass.css (ADR 0027): loaded by glass.js only when the engine starts. Everything is in one layer, so any
+   unlayered rule (the theme, the site CSS, a section type's CSS, a section's CSS) beats it. No !important. */
+@layer sk-glass {
+  :where([data-glass-on]) { position: relative; isolation: isolate; }
+  :where([data-glass]) { -webkit-tap-highlight-color: transparent; }
+}

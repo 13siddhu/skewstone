@@ -65,8 +65,8 @@ In the spirit of doing one thing well, the list is deliberately lean. Anything t
 | Feature | Description | Priority | Where in the GUI |
 | --- | --- | --- | --- |
 | Sign in | Email and password with strong hashing, or magic link | must | Sign-in screen |
-| Second factor | Cloudflare Access in front of the builder (required, ADR 0007) gives an email code or Google or Microsoft sign-in | must | Set up at install |
-| In-app TOTP | TOTP inside the builder as well | later | User menu > Security |
+| Second factor | Cloudflare Access in front of the builder is recommended, not required (ADR 0007). It gives an email code or Google or Microsoft sign-in when it is in front | must | Set up at install |
+| In-app TOTP | Optional authenticator-app code after the password, with one-time recovery codes. An admin can reset someone else | must | Your account; Settings > Users |
 | Users | Invite, deactivate, reset | must | Settings > Users |
 | Roles | Publisher, Editor, Admin with fixed permissions (a ladder), plus an Operator flag with full access for hosting partners and owners (ADR 0007, amended 2 Dec 2026) | must | Settings > Users |
 | Custom permissions | Finer roles (per section, per template) | later | Settings > Users |

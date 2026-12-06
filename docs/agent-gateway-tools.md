@@ -1564,12 +1564,12 @@ No inputs.
 ### Description sent to the AI
 
 ```text
-List the people who can sign in, with their role and status. Returns id, email, name, role, operator flag, status and last sign-in for every user of this site.
+List the people who can sign in, with their role and status. Returns id, email, name, role, operator flag, status, last sign-in and whether two-factor sign-in is on, for every user of this site.
 Use when: Before inviting or changing someone.
 Not when: You want page content or agent tokens (list_tokens).
 Effect: Nothing changes. Safe to call at any time.
 Who: Read-only tokens too.
-Returns: `items` (id, email, name, role, isOperator, status, lastLoginAt).
+Returns: `items` (id, email, name, role, isOperator, status, lastLoginAt, totpEnabled).
 Example: {}
 ```
 

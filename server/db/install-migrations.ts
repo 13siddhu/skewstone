@@ -141,4 +141,11 @@ CREATE TABLE backup_runs (
 CREATE INDEX backup_runs_started ON backup_runs (started_at);
 `,
   },
+  {
+    // Optional TOTP two-factor sign-in, same ciphertext column as the site file's users.totp.
+    name: '0002_totp.sql',
+    sql: `
+ALTER TABLE identities ADD totp text;
+`,
+  },
 ]

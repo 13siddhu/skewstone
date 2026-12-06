@@ -15,6 +15,7 @@ interface UserItem {
   isOperator: boolean
   status: 'active' | 'deactivated'
   lastLoginAt: string | null
+  totpEnabled?: boolean
 }
 
 const { user: me } = useSession()
@@ -89,6 +90,19 @@ async function setStatus(item: UserItem, status: 'active' | 'deactivated') {
   }
 }
 
+async function resetTotp(item: UserItem) {
+  if (!confirm(`Turn off two-factor sign-in for ${item.name}? They will sign in with their password only until they turn it on again.`)) return
+  error.value = ''
+  saved.value = ''
+  try {
+    await api(`/users/${item.id}/totp/reset`, { method: 'POST', body: {} })
+    item.totpEnabled = false
+    saved.value = `Two-factor sign-in is off for ${item.name}.`
+  } catch (err) {
+    error.value = err instanceof ApiError ? err.message : 'Could not reset two-factor sign-in.'
+  }
+}
+
 onMounted(load)
 const aiFor = ref<UserItem | null>(null)
 </script>
@@ -152,6 +166,7 @@ const aiFor = ref<UserItem | null>(null)
           </FwbTableCell>
           <FwbTableCell>{{ item.lastLoginAt ? timeAgo(item.lastLoginAt) : 'Never' }}</FwbTableCell>
           <FwbTableCell>
+            <FwbButton v-if="item.totpEnabled && item.id !== me?.id" color="light" size="sm" class="mr-2" @click="resetTotp(item)">Reset two-factor</FwbButton>
             <FwbButton color="light" size="sm" class="mr-2" data-testid="ai-access-open" @click="aiFor = aiFor?.id === item.id ? null : item">AI access</FwbButton>
             <FwbButton
               v-if="item.status === 'active' && item.id !== me?.id"

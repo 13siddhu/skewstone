@@ -6,7 +6,7 @@ title: Hosting and install
 
 An install runs one site unless you switch multisite on (below). Production is a builder process (the API, the editor, and the job worker) and nginx for the published files. Docker Compose is the supported install. See `deploy/` in the repository.
 
-Cloudflare is required in front of the public site. The builder hostname is behind Cloudflare Access, except the public demo described below.
+Cloudflare is required in front of the public site. Access in front of the builder is recommended, not required; without it, people can turn on [two-factor sign-in](/guide/two-factor). The public demo does not ask for a code.
 
 The Skewstone public hosts, when you use the bundle in `deploy/skewstone/`, are:
 

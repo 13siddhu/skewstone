@@ -2,8 +2,9 @@
 // builder assistant and the agent gateway all reach the same code and the same `can` check (ADR 0005, amended 2 Dec
 // 2026: full equality of tools). Nothing here returns a secret: secrets are write-only.
 import { accessOf } from './people-access'
-import { inviteToSite } from './multisite/invites'
+import { totpEnabledFlag } from './two-factor'
 import { useMultisite } from './multisite/state'
+import { inviteToSite } from './multisite/invites'
 import { and, desc, eq, sql } from 'drizzle-orm'
 import { can, type Action } from '../../shared/roles'
 import { auditEvents, notifications, users } from '../db/schema'
@@ -32,11 +33,22 @@ export function listUsers(ctx: ServiceCtx, actor: ActingAs) {
   requireRight(actor, 'users.manage')
   // Names and status come from the site's people; role and operator flag from install.db.
   const rows = ctx.db
-    .select({ id: users.id, email: users.email, name: users.name, status: users.status, lastLoginAt: users.lastLoginAt })
+    .select({ id: users.id, email: users.email, name: users.name, status: users.status, lastLoginAt: users.lastLoginAt, totp: users.totp })
     .from(users)
     .where(eq(users.siteId, ctx.siteId))
     .all()
-  return { items: rows.map((r) => ({ ...r, ...(accessOf(ctx, r.id) ?? { role: 'none' as const, isOperator: false }) })) }
+  const ms = useMultisite()
+  const identityTotp = new Map<string, string | null>()
+  if (ms && rows.length) {
+    const found = ms.install.prepare(`SELECT id, totp FROM identities WHERE id IN (${rows.map(() => '?').join(',')})`).all(...rows.map((r) => r.id)) as { id: string; totp: string | null }[]
+    for (const row of found) identityTotp.set(row.id, row.totp)
+  }
+  return {
+    items: rows.map((r) => {
+      const { totp, ...rest } = r
+      return { ...rest, ...(accessOf(ctx, r.id) ?? { role: 'none' as const, isOperator: false }), totpEnabled: totpEnabledFlag(ms ? (identityTotp.get(r.id) ?? null) : totp) }
+    }),
+  }
 }
 
 /** Invite a person and queue their invite email. Only an operator may set the operator flag (the service says 403 otherwise). */

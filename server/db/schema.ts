@@ -28,6 +28,8 @@ export const users = sqliteTable(
     name: text('name').notNull(),
     status: text('status', { enum: ['invited', 'active', 'deactivated'] }).notNull(),
     passwordHash: text('password_hash'),
+    /** AES-256-GCM ciphertext of the TOTP blob, or null when two-factor sign-in is off. */
+    totp: text('totp'),
     createdAt: createdAt(),
     lastLoginAt: text('last_login_at'),
   },

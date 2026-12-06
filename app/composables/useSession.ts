@@ -47,10 +47,24 @@ export function useSession() {
   }
 
   async function login(email: string, password: string, turnstileToken?: string) {
-    const data = await api<{ user: SessionUser; site?: SessionSite }>('/auth/login', {
+    const data = await api<{ user?: SessionUser; site?: SessionSite; twoFactorRequired?: boolean; challenge?: string }>('/auth/login', {
       method: 'POST',
       body: { email, password, ...(turnstileToken ? { turnstileToken } : {}) },
     })
+    if (data.twoFactorRequired) {
+      if (!data.challenge) throw new ApiError(500, 'internal', 'Sign-in did not return a code challenge.')
+      return { twoFactorRequired: true as const, challenge: data.challenge }
+    }
+    if (!data.user) throw new ApiError(500, 'internal', 'Sign-in did not return an account.')
+    user.value = data.user
+    if (data.site) site.value = data.site
+    else await load()
+    loaded.value = true
+    return { twoFactorRequired: false as const, user: data.user }
+  }
+
+  async function loginTotp(challenge: string, code: string) {
+    const data = await api<{ user: SessionUser; site?: SessionSite }>('/auth/login/totp', { method: 'POST', body: { challenge, code } })
     user.value = data.user
     if (data.site) site.value = data.site
     else await load()
@@ -64,5 +78,5 @@ export function useSession() {
     await navigateTo('/login')
   }
 
-  return { user, site, sites, loaded, load, login, logout }
+  return { user, site, sites, loaded, load, login, loginTotp, logout }
 }

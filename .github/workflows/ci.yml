@@ -51,6 +51,8 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
+      # Layout specs measure text; Noto matches the fonts the specs were written against (the runner default is DejaVu).
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq fonts-noto-core
       - run: npm run build
       - name: Start the seeded server
         run: |

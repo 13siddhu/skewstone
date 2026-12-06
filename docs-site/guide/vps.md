@@ -37,7 +37,7 @@ Back up `SITEBUILDER_SECRET_KEY` from `/srv/skewstone/.env` somewhere other than
 ## 3. Sign in and secure your account (2 minutes)
 
 1. Open `https://builder.example.org` and sign in with your email and the printed password.
-2. Change the password, then turn on **two-factor sign-in** under Settings › Security with any authenticator app. Save the recovery codes.
+2. Change the password, then turn on **two-factor sign-in** on Your account (the menu under your name) with any authenticator app. Save the recovery codes.
 3. Build a page and press Publish. It appears at `https://example.org`.
 
 ## Good to know

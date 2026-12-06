@@ -69,5 +69,5 @@ done
 # First admin. Prints a one-off password the first time; does nothing once someone exists.
 "${COMPOSE[@]}" exec -T builder node --import tsx scripts/seed.ts
 echo
-echo "Done. Sign in at https://$BUILDER and turn on two-factor sign-in under Settings › Security."
+echo "Done. Sign in at https://$BUILDER and turn on two-factor sign-in on Your account."
 echo "Your public site will be at https://$SITE after the first publish."

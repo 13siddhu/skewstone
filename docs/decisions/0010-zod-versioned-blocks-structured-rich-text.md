@@ -20,3 +20,7 @@ The schema library (JSON Schema, Zod or Valibot) was open. Page documents and bl
 - Content and schemas can evolve without breaking history.
 - Cross-site scripting through rich text is removed by design, not by a sanitiser.
 - The editor needs a rich text component that speaks this format (TipTap or ProseMirror with a matching schema is the likely choice).
+
+## Amendment, 7 Dec 2026
+
+Core includes a Stripe donation section. It stores https links on `buy.stripe.com` or `donate.stripe.com` and renders them as ordinary links. There is no Stripe API, no secret, no server endpoint and no visitor script. A payments engine is still out of core (see [the vision](../00-vision.md#not-in-core)). When the section asks for it, each link gains `client_reference_id` set to the page slug. Stripe accepts that query parameter on Payment Links.

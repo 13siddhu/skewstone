@@ -9,6 +9,7 @@ Skewstone is the AI-first CMS, for organisations that want a fast website they o
 - [Get started](/guide/getting-started)
 - [Connect an AI by MCP](/guide/connect-ai)
 - [Editing overview](/guide/editing)
+- [Take donations with Stripe](/guide/stripe-donations)
 - [Review and publish](/guide/review-and-publish)
 - [Plugins](/guide/plugins)
 - [Several sites](/guide/multisite)

@@ -26,6 +26,7 @@ import {
   tubeLayout,
 } from '../../shared/thermometer'
 import { virtuousPrefill } from '../../shared/donate-prefill'
+import { clientReferenceForPath, stripeDonationHref } from '../../shared/stripe-links'
 import type { ImageRef } from '../../shared/blocks/define'
 import type { StoredBlock } from '../../shared/blocks/registry'
 import { migratePageDoc, type PageDoc } from '../../shared/page'
@@ -208,10 +209,12 @@ interface Collector {
   pageIdByPath: Map<string, string>
   origin: string | null
   aliases: Map<string, string>
+  /** Published path, so a Stripe donation link can carry the page slug. */
+  pagePath: string
 }
 
 function newCollector(site: SiteRenderContext, now = new Date()): Collector {
-  return { media: new Set(), links: new Set(), linkedPageIds: new Set(), siteParts: new Set(), scriptSrcs: new Set(), styleSrcs: new Set(), frameSrcs: new Set(), imgSrcs: new Set(), fontSrcs: new Set(), connectSrcs: new Set(), scriptHashes: new Set(), needsEmbedJs: false, needsVirtuousEmbed: false, needsHeaderJs: false, needsHeroJs: false, needsThermometerJs: false, needsGlassJs: false, glassPlugins: new Set(), focal: new Map(), now, pageIdByPath: pageIdByPath(site.pagesById), origin: site.origin, aliases: site.pathAliases ?? new Map() }
+  return { media: new Set(), links: new Set(), linkedPageIds: new Set(), siteParts: new Set(), scriptSrcs: new Set(), styleSrcs: new Set(), frameSrcs: new Set(), imgSrcs: new Set(), fontSrcs: new Set(), connectSrcs: new Set(), scriptHashes: new Set(), needsEmbedJs: false, needsVirtuousEmbed: false, needsHeaderJs: false, needsHeroJs: false, needsThermometerJs: false, needsGlassJs: false, glassPlugins: new Set(), focal: new Map(), now, pageIdByPath: pageIdByPath(site.pagesById), origin: site.origin, aliases: site.pathAliases ?? new Map(), pagePath: '' }
 }
 
 /** Record an internal target and return the href that should be written (the live path, if known). */
@@ -929,6 +932,8 @@ function renderBlock(block: StoredBlock, site: SiteRenderContext, bag: Collector
       return renderEmbed(block.type, p, site, bag)
     case 'ImpactTiers':
       return renderImpactTiers(block.id, p, site, bag)
+    case 'StripeDonation':
+      return renderStripeDonation(p, bag)
     case 'DonationProgress':
       return renderDonationProgress(p, bag)
     case 'MatchBanner':
@@ -1074,6 +1079,74 @@ function renderImpactPicker(blockId: string, p: Record<string, unknown>, site: S
       h('div', { class: 'ga-foot' }, [...gives, other]),
     ]),
     // No section button under the picker: the card's own "Give $X" is the ask.
+  ], p)
+}
+
+interface StripeTier {
+  amount: string
+  impact: string
+  href: string
+}
+
+function stripeTiers(value: unknown): StripeTier[] {
+  if (!Array.isArray(value)) return []
+  const tiers: StripeTier[] = []
+  for (const item of value) {
+    if (!item || typeof item !== 'object') continue
+    const row = item as Record<string, unknown>
+    if (typeof row.amount !== 'string' || typeof row.impact !== 'string' || typeof row.href !== 'string') continue
+    tiers.push({ amount: row.amount, impact: row.impact, href: row.href })
+  }
+  return tiers
+}
+
+/** Currency symbol plus the amount label. A label that already starts with the symbol is left as written. */
+function stripeAmountLabel(currency: string, amount: string): string {
+  const symbol = currency.trim()
+  const label = amount.trim()
+  if (!symbol || label.startsWith(symbol)) return label
+  return symbol + label
+}
+
+function stripeTierCard(item: StripeTier, currency: string, clientReferenceId: string | undefined, bag: Collector): VNode | null {
+  const href = stripeDonationHref(item.href, clientReferenceId)
+  if (!href) return null
+  return h('article', { class: 'tier' }, [
+    h('a', { class: 'tier-give', href: resolvedHref(href, bag) }, [
+      h('div', { class: 'tier-body' }, [
+        h('p', { class: 'tier-amount' }, stripeAmountLabel(currency, item.amount)),
+        item.impact.trim() ? h('p', item.impact) : null,
+      ]),
+    ]),
+  ])
+}
+
+function stripeTierCards(items: StripeTier[], currency: string, clientReferenceId: string | undefined, bag: Collector): VNode[] {
+  const cards: VNode[] = []
+  for (const item of items) {
+    const card = stripeTierCard(item, currency, clientReferenceId, bag)
+    if (card) cards.push(card)
+  }
+  return cards
+}
+
+function renderStripeDonation(p: Record<string, unknown>, bag: Collector): VNode {
+  const currency = typeof p.currency === 'string' && p.currency.trim() ? p.currency : '$'
+  const clientReferenceId = p.prefillClientReference === true ? clientReferenceForPath(bag.pagePath) : undefined
+  const oneTime = stripeTierCards(stripeTiers(p.tiers), currency, clientReferenceId, bag)
+  const monthly = stripeTierCards(stripeTiers(p.monthly), currency, clientReferenceId, bag)
+  const other = p.other && typeof p.other === 'object' ? (p.other as { label?: unknown; href?: unknown }) : undefined
+  const otherHref = typeof other?.href === 'string' ? stripeDonationHref(other.href, clientReferenceId) : null
+  const otherLabel = typeof other?.label === 'string' ? other.label.trim() : ''
+  return wrapSection([
+    p.heading ? h('h2', String(p.heading)) : null,
+    p.intro ? h('p', { class: 'lede' }, String(p.intro)) : null,
+    monthly.length ? h('p', { class: 'eyebrow' }, 'One-time') : null,
+    oneTime.length ? h('div', { class: 'tiers' }, oneTime) : null,
+    otherHref && otherLabel ? h('p', { class: 'tier-other' }, [h('a', { class: 'tier-give', href: resolvedHref(otherHref, bag) }, otherLabel)]) : null,
+    monthly.length ? h('p', { class: 'eyebrow' }, 'Monthly') : null,
+    monthly.length ? h('div', { class: 'tiers' }, monthly) : null,
+    typeof p.smallPrint === 'string' && p.smallPrint.trim() ? h('p', { class: 'tier-other' }, p.smallPrint) : null,
   ], p)
 }
 
@@ -2146,6 +2219,7 @@ export async function renderPageHtml(input: {
   now?: Date
 }): Promise<RenderedPage> {
   const bag = newCollector(input.site, input.now ?? new Date())
+  bag.pagePath = input.path
   const { doc, site } = input
   const carouselCss = doc.blocks.some((block) => heroCarouselActive(block as StoredBlock)) ? HERO_CAROUSEL_CSS : ''
   const videoHeroCss = doc.blocks.some((block) => videoHeroPlays(block as StoredBlock)) ? HERO_VIDEO_CSS : ''

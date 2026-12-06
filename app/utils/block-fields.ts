@@ -180,6 +180,12 @@ function labelize(name: string): string {
     countdownHeading: 'Countdown heading',
     badgeHtml: 'Badge script or HTML',
     group: 'Group label',
+    tiers: 'One-time amounts',
+    monthly: 'Monthly amounts',
+    impact: 'What this gift does',
+    other: 'Other amount',
+    smallPrint: 'Small print',
+    prefillClientReference: 'Add the page address for Stripe',
   }
   return words[name] ?? name.replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase())
 }

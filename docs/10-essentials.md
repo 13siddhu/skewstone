@@ -163,7 +163,7 @@ In the spirit of doing one thing well, the list is deliberately lean. Anything t
 Kept out of core to keep it focused (see also [00-vision.md](00-vision.md#not-in-core)). Plugins, embeds and owner-enabled custom code can still add them:
 
 - A marketplace run by the project. Official plugins are signed; Self-installed plugins are the owner's call.
-- A payments engine, ecommerce, shops, carts (donations through Stripe Payment Links or embeds)
+- A payments engine, ecommerce, shops, carts. A Stripe donation section may link to the owner's own Stripe Payment Links. Embedded forms such as Virtuous stay as they are.
 - Visitor accounts, memberships, paywalls, member areas
 - Comments, forums, community features
 - Built-in CRM, email marketing or newsletters

@@ -22,6 +22,6 @@ the middle and the type's **CSS** and **defaults** on the right. A button makes 
 
 Both are checked on save, and both are kept with each release, so a site rollback puts them back too.
 
-Donation and payment forms are embeds from a provider you already use, such as Virtuous. Skewstone does not take payments itself.
+Donation forms from a provider you already use, such as Virtuous, stay embeds. To take a gift with your own Stripe account, add a Stripe donation section: it is only links to Payment Links you create. See [Take donations with Stripe Payment Links](/guide/stripe-donations). Skewstone does not take the payment itself.
 
 Next: [Review and publish](/guide/review-and-publish).

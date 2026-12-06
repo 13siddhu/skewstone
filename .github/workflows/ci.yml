@@ -39,3 +39,27 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run test:api
+
+  e2e:
+    name: e2e tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Start the seeded server
+        run: |
+          scripts/e2e-server.sh .data/e2e > e2e-server.log 2>&1 &
+          for i in $(seq 1 60); do curl -fs -o /dev/null http://127.0.0.1:3010/login && exit 0; sleep 1; done
+          cat e2e-server.log; exit 1
+      - run: npm run test:e2e -- --reporter=line
+        env:
+          SITEBUILDER_SITE_ROOT: ${{ github.workspace }}/.data/e2e/site
+          SITEBUILDER_AGENT_GATEWAY: '1'
+      - if: failure()
+        run: tail -n 200 e2e-server.log

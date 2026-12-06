@@ -48,7 +48,7 @@ test('settings, media library and inspector crop', async ({ page }) => {
   await expect(page.getByText('of 48,000 characters the AI sees')).toBeVisible()
   await docsShot(page, 'ai-personality.png')
 
-  // A proposal keeps the British spelling sentence and adds one line. Skip when the gateway is off.
+  // An agent edit keeps the British spelling sentence and adds one line. Skip when the gateway is off.
   if (process.env.SITEBUILDER_AGENT_GATEWAY === '1') {
     const origin = new URL(page.url()).origin
     const current = await personality.inputValue()
@@ -71,15 +71,9 @@ test('settings, media library and inspector crop', async ({ page }) => {
     if (proposed.status() !== 404) {
       const proposedText = await proposed.text()
       expect(proposed.ok(), proposedText).toBeTruthy()
+      // update_soul applies at once (the token acts as this admin); there is no proposal to approve.
       await page.reload()
       await expect(page.getByRole('heading', { name: 'AI personality' })).toBeVisible({ timeout: 20_000 })
-      const proposals = page.getByRole('region', { name: 'Personality proposals' })
-      await expect(proposals.getByText(tokenName)).toBeVisible({ timeout: 20_000 })
-      await expect(proposals.getByText(reason)).toBeVisible()
-      await expect(proposals.getByText(unique)).toBeVisible()
-      await expect(proposals.getByText('The personality changed after this was proposed. The diff below is against the current text.')).toHaveCount(0)
-      await docsShot(page, 'soul-proposal.png')
-      await proposals.getByRole('button', { name: 'Approve', exact: true }).click()
       await expect(personality).toHaveValue(new RegExp(unique.replace(/[.]/g, '\\.')))
       await expect(personality).toHaveValue(/Write in plain English, with British spelling\./)
     }
@@ -144,7 +138,6 @@ test('settings, media library and inspector crop', async ({ page }) => {
       return text ? (JSON.parse(text) as Record<string, unknown>) : {}
     }
 
-    await session('PATCH', '/api/v1/settings', { workflow: { selfApproval: true } })
     const created = await session('POST', '/api/v1/pages', { title, template: 'standard', slug: `css-review-${stamp}` })
     const pageId = String((created.page as { id?: string } | undefined)?.id ?? '')
     expect(pageId, 'created page id').toBeTruthy()
@@ -155,8 +148,7 @@ test('settings, media library and inspector crop', async ({ page }) => {
     const blocks = ((added.doc as { blocks?: { id: string; type: string }[] } | undefined)?.blocks ?? [])
     const quote = blocks.find((block) => block.type === 'Quote')
     expect(quote?.id, 'quote section').toBeTruthy()
-    const submitted = await session('POST', `/api/v1/pages/${pageId}/submit`, { note: 'Publish a plain page so a CSS change can be reviewed against it.' })
-    await session('POST', `/api/v1/reviews/${String(submitted.reviewId)}/approve`, { versionId: submitted.versionId })
+    await session('POST', `/api/v1/pages/${pageId}/publish`, { note: 'Publish a plain page so a CSS change can be compared against it.', overrideReason: 'A plain test page.' })
     await expect.poll(async () => {
       const res = await page.request.get(`/api/v1/pages/${pageId}`, { headers: { Origin: origin, Accept: 'application/json' } })
       if (!res.ok()) return `http ${res.status()}`
@@ -183,20 +175,25 @@ test('settings, media library and inspector crop', async ({ page }) => {
       expect(drafted.ok(), `block-css ${drafted.status()}: ${draftedText.slice(0, 500)}`).toBeTruthy()
       const changeId = String((JSON.parse(draftedText) as { change?: { id?: string } }).change?.id ?? '')
       expect(changeId, 'change id').toBeTruthy()
-      const sent = await page.request.fetch(`/agent/v1/changes/${changeId}/request-publish`, {
+      // No approval step: the token publishes the change as the person it acts for.
+      const sent = await page.request.fetch(`/agent/v1/changes/${changeId}/publish`, {
         method: 'POST',
         headers: { Origin: origin, Accept: 'application/json', Authorization: `Bearer ${secret}` },
-        data: { note: 'Please look at the custom CSS on the quote.' },
+        data: {},
       })
       const sentText = await sent.text()
-      expect(sent.ok(), `request-publish ${sent.status()}: ${sentText.slice(0, 500)}`).toBeTruthy()
-      expect((JSON.parse(sentText) as { result?: { sent_for_review?: boolean } }).result?.sent_for_review).toBe(true)
+      expect(sent.ok(), `publish ${sent.status()}: ${sentText.slice(0, 500)}`).toBeTruthy()
+      expect((JSON.parse(sentText) as { result?: { published?: boolean } }).result?.published).toBe(true)
 
+      await expect.poll(async () => {
+        const res = await page.request.get(`/api/v1/agent/changes/${changeId}/preview`, { headers: { Origin: origin } })
+        return res.ok() ? ((await res.json()) as { change?: { status?: string } }).change?.status : `http ${res.status()}`
+      }, { timeout: 45_000 }).toBe('published')
       await page.goto('/approvals')
       await expect(page.getByRole('heading', { name: 'Publish history' })).toBeVisible({ timeout: 20_000 })
-      await page.getByRole('link', { name: title }).click()
-      await expect(page.getByRole('heading', { name: `Review: ${title}` })).toBeVisible({ timeout: 20_000 })
-      await expect(page.getByText('text-underline-offset: 0.15em')).toBeVisible()
+      await page.getByRole('link', { name: title }).first().click()
+      await expect(page.getByRole('heading', { name: `Published: ${title}` })).toBeVisible({ timeout: 20_000 })
+      await expect(page.getByRole('listitem').filter({ hasText: 'Changed custom CSS' })).toBeVisible()
     }
   }
 })
@@ -269,7 +266,8 @@ test('approvals list and review', async ({ page }) => {
   await page.screenshot({ path: shot('approvals.png'), fullPage: true })
 
   await page.getByRole('link', { name: 'Winter appeal review' }).click()
-  await expect(page.getByRole('heading', { name: /Review: Winter appeal review/ })).toBeVisible({ timeout: 20_000 })
+  // There is no approval step: publishing goes live straight away, so the history entry reads "Published".
+  await expect(page.getByRole('heading', { name: /Published: Winter appeal review/ })).toBeVisible({ timeout: 20_000 })
   await expect(page.getByText("Ready for the winter campaign.")).toBeVisible()
   await page.screenshot({ path: shot('review.png'), fullPage: true })
 })
@@ -306,7 +304,7 @@ test('page types and the rest of settings', async ({ page }) => {
   await page.goto('/settings')
   await expect(page.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible({ timeout: 20_000 })
   await expect(page.getByRole('link', { name: 'General' })).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Workflow' })).toBeVisible()
+  await expect(page.getByRole('link', { name: /^Publishing Anyone who can edit/ })).toBeVisible()
   await page.screenshot({ path: shot('settings.png'), fullPage: true })
 
   await page.goto('/settings/general')
@@ -315,8 +313,8 @@ test('page types and the rest of settings', async ({ page }) => {
   await page.screenshot({ path: shot('settings-general.png'), fullPage: true })
 
   await page.goto('/settings/workflow')
-  await expect(page.getByRole('heading', { name: 'Workflow', exact: true })).toBeVisible({ timeout: 20_000 })
-  await expect(page.getByText('Allow people to approve their own changes')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Publishing', exact: true })).toBeVisible({ timeout: 20_000 })
+  await expect(page.getByText('Access is the only rule.', { exact: false })).toBeVisible()
   await page.screenshot({ path: shot('settings-workflow.png'), fullPage: true })
 
   await page.goto('/settings/integrations')
@@ -357,8 +355,6 @@ test('page types and the rest of settings', async ({ page }) => {
   const minted = await call('POST', '/api/v1/agent/tokens', { name: `e2e ${stamp}`, access: 'draft', rules: [] })
   const secret = String(minted.secret ?? '')
   expect(secret.startsWith('sbt_'), JSON.stringify(minted)).toBeTruthy()
-  // The token acts as this admin, so approving its change needs self-approval. Do not turn it back off.
-  await call('PATCH', '/api/v1/settings', { workflow: { selfApproval: true } })
 
   const created = await call(
     'POST',
@@ -379,15 +375,10 @@ test('page types and the rest of settings', async ({ page }) => {
   const changeId = change!.id!
   const changeTitle = change!.title!
 
-  const sent = await call('POST', `/agent/v1/changes/${changeId}/request-publish`, {}, `Bearer ${secret}`)
-  expect((sent.result as { sent_for_review?: boolean } | undefined)?.sent_for_review, JSON.stringify(sent)).toBe(true)
+  // There is no approval step: the token publishes as the admin it acts for.
+  const sent = await call('POST', `/agent/v1/changes/${changeId}/publish`, {}, `Bearer ${secret}`)
+  expect((sent.result as { published?: boolean } | undefined)?.published, JSON.stringify(sent)).toBe(true)
 
-  await page.goto(`/settings/agents/changes/${changeId}`)
-  await expect(page.getByRole('heading', { name: changeTitle, exact: true })).toBeVisible({ timeout: 20_000 })
-  page.once('dialog', (dialog) => dialog.accept())
-  await page.getByRole('button', { name: 'Approve whole change (2)' }).click()
-
-  // The button stays while the change is still "review". It goes live only after the worker publishes both reviews.
   await expect.poll(async () => {
     const res = await page.request.get(`/api/v1/agent/changes/${changeId}/preview`, { headers: { Origin: origin } })
     const text = await res.text()
@@ -395,9 +386,8 @@ test('page types and the rest of settings', async ({ page }) => {
     return ((JSON.parse(text) as { change?: { status?: string } }).change?.status) ?? 'missing'
   }, { timeout: 45_000, intervals: [500, 1000, 2000] }).toBe('published')
 
-  await page.reload()
+  await page.goto(`/settings/agents/changes/${changeId}`)
   await expect(page.getByRole('heading', { name: changeTitle, exact: true })).toBeVisible({ timeout: 20_000 })
-  await expect(page.getByRole('button', { name: /Approve whole change/ })).toHaveCount(0)
   await expect(page.locator('p').filter({ hasText: /^Live\./ })).toBeVisible()
   await expect(page.getByRole('heading', { name: titleA, level: 2 })).toBeVisible()
   await expect(page.getByRole('heading', { name: titleB, level: 2 })).toBeVisible()

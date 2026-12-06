@@ -4,7 +4,7 @@ Skewstone is MIT licensed. Inbound equals outbound: contributions are MIT as wel
 
 The repository is `unkn0wn1/skewstone`. The npm package name and some environment variables still say `sitebuilder`.
 
-CI runs typecheck, unit tests and API tests on every pull request, and `main` only takes changes that pass. Releases are described in [docs/releasing.md](docs/releasing.md). Issues labelled `good first issue` are a good place to start.
+CI runs typecheck, unit tests, API tests and the e2e suite on every pull request, and `main` only takes changes that pass. Releases are described in [docs/releasing.md](docs/releasing.md). Issues labelled `good first issue` are a good place to start.
 
 ## Setup
 
@@ -32,13 +32,15 @@ npm --prefix docs-site run build
 
 `npm test` includes `tests/sections-golden.test.ts`. Those fixtures must stay byte-identical. Do not regenerate them to hide a renderer change.
 
-Playwright does not start a server. Its default `baseURL` is `http://127.0.0.1:3010`. Start the app yourself and set `BASE_URL` when it is on another port:
+Playwright does not start a server. Build, then start a seeded one on `http://127.0.0.1:3010` (the default `baseURL`) with the script CI uses, and point the suite at its site folder:
 
 ```bash
-BASE_URL=http://127.0.0.1:3020 SITEBUILDER_AGENT_GATEWAY=1 npx playwright test
+npm run build
+scripts/e2e-server.sh .data/e2e &
+SITEBUILDER_SITE_ROOT=$PWD/.data/e2e/site SITEBUILDER_AGENT_GATEWAY=1 npx playwright test
 ```
 
-The usual sign-in for that suite is `admin@example.org` / `sb-demo-pass-17`, with `SEED_SAMPLE_PAGES=1` and the agent gateway on.
+The suite expects a fresh database each run (delete `.data/e2e` first). Set `BASE_URL` (and `PORT` for the script) to use another port. The sign-in is `admin@example.org` / `sb-demo-pass-17`.
 
 Secret scanning, from a checkout that has the tool:
 

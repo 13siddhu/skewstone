@@ -6,7 +6,7 @@ after every merge. Versions follow semantic versioning; while the version is 0.x
 ## Every change
 
 1. Work on a branch, open a pull request against `main`.
-2. CI (`.github/workflows/ci.yml`) runs typecheck, unit tests and API tests. `main` is protected: those checks must
+2. CI (`.github/workflows/ci.yml`) runs typecheck, unit tests, API tests and the Playwright e2e suite. `main` is protected: those checks must
    pass, and nobody force-pushes to it.
 3. Add a line under **Unreleased** in [CHANGELOG.md](../CHANGELOG.md) when the change is visible to users, operators
    or plugin authors.

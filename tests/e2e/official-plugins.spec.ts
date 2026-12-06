@@ -74,12 +74,20 @@ function serve(root: string): Promise<{ url: string; close(): Promise<void> }> {
 }
 
 async function apiJson(page: Page, base: string, method: string, path: string, body?: unknown): Promise<Record<string, any>> {
-  const res = await page.request.fetch(`${base}/api/v1${path}`, {
-    method,
-    headers: { Origin: base, ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
-    data: body,
-  })
-  const text = await res.text()
+  // Installing a plugin republishes the site in the background; edits wait for that publish to finish.
+  const end = Date.now() + 30_000
+  let res
+  let text
+  for (;;) {
+    res = await page.request.fetch(`${base}/api/v1${path}`, {
+      method,
+      headers: { Origin: base, ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
+      data: body,
+    })
+    text = await res.text()
+    if (res.status() !== 409 || !text.includes('being published') || Date.now() > end) break
+    await page.waitForTimeout(500)
+  }
   expect(res.ok(), `${method} ${path} ${res.status()} ${text}`).toBeTruthy()
   return text ? (JSON.parse(text) as Record<string, any>) : {}
 }

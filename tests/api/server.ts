@@ -41,6 +41,8 @@ export async function startServer(extraEnv: Record<string, string> = {}, opts: {
     HOST: '127.0.0.1',
     SITEBUILDER_DB_PATH: join(dir, 'sitebuilder.db'),
     SITEBUILDER_MEDIA_DIR: join(dir, 'media'),
+    // Published files go under this server's own folder, even when the shell sets a site root for another server.
+    SITEBUILDER_SITE_ROOT: dir,
     SITEBUILDER_MAIL_OUTBOX: outbox,
     SITEBUILDER_ORIGIN: baseUrl,
     SITEBUILDER_ALLOW_NO_ACCESS: '1',

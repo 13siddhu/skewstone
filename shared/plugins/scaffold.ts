@@ -49,6 +49,7 @@ export function scaffoldPlugin(input: ScaffoldInput): Record<string, string> {
   const file = block.toLowerCase()
   const name = input.name?.trim() || title(input.id)
   const label = input.label?.trim() || name
+  const article = /^[aeiou]/i.test(label) ? 'An' : 'A'
   const cls = `${input.id}-${file}`
   const manifest = {
     id: input.id,
@@ -74,7 +75,7 @@ export function scaffoldPlugin(input: ScaffoldInput): Record<string, string> {
         template: `${file}.html`,
         css: `${file}.css`,
         example: { heading: 'A short heading', text: 'One or two sentences that say what this section is for.' },
-        agent: { writable: true, describe: input.description?.slice(0, 200) || `A ${label.toLowerCase()} section with a heading and a short text.` },
+        agent: { writable: true, describe: input.description?.slice(0, 200) || `${article} ${label.toLowerCase()} section with a heading and a short text.` },
       },
     ],
     head: [],

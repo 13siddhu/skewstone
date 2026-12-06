@@ -15,6 +15,15 @@ const agent = (role: string) => ({ actor: { role, isOperator: false } }) as neve
 const packable = (files: Record<string, string>) => Object.fromEntries(Object.entries(files).filter(([p]) => p !== 'README.md'))
 
 describe('scaffoldPlugin', () => {
+  it.each([
+    ['acme-note', 'An acme note'],
+    ['simple-note', 'A simple note'],
+  ])('uses the indefinite article for %s in the default description', (id, prefix) => {
+    const files = scaffoldPlugin({ id })
+    const manifest = JSON.parse(files['plugin.json']!)
+    expect(manifest.blocks[0].agent.describe).toBe(`${prefix} section with a heading and a short text.`)
+  })
+
   it('makes a package that passes the static check and the install test render', async () => {
     const files = scaffoldPlugin({ id: 'acme-note', block: 'Note', category: 'Text', heading: 'Fundraising' })
     expect(Object.keys(files).sort()).toEqual(['README.md', 'note.css', 'note.html', 'plugin.json'])

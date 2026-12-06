@@ -2,9 +2,11 @@
 // Right pane: the type's CSS and its defaults for new sections, and Save. The page owns loading and saving.
 import type { SectionTypeItem } from '../../utils/section-types'
 
-defineProps<{ item: SectionTypeItem; busy: boolean; notice: string; errors: string[] }>()
+defineProps<{ item: SectionTypeItem; busy: boolean; notice: string; errors: string[]; canGlass?: boolean }>()
 const css = defineModel<string>('css', { required: true })
 const defaults = defineModel<string>('defaults', { required: true })
+const glassOn = defineModel<boolean>('glassOn', { default: true })
+const glassTint = defineModel<string>('glassTint', { default: '' })
 defineEmits<{ save: []; edit: [] }>()
 </script>
 
@@ -15,6 +17,19 @@ defineEmits<{ save: []; edit: [] }>()
     <ul v-if="errors.length" class="m-0 list-none space-y-1 p-0" data-testid="component-errors">
       <li v-for="message in errors" :key="message" class="text-sm text-red-700 dark:text-red-400">{{ message }}</li>
     </ul>
+    <fieldset v-if="item.glassKind" class="space-y-2 rounded-lg border border-gray-200 p-3 dark:border-gray-700" data-testid="component-glass">
+      <legend class="px-1 text-sm font-medium text-gray-800 dark:text-gray-200">Liquid Glass</legend>
+      <label class="flex items-center gap-2 text-sm text-gray-800 dark:text-gray-200">
+        <input v-model="glassOn" type="checkbox" :disabled="!canGlass" data-testid="component-glass-on" class="rounded border-gray-300 dark:border-gray-600" />
+        Glass on {{ item.label }} {{ item.glassKind === 'card' ? 'cards' : 'buttons' }} (when glass is on for the site)
+      </label>
+      <label class="flex items-center gap-2 text-sm text-gray-800 dark:text-gray-200">
+        Tint
+        <input v-model="glassTint" type="text" placeholder="theme colour" maxlength="7" :disabled="!canGlass" data-testid="component-glass-tint" class="w-28 rounded-lg border border-gray-300 p-1 font-mono text-sm dark:border-gray-600 dark:bg-gray-800" />
+        <input type="color" :value="glassTint || '#ffffff'" :disabled="!canGlass" aria-label="Pick a tint" class="h-8 w-10" @input="glassTint = ($event.target as HTMLInputElement).value" />
+      </label>
+      <p class="m-0 text-xs text-gray-500 dark:text-gray-400">{{ canGlass ? 'Your CSS below always wins over glass. One section can opt out with --sk-glass: off in its own CSS.' : 'Only an admin can change Liquid Glass.' }}</p>
+    </fieldset>
     <label class="block text-sm text-gray-800 dark:text-gray-200">
       CSS for every {{ item.label }} section
       <textarea v-model="css" data-testid="component-css" rows="12" spellcheck="false" class="mt-1 block w-full rounded-lg border border-gray-300 p-2 font-mono text-sm dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100" @input="$emit('edit')" />

@@ -7,6 +7,9 @@ export interface SectionTypeItem {
   css: string
   defaults: Record<string, unknown>
   sample: Record<string, unknown>
+  /** Liquid Glass (ADR 0027): only on the hookable types. Null glass: on, with the theme's colour. */
+  glassKind?: 'button' | 'card'
+  glass?: { off?: boolean; tint?: string } | null
 }
 
 /** Core types by category, then each plugin's types under "Plugin: <id>", in the order the API sends them. */

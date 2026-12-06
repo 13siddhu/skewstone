@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createHash } from 'node:crypto'
 import { afterEach, describe, expect, it } from 'vitest'
-import { GLASS_STEP_ASIDE_CSS, GLASS_TYPES } from '../shared/glass'
+import { GLASS_PLUGIN_STEP_ASIDE_CSS, GLASS_STEP_ASIDE_CSS, GLASS_TYPES } from '../shared/glass'
 import { GLASS_CSS_PAGE_MAX_BYTES } from '../shared/css/limits'
 import { runJobsOnce } from '../server/services/jobs'
 import { applyPageOps, createPage } from '../server/services/pages'
@@ -154,7 +154,7 @@ describe('glass rights and rollback', () => {
 describe('glass style budget', () => {
   it('the step-aside rules and every type tint fit the glass reserve', () => {
     const tints = Object.keys(GLASS_TYPES).map((t) => `[data-sb-type="${t}"]{--sk-glass-tint:#ffffff}`).join('')
-    expect(Buffer.byteLength(GLASS_STEP_ASIDE_CSS + tints, 'utf8')).toBeLessThanOrEqual(GLASS_CSS_PAGE_MAX_BYTES)
+    expect(Buffer.byteLength(GLASS_STEP_ASIDE_CSS + Object.values(GLASS_PLUGIN_STEP_ASIDE_CSS).join('') + tints, 'utf8')).toBeLessThanOrEqual(GLASS_CSS_PAGE_MAX_BYTES)
   })
 })
 

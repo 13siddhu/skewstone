@@ -9,6 +9,10 @@ Releases follow semantic versioning ([docs/16-operations.md](docs/16-operations.
   VideoHero and CallToAction buttons and CardGrid cards. Per-type on/off and tint live in Sections; a section can opt
   out with `--sk-glass: off`. User CSS always wins. Off pages are byte-identical. No CSP change. Migration 0014 adds
   `component_settings.glass`. Kill switch: `SITEBUILDER_GLASS=off`.
+- **Liquid Glass across a site (ADR 0027 addendum):** with glass on, the header button, Numbers strip, donation box,
+  Gallery photos and Testimonials quotes get glass too. Cards are frosted and keep their borders and shadows.
+  Off pages are still byte-identical. `scripts/republish.ts` now loads enabled plugins first, so plugin sections
+  no longer render as missing.
 - **Builder:** a public design preview page at `/showcase` with Liquid Glass components (Vue port, vendored tarballs under
   `vendor/liquid-glass/`, ADR 0026; full component library from the fork at 437ae92). It is the public showcase at
   showcase.skewstone.com, with a banner saying the content is fictional. Published sites are unchanged.

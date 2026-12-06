@@ -3,4 +3,6 @@
 @layer sk-glass {
   :where([data-glass-on]) { position: relative; isolation: isolate; }
   :where([data-glass]) { -webkit-tap-highlight-color: transparent; }
+  /* Numbers: the strip is one surface, so it takes the card corners. */
+  :where(.stats[data-glass-on]) { border-radius: var(--radius-card, 16px); }
 }

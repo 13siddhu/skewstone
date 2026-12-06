@@ -156,6 +156,28 @@ Spencer's answers to the open questions, and what changed when it was built:
 7. **Cascade:** `glass.css` is entirely in `@layer sk-glass`, so any unlayered user rule beats it. The theme's own surface steps aside through `GLASS_STEP_ASIDE_CSS`, rules that mirror the theme's selectors with `:where([data-glass-ready])` appended: same specificity, emitted after the theme and before the site, type and section CSS, so ties go to the user. No `!important`. At run time glass also yields if the user's CSS still paints a background. Per-type tints go before the type's own CSS, so a type or section can override `--sk-glass-tint`.
 8. **Kill switch:** the operator flag is `SITEBUILDER_GLASS=off` (the existing `SITEBUILDER_` prefix), not `SKEWSTONE_GLASS`. Item 3 of section 10 reads "the toggle (in site settings)".
 
+## Addendum: glass across a whole site (6 Dec 2026)
+
+Spencer asked for glass on every page of the showcase, so the closed list in amendment 5 grows. It is still closed,
+and every hook is still opt-in through the site toggle.
+
+1. **Hooks (`GLASS_HOOKS` in `shared/glass.ts`):** Hero, VideoHero and CallToAction buttons; CardGrid cards; the
+   Numbers strip as one card (`.stats`, not each figure); the DonationEmbed box (`.donate-box`); Gallery photos as
+   lenses (`picture` in `.gallery`); Testimonials plugin quotes (`li` in `.testimonials`); and the header part's
+   call-to-action (`SiteHeader`, `.cta-btn`, not the hidden layout copy). Rules match a class, or a tag under a
+   parent or ancestor class. Nothing inside a card or a lens is hooked.
+2. **Kinds:** `button` (tinted with its own fill), `card` (frosted: the fork's GlassCard optics, tinted with the
+   fill it steps aside from, the rim redrawn by the engine) and `lens` (a clear overlay inside the photo, so the
+   photo is part of what the glass bends; it fades out while the photo zooms on hover).
+3. **Step-aside:** cards now give up only their fill; borders and shadows stay the theme's. Plugin surfaces step
+   aside right after the plugin CSS (`GLASS_PLUGIN_STEP_ASIDE_CSS`), only on pages that hook that plugin. The glass
+   CSS reserve grows to 1,280 bytes.
+4. **Header:** `SiteHeader` is not a section type, so it has no Sections row; it follows the site toggle, and a
+   site can still opt out with `.site-header{--sk-glass:off}` in site CSS. The sticky header uses the engine's
+   static snapshot, refreshed when scrolling stops.
+5. **Limits:** up to 24 surfaces per page draw (all share one WebGL context); hidden ones (a breakpoint copy) are
+   skipped.
+
 ## Open questions
 
 - Real-device CPU check on a mid-range phone before turning glass on for a large site.

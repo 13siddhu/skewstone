@@ -9,13 +9,54 @@
 // - `--sk-glass-tint` (a per-type setting, or section CSS) tints the glass.
 import { mountGlassLayer } from 'liquid-glass-core'
 
-const MAX_LIVE = 12
+// Upstream draws every surface through one shared WebGL context; this caps the 2D canvases it fills.
+const MAX_LIVE = 24
 let live = 0
 
-type Kind = 'button' | 'card'
+type Kind = 'button' | 'card' | 'lens'
+
+// Cards: frosted, tinted glass (the fork's GlassCard optics), not the clear lens that streaks on a flat page.
+const CARD_OPTICS = {
+  bendMode: 'radial',
+  borderColor: '#000000',
+  borderAlpha: 0,
+  borderWidth: 0.95,
+  outlineColor: '#000000',
+  outlineAlpha: 0,
+  outlineWidth: 0.1,
+  frostMix: 1,
+  frostEdge: 1,
+  saturation: 1.5,
+  refraction: 1,
+  bendDepth: 0.7,
+  bendCurve: 12,
+  dispersion: 0,
+  magnify: 0,
+  light: 0,
+  cursorLight: false,
+  shadow: 0,
+}
+// Photos (lens): clear glass with a bevelled rim over the picture; the photo shows through, bent at the edge.
+const LENS_OPTICS = { bendDepth: 0.55, bendCurve: 10, dispersion: 0.15, magnify: 0, light: 0.4, cursorLight: false, shadow: 0, frostMix: 0, frostEdge: 0 }
+
+function tune(kind: Kind, tint: string, fill: string) {
+  if (kind === 'card') return { tint: 0.72, blur: 4, optics: { ...CARD_OPTICS, tintColor: tint || fill || '#ffffff' } }
+  if (kind === 'lens') return { tint: 0.04, blur: 0, optics: { ...LENS_OPTICS, ...(tint ? { tintColor: tint } : {}) } }
+  return { tint: 0.6, blur: 0, optics: tint ? { tintColor: tint } : undefined }
+}
 
 function prop(el: Element, name: string) {
   return getComputedStyle(el).getPropertyValue(name).trim()
+}
+
+function hasOwnPaint(el: HTMLElement) {
+  const st = getComputedStyle(el)
+  return !!ownFill(el) || (st.borderTopStyle === 'solid' && parseFloat(st.borderTopWidth) > 0)
+}
+
+function ownFill(el: HTMLElement) {
+  const c = getComputedStyle(el).backgroundColor
+  return /^rgba?\(/.test(c) && !/,\s*0\)$|\/\s*0\)$/.test(c) ? c : ''
 }
 
 function paintsItself(host: HTMLElement) {
@@ -33,18 +74,48 @@ function paintsItself(host: HTMLElement) {
   return alpha > 0.02
 }
 
-function mount(host: HTMLElement) {
-  const kind = host.dataset.glass as Kind
-  if (kind !== 'button' && kind !== 'card') return
-  if (prop(host, '--sk-glass') === 'off') {
-    host.dataset.glassState = 'off'
+function mount(el: HTMLElement) {
+  const kind = el.dataset.glass as Kind
+  if (kind !== 'button' && kind !== 'card' && kind !== 'lens') return
+  // Hidden at this width (the header has a wide and a narrow copy of its button): nothing to draw.
+  const box = el.getBoundingClientRect()
+  if (box.width < 2 || box.height < 2) {
+    el.dataset.glassState = 'hidden'
+    return
+  }
+  // A photo is drawn over, not behind: the surface goes on an overlay inside the picture, so the photo is part
+  // of what the glass sees. The overlay copies the picture's corners and fades out while the photo zooms on hover.
+  let host = el
+  if (kind === 'lens') {
+    host = document.createElement('span')
+    host.setAttribute('aria-hidden', 'true')
+    const os = host.style
+    os.position = 'absolute'
+    os.inset = '0'
+    os.zIndex = '1'
+    os.pointerEvents = 'none'
+    os.borderRadius = getComputedStyle(el).borderRadius
+    os.transition = 'opacity .3s'
+    host.dataset.glassLens = ''
+    host.dataset.glass = kind
+    el.dataset.glassOn = ''
+    el.append(host)
+    el.addEventListener('pointerenter', () => (os.opacity = '0'))
+    el.addEventListener('pointerleave', () => (os.opacity = '1'))
+  }
+  if (prop(el, '--sk-glass') === 'off') {
+    if (host !== el) host.remove()
+    el.dataset.glassState = 'off'
     return
   }
   if (live >= MAX_LIVE) {
-    host.dataset.glassState = 'capped'
+    if (host !== el) host.remove()
+    el.dataset.glassState = 'capped'
     return
   }
-  const tint = prop(host, '--sk-glass-tint')
+  const tint = prop(el, '--sk-glass-tint')
+  // Cards are tinted with the fill they step aside from (white, the theme surface), so the colour stays the brand's.
+  const fill = kind === 'card' ? ownFill(el) || prop(el, '--surface') : ''
   const canvas = document.createElement('canvas')
   canvas.setAttribute('aria-hidden', 'true')
   const cs = canvas.style
@@ -58,7 +129,9 @@ function mount(host: HTMLElement) {
   host.prepend(canvas)
   const ref = <T>(current: T) => ({ current })
   // Buttons keep their own fill as the tint (the theme's accent, or the user's colour) unless a tint is set.
-  const material = kind === 'button' && !tint ? 'tinted' : 'clear'
+  // Cards with their own fill or rim read both (the engine redraws the rim over the canvas, which would cover it);
+  // a surface with neither (the Numbers strip) is clear glass tinted with the theme surface.
+  const material = (kind === 'button' || (kind === 'card' && hasOwnPaint(el))) && !tint ? 'tinted' : 'clear'
   const teardown = mountGlassLayer({
     canvasRef: ref<HTMLCanvasElement | null>(canvas),
     material,
@@ -70,7 +143,7 @@ function mount(host: HTMLElement) {
     swell: kind === 'button',
     pull: false,
     dropletRef: ref('none' as const),
-    tuneRef: ref({ tint: kind === 'card' ? 0.45 : 0.6, blur: 0, optics: tint ? { tintColor: tint } : undefined }),
+    tuneRef: ref(tune(kind, tint, fill)),
     pokeRef: ref<(() => void) | null>(null),
     pulseRef: ref<(() => void) | null>(null),
     pulseHoldRef: ref<number | undefined>(undefined),
@@ -79,11 +152,16 @@ function mount(host: HTMLElement) {
   if (!teardown) {
     canvas.remove()
     delete host.dataset.glassOn
-    host.dataset.glassState = 'unavailable'
+    if (host !== el) {
+      host.remove()
+      delete el.dataset.glassOn
+    }
+    el.dataset.glassState = 'unavailable'
     return
   }
   live++
   host.dataset.glassState = 'on'
+  if (host !== el) el.dataset.glassState = 'on'
   const yieldIfClaimed = () => {
     if (!('glassReady' in host.dataset) || !paintsItself(host)) return
     mo.disconnect()

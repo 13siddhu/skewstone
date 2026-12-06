@@ -2,15 +2,43 @@
 // renderer adds data-glass hooks only when the site toggle is on, and glass.js draws a surface behind.
 import { z } from 'zod'
 
-export type GlassKind = 'button' | 'card'
+export type GlassKind = 'button' | 'card' | 'lens'
 
-/** The closed list of hookable section types (ADR 0027, section 8). A new one needs an ADR addendum. */
-export const GLASS_TYPES = {
-  Hero: 'button',
-  VideoHero: 'button',
-  CallToAction: 'button',
-  CardGrid: 'card',
-} as const satisfies Record<string, GlassKind>
+/**
+ * Where a type's hook goes, matched on the rendered markup: an element with a class token (`cls`), or an
+ * element of a tag (`tag`) whose direct parent (`parent`) or any ancestor in the section (`within`) has a class
+ * token. First match wins per element;
+ * nothing inside a card or a lens is hooked (no glass inside glass).
+ */
+export interface GlassHookRule {
+  kind: GlassKind
+  cls?: string
+  tag?: string
+  parent?: string
+  within?: string
+}
+
+/**
+ * The closed list of hookable types (ADR 0027 section 8; the 6 Dec 2026 addendum added the header button,
+ * Numbers, the donation box, the gallery and the Testimonials plugin). `SiteHeader` is the header part's
+ * call-to-action button, not a section type.
+ */
+export const GLASS_HOOKS = {
+  Hero: [{ kind: 'button', cls: 'btn' }],
+  VideoHero: [{ kind: 'button', cls: 'btn' }],
+  CallToAction: [{ kind: 'button', cls: 'btn' }],
+  CardGrid: [{ kind: 'card', cls: 'card' }],
+  Stats: [{ kind: 'card', cls: 'stats' }],
+  DonationEmbed: [{ kind: 'card', cls: 'donate-box' }],
+  Gallery: [{ kind: 'lens', tag: 'picture', parent: 'gallery' }],
+  'testimonials/Testimonials': [{ kind: 'card', tag: 'li', within: 'testimonials' }],
+  SiteHeader: [{ kind: 'button', cls: 'cta-btn' }],
+} as const satisfies Record<string, readonly GlassHookRule[]>
+
+/** Type -> the kind its settings talk about (Settings > Sections shows "buttons", "cards" or "photos"). */
+export const GLASS_TYPES = Object.fromEntries(Object.entries(GLASS_HOOKS).map(([type, rules]) => [type, rules[0]!.kind])) as {
+  [K in keyof typeof GLASS_HOOKS]: (typeof GLASS_HOOKS)[K][0]['kind']
+}
 
 export type GlassType = keyof typeof GLASS_TYPES
 
@@ -45,8 +73,6 @@ export interface GlassRenderConfig {
   types: Record<string, ComponentGlass>
 }
 
-/** The element in a section type's markup that carries the hook, by class token. */
-export const GLASS_HOOK_CLASS: Record<GlassKind, string> = { button: 'btn', card: 'card' }
 
 /**
  * The theme's step-aside rules (slot 2 in renderPageHtml, after the theme layer and before site CSS).
@@ -56,7 +82,16 @@ export const GLASS_HOOK_CLASS: Record<GlassKind, string> = { button: 'btn', card
  * the surface wins, and glass.js then yields.
  */
 export const GLASS_STEP_ASIDE_CSS =
-  '.btn:where([data-glass-ready]){background:transparent;border-color:transparent;box-shadow:none}' +
-  '.btn:where([data-glass-ready]):hover{background:transparent}' +
+  '.btn:where([data-glass-ready]),.cta-btn:where([data-glass-ready]){background:transparent;border-color:transparent;box-shadow:none}' +
+  '.btn:where([data-glass-ready]):hover,.cta-btn:where([data-glass-ready]):hover{background:transparent}' +
   '.cta-band.tone-accent a.btn:where([data-glass-ready]){background:transparent;box-shadow:none}' +
-  '.card:where([data-glass-ready]){background:transparent;border-color:transparent;box-shadow:none}'
+  '.card:where([data-glass-ready]),.donate-box:where([data-glass-ready]){background:transparent}' +
+  '.donate-box:has(.donate-preview):where([data-glass-ready]){background:transparent}'
+
+/**
+ * Plugin surfaces step aside right after the plugin CSS they mirror (same specificity, emitted next), and only
+ * on pages that hook that plugin. A site rule that beats the plugin's rule also beats this one.
+ */
+export const GLASS_PLUGIN_STEP_ASIDE_CSS: Record<string, string> = {
+  'testimonials/Testimonials': '[data-sb-plugin="testimonials/Testimonials"] .testimonials li:where([data-glass-ready]){background:transparent}',
+}

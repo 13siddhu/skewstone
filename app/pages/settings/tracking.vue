@@ -19,6 +19,19 @@ const cookiebot = ref('')
 const consent = ref<'banner' | 'none'>('banner')
 const tagsBeforeConsent = ref(false)
 const bannerText = ref('')
+/** Other scripts, one per line: an https address, then optionally analytics, marketing or necessary. */
+const scriptsText = ref('')
+type ScriptEntry = { src: string; consent: 'necessary' | 'analytics' | 'marketing' }
+function parseScripts(text: string): ScriptEntry[] {
+  return text
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line) => {
+      const [src = '', kind = 'analytics'] = line.split(/\s+/)
+      return { src, consent: (['necessary', 'analytics', 'marketing'].includes(kind) ? kind : 'analytics') as ScriptEntry['consent'] }
+    })
+}
 const ga4Skipped = computed(() => ga4SkippedBecauseGtm({ ga4: ga4.value, gtm: gtm.value }))
 
 async function load() {
@@ -34,6 +47,7 @@ async function load() {
     consent.value = t.consent ?? 'banner'
     tagsBeforeConsent.value = t.tagsBeforeConsent ?? false
     bannerText.value = t.bannerText ?? ''
+    scriptsText.value = (t.scripts ?? []).map((x) => `${x.src} ${x.consent}`).join('\n')
   } catch (err) {
     error.value = err instanceof ApiError ? err.message : 'Could not load settings.'
   } finally {
@@ -48,7 +62,7 @@ async function save() {
   try {
     const data = await api<SettingsPayload>('/settings', {
       method: 'PATCH',
-      body: { tracking: { ga4: emptyToNull(ga4.value), gtm: emptyToNull(gtm.value), plausible: emptyToNull(plausible.value), cookiebot: emptyToNull(cookiebot.value), consent: consent.value, tagsBeforeConsent: tagsBeforeConsent.value, bannerText: emptyToNull(bannerText.value) } },
+      body: { tracking: { ga4: emptyToNull(ga4.value), gtm: emptyToNull(gtm.value), plausible: emptyToNull(plausible.value), cookiebot: emptyToNull(cookiebot.value), consent: consent.value, tagsBeforeConsent: tagsBeforeConsent.value, bannerText: emptyToNull(bannerText.value), scripts: parseScripts(scriptsText.value) } },
     })
     saved.value = data.rebuilding ? 'Saved. Updating the live site now.' : 'Saved.'
   } catch (err) {
@@ -87,6 +101,11 @@ onMounted(load)
       <div class="mb-6">
         <FwbInput v-model="cookiebot" label="Cookiebot domain group id" />
         <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">A 36-character id from Cookiebot, if you use it for consent.</p>
+      </div>
+      <div class="mb-6">
+        <label for="extra-scripts" class="mb-1 block text-sm font-medium text-gray-900 dark:text-gray-100">Other scripts (optional)</label>
+        <textarea id="extra-scripts" v-model="scriptsText" rows="3" class="w-full rounded-lg border border-gray-300 bg-white p-2 font-mono text-sm dark:border-gray-600 dark:bg-gray-800 dark:text-white" placeholder="https://cdn.usefathom.com/script.js analytics" />
+        <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">One per line: an https address, then <code>analytics</code>, <code>marketing</code> or <code>necessary</code>. Analytics and marketing scripts wait for consent; necessary ones load straight away. Their addresses are added to the page's security policy.</p>
       </div>
       <fieldset class="mb-4">
         <legend class="mb-2 text-sm font-medium text-gray-900 dark:text-gray-100">Consent for Google tags</legend>

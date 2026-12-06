@@ -21,7 +21,7 @@ Open source under the [MIT licence](LICENSE). See [CONTRIBUTING.md](CONTRIBUTING
 
 Skewstone does one job: build and update fast, beautiful websites. General-purpose CMS platforms try to do everything (third-party plugin marketplaces, shops, forums, memberships) and pay for it in speed, security and complexity. We deliberately do not.
 
-Not in scope: an open third-party plugin marketplace, payments, ecommerce, memberships or user accounts for visitors, forums or comments, a built-in CRM or email marketing. Official plugins come from a small curated catalogue, each one signed by the Skewstone maintainers. Nothing third-party, and nothing is installed unless an admin chooses it. A plugin is declarative (a checked manifest, templates and CSS, no server code and no visitor JavaScript). New code blocks still go through review, and the agent cannot install a plugin. See [docs/00-vision.md](docs/00-vision.md#non-goals).
+Not in core: a payments engine, ecommerce, memberships or visitor accounts, forums or comments, a built-in CRM or email marketing. Core stays small and fast; plugins, embeds and Stripe Payment Links cover the rest. Official plugins are signed by the Skewstone maintainers, anyone can build Self-installed ones, and nothing is installed unless an admin (or an agent acting for one) chooses it. See [docs/00-vision.md](docs/00-vision.md#not-in-core).
 
 ## Core ideas
 

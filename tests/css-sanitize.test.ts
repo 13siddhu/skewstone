@@ -105,10 +105,10 @@ describe('CSS sanitiser rejections', () => {
     expect(sanitizeCss(mid, { scope: 'site', mode: 'check' })).toBe(mid)
   })
 
-  it('rejects 201 rules and allows 200', () => {
+  it('rejects 1001 rules and allows 1000 (site-wide, where the byte cap leaves room)', () => {
     const one = '.a{color:red}'
-    expect(reject(Array.from({ length: 201 }, () => `${one}/*${MARKER}*/`).join('')).message).toContain('200')
-    allow(Array.from({ length: 200 }, () => one).join(''))
+    expect(reject(Array.from({ length: 1001 }, () => `${one}/*x*/`).join(''), 'site').message).toContain('1000')
+    allow(Array.from({ length: 1000 }, () => one).join(''), 'site')
   })
 
   it('allows ordinary CSS, including scroll-behavior, and still fails closed on a comment', () => {
@@ -171,5 +171,30 @@ describe('page documents keep optional css', () => {
       expect(result.issues[0]?.message).toMatch(/^Line \d+, column \d+:/)
       expect(result.issues[0]?.message).not.toContain(MARKER)
     }
+  })
+})
+
+describe('site @font-face', () => {
+  const font = '/media/med_00000000000000000000000001.woff2'
+  const face = `@font-face { font-family: "Local"; src: url("${font}"); }`
+
+  it('emits a site rule whose src is an uploaded WOFF2', () => {
+    expect(sanitizeCss(face, { scope: 'site', mode: 'check' })).toBe(face)
+    const emitted = sanitizeCss(face, { scope: 'site', mode: 'emit' })
+    expect(emitted).toContain('@font-face')
+    expect(emitted).toContain(font)
+    expect(sanitizeCss('@font-face { /* comment only */ }', { scope: 'site', mode: 'check' })).toContain('@font-face')
+    expect(sanitizeCss(`/* @font-face */ a { color: red }`, { scope: 'site', mode: 'check' })).toContain('color')
+  })
+
+  it('rejects a remote font, another file, another scope, and a style close', () => {
+    expect(reject(`@font-face { src: url(https://evil.example/${MARKER}.woff2) }`, 'site').message).toMatch(/WOFF2/)
+    expect(reject(`@font-face { src: url("/fonts/inter.woff2") }`, 'site').message).toMatch(/WOFF2/)
+    expect(reject(`@font-face { src: url("/media/med_00000000000000000000000001.webp") }`, 'site').message).toMatch(/WOFF2/)
+    expect(reject(face).message.toLowerCase()).toContain('@font-face')
+    expect(reject(`/* @font-face ${MARKER} */ a { color: red }`).message.toLowerCase()).toContain('@font-face')
+    expect(reject(`@font-face { src: url("${font}") } a { color: red } </style>`, 'site').message.toLowerCase()).toContain('</style>')
+    expect(() => sanitizeCss(face, { scope: 'plugin', pluginType: 'hello-note/Note', mode: 'check' })).toThrow(/font-face/i)
+    expect(() => sanitizeCss(face, { scope: 'type', blockType: 'Quote', mode: 'check' })).toThrow(/font-face/i)
   })
 })

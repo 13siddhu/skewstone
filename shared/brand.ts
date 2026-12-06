@@ -78,7 +78,7 @@ export const brandDocSchema = z
         body: fontFamily.default('system-ui, "Segoe UI", Roboto, Helvetica, Arial, sans-serif'),
         heading: fontFamily.nullable().default(null),
         /** Self-hosted fonts to load (shared/fonts.ts). Name them in body or heading, or use HOSTED_FONTS[key].stack. */
-        hosted: z.array(z.enum(HOSTED_FONT_KEYS)).max(HOSTED_FONT_MAX, { message: `Use at most ${HOSTED_FONT_MAX} hosted fonts.` }).optional(),
+        hosted: z.array(z.enum(HOSTED_FONT_KEYS)).max(HOSTED_FONT_KEYS.length, { message: `Use at most ${HOSTED_FONT_KEYS.length} hosted fonts.` }).optional(),
       })
       .strict()
       .default({ body: 'system-ui, "Segoe UI", Roboto, Helvetica, Arial, sans-serif', heading: null }),
@@ -160,6 +160,10 @@ export function brandContrastChecks(doc: BrandDoc): { blocking: FieldIssue[]; wa
     if (message) warnings.push({ path: 'tokens.logoPill', message })
   }
   warnings.push(...cssCautionWarnings(doc.customCss ?? '', 'customCss'))
+  const hosted = doc.fonts.hosted ?? []
+  if (hosted.length > HOSTED_FONT_MAX) {
+    warnings.push({ path: 'fonts.hosted', message: `This site loads ${hosted.length} hosted fonts. More than ${HOSTED_FONT_MAX} slows the first page.` })
+  }
   return { blocking: [], warnings }
 }
 

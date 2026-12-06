@@ -40,13 +40,21 @@ The speed advisor in the builder uses the same numbers, so what CI enforces on s
 
 The same checks run in the editor (as warnings while you work), at submit, and on the review screen.
 
+**Owner's choice** (Settings › Checks and code, `choices.checks`; each is *Stop the publish*, *Warn only* or *Off*). Defaults:
+
+| Check | Default |
+| --- | --- |
+| An image with no alt text that is not marked decorative (`altText`) | Stop the publish |
+| Empty heading (`emptyHeadings`) | Stop the publish |
+| Heading levels that skip, for example h2 to h4 (`headingOrder`) | Warn only |
+| Placeholder text such as "Lorem ipsum" or "[headline]" (`placeholders`) | Stop the publish (the assistant marks unknown facts this way) |
+| Page-type rules: sections a page type allows or needs (`pageTypeRules`, *Enforce* or *Warn only*) | Enforce |
+
+Anything that stops a publish can still be published anyway: the editor shows **Publish anyway** with a short reason, which is logged (`overrideReason`). Page types take an `overrideReason` too.
+
 **Blocking** (cannot publish until fixed; anyone who may edit can override with a reason, which is logged):
 
-- An image with no alt text that is not marked decorative.
-- A required section missing for the template.
-- Empty heading, or heading levels that skip (for example h2 to h4).
 - Text and background colours that fail contrast (only possible through a theme bug, but checked).
-- Placeholder text left in (for example "Lorem ipsum" or "[headline]").
 - A link to a page that is not live and not in the same publish.
 
 **Warnings** (shown, do not block):

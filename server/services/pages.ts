@@ -11,7 +11,7 @@ import { audit } from './audit'
 import { actorKey, inTx, iso, type ActingAs, type ServiceCtx } from './context'
 import { AppError, forbidden, notFound } from './errors'
 import { sitePartsLinkingTo } from './site-parts'
-import { getTemplateRules } from './templates'
+import { enforcedTemplateRules, getTemplateRules } from './templates'
 import { getVersionRow, insertVersion as insertTargetVersion, saveDraftSnapshot, type VersionRow } from './versions'
 
 const insertVersion = (ctx: ServiceCtx, pageId: string, doc: PageDoc, actor: ActingAs, kind: VersionRow['kind'], sealed: boolean, summary?: string) =>
@@ -158,7 +158,7 @@ export function getPage(ctx: ServiceCtx, id: string) {
     doc,
     revision: page.draftRevision,
     review: review ?? null,
-    template: rules ? { key: page.template, label: rules.label, rules } : { key: page.template, label: page.template, rules: null },
+    template: rules ? { key: page.template, label: rules.label, rules: enforcedTemplateRules(ctx, rules) } : { key: page.template, label: page.template, rules: null },
   }
 }
 
@@ -238,7 +238,7 @@ export function applyPageOps(ctx: ServiceCtx, actor: ActingAs, pageId: string, b
     }
 
     const rules = getTemplateRules(ctx, page.template)
-    const valid = validatePageDoc(result.state.doc, ctx.registry, rules)
+    const valid = validatePageDoc(result.state.doc, ctx.registry, enforcedTemplateRules(ctx, rules))
     if (!valid.ok) throw new AppError('validation_failed', valid.issues[0]!.message, valid.issues)
 
     let path = page.path
@@ -336,7 +336,7 @@ export function restoreVersion(ctx: ServiceCtx, actor: ActingAs, pageId: string,
     if (page.workflowState === 'approved') throw new AppError('invalid_state', 'This page is being published. Try again in a moment.')
     const { doc, version } = getVersion(ctx, pageId, versionId)
     const rules = getTemplateRules(ctx, page.template)
-    const valid = validatePageDoc(doc, ctx.registry, rules)
+    const valid = validatePageDoc(doc, ctx.registry, enforcedTemplateRules(ctx, rules))
     if (!valid.ok) throw new AppError('validation_failed', "That version doesn't fit the page type's current rules.", valid.issues)
     const head = getVersionRow(ctx, page.draftVersionId!)
     if (!head.sealed) ctx.db.update(versions).set({ sealed: true }).where(eq(versions.id, head.id)).run()

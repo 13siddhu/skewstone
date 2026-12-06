@@ -53,7 +53,8 @@ const TOKEN_FIELDS: { key: ColourToken; label: string }[] = [
 ]
 
 const cssWarnings = computed(() => warnings.value.filter((issue) => issue.path === 'customCss'))
-const contrastWarnings = computed(() => warnings.value.filter((issue) => issue.path !== 'customCss'))
+const fontWarnings = computed(() => warnings.value.filter((issue) => issue.path === 'fonts.hosted'))
+const contrastWarnings = computed(() => warnings.value.filter((issue) => issue.path !== 'customCss' && issue.path !== 'fonts.hosted'))
 
 const hasUnpublishedChanges = computed(() => {
   const p = pack.value
@@ -290,6 +291,9 @@ onBeforeUnmount(() => {
           <div class="mt-3">
             <FwbInput :model-value="doc.fonts.heading ?? ''" label="Heading font (optional)" :disabled="!canEdit" @update:model-value="patch({ fonts: { ...doc.fonts, heading: String($event).trim() || null } })" />
           </div>
+          <ul v-if="fontWarnings.length" class="mt-3 mb-0 list-disc space-y-1 pl-5 text-sm text-amber-800">
+            <li v-for="(issue, i) in fontWarnings" :key="i">{{ issue.message }}</li>
+          </ul>
         </section>
         <section v-if="canEdit" class="rounded-xl border border-gray-200/90 bg-white p-5 dark:border-gray-800 dark:bg-gray-900" data-testid="custom-css">
           <h2 class="mt-0 mb-3 text-base font-semibold text-gray-900 dark:text-white">Custom CSS (advanced)</h2>

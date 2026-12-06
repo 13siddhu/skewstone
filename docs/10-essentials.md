@@ -2,7 +2,7 @@
 
 **Priorities are proposals, but several items are now decided by the ADRs and are marked as such.** This is a thorough list of what a site builder CMS needs, even a simple one, so nothing important is missed when designing the GUI. Each item has a one-line description, a suggested priority and where it would live in the builder. Priorities and placements are proposals for discussion.
 
-In the spirit of doing one thing well, the list is deliberately lean. Anything that turns the builder into a general platform is a [non-goal](#non-goals).
+In the spirit of doing one thing well, the list is deliberately lean. Anything that turns the builder into a general platform stays [out of core](#not-in-core).
 
 **Priority key:** **must** = needed for v1 (a real site cannot go live without it), **nice** = v1 if cheap, otherwise soon after, **later** = after v1.
 
@@ -158,18 +158,19 @@ In the spirit of doing one thing well, the list is deliberately lean. Anything t
 | Share preview | Expiring, revocable preview link for people without an account | nice | Preview toolbar |
 | Chat or webhook notifications | Send events to Slack, Teams or a webhook | later | Settings > Integrations |
 
-## Non-goals
+## Not in core
 
-Explicitly out of scope, to keep the project focused (see also [00-vision.md](00-vision.md#non-goals)):
+Kept out of core to keep it focused (see also [00-vision.md](00-vision.md#not-in-core)). Plugins, embeds and owner-enabled custom code can still add them:
 
-- An open plugin marketplace. Plugins come from a small curated catalogue, each one signed by the Skewstone maintainers. Nothing third-party is installed unless an admin chooses it.
-- Payments, donations processing, ecommerce, shops, carts
+- A marketplace run by the project. Official plugins are signed; Self-installed plugins are the owner's call.
+- A payments engine, ecommerce, shops, carts (donations through Stripe Payment Links or embeds)
 - Visitor accounts, memberships, paywalls, member areas
 - Comments, forums, community features
 - Built-in CRM, email marketing or newsletters
-- Arbitrary custom code or scripts on pages (beyond allow-listed embeds and named tracking integrations; see [ADR 0011](decisions/0011-named-tracking-integrations.md))
 - A general-purpose headless CMS for other apps
 - Per-request server rendering of public pages
+
+Custom HTML, a head snippet and extra tracking scripts are available when an admin turns them on (Settings › Checks and code, Settings › Tracking).
 
 ## Decided
 

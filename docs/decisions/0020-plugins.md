@@ -66,3 +66,14 @@ These are still not built:
 ## Note, 24 Nov 2026 (Phase 6)
 
 The index is signed. Clients refuse Official installs from an unsigned or badly signed index. Settings, Plugins has an in-app Official catalogue, "Add from the Skewstone repository". The gift package is a new declarative plugin (`gift-tiers`), not a repackaging of the core Gift picker.
+
+## Amendment, 7 Dec 2026
+
+The decision above refused visitor scripts and required an operator for every external origin. That was a guardrail. People can make these calls themselves.
+
+- A package may list `csp.script` https origins (host only, same rules as the other lists) and `scripts`, up to 8 same-origin `.js` files in the archive. A `.js` file that is not listed is rejected. The published page that uses one of the plugin's blocks emits `<script src="/plugins/<id>/<path>" defer>` once per plugin, and adds each script origin to that page's `script-src` and `connect-src`. The release copies those files next to the pages. Draft preview and share links strip them. Nginx is unchanged: the page's `script-src 'self'` allows the tag.
+- Templates stay as they were. No `src`, no event handlers, no inline script. The rendered page still fails the install check if it contains any other script, or more or fewer than one `</style>`. Script files are not scanned for `</script>`.
+- A self-installed package that ships scripts or script origins is not stored until the installer sets `trustScripts`. That is about the author, so an operator needs it too. An Official signature is that confirmation, so an Official package does not.
+- `choices.plugins.adminConfirmsOrigins` defaults on (only an explicit false is off). On, an admin or editor confirms external origins in the same install (`confirmOrigins`) and nothing is stored until they do. Off, the package is stored `pending_owner` and an operator approves it, as before. `pending_owner` stays operator-only. A disabled plugin that asks for addresses can be turned back on by an admin only while the setting is on.
+- Caps: 32 blocks, 128 files, 8 scripts. Plugin CSS stays 8 KiB because the page reserve inside `STYLE_MAX_BYTES` is 8,192 bytes. Raising the file cap without raising that reserve would let a sheet pass the archive and fail when the page is drawn. Archive, inflate and per-file byte caps are unchanged. The agent tool stays at 32 text files and 512 KiB.
+- Approving a proposal is the person's confirm for scripts. It confirms origins only when the setting is on and the actor is not an operator. A result of `needs_trust` or `needs_origin_confirm` does not mark the proposal approved and does not write a plugin row. Those two statuses are not stored.

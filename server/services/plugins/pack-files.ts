@@ -4,10 +4,10 @@
 import { ArchiveError, writeTarGz } from '../../../shared/plugins/archive'
 import { AppError } from '../errors'
 
-const TEXT_ONLY = 'The agent tool accepts text files only (json, html, css, svg). Upload a package with other files from Settings, Plugins.'
+const TEXT_ONLY = 'The agent tool accepts text files only (json, html, css, svg, js). Upload a package with other files from Settings, Plugins.'
 const MAX_BYTES = 512 * 1024
 const MAX_FILES = 32
-const TEXT_EXT = /\.(json|html|css|svg)$/
+const TEXT_EXT = /\.(json|html|css|svg|js)$/
 
 export function packFiles(files: Record<string, string>): Buffer {
   const entries = Object.entries(files)

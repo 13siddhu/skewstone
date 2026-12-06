@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { DEFAULT_XAI_MODEL, normaliseAiSettings } from './ai-models'
 import { cloneDraft } from './clone'
 import { SOUL_RAW_MAX } from './soul'
+import { choicesSchema } from './choices'
 
 const id = (re: RegExp, example: string) => z.string().trim().regex(re, `Should look like ${example}.`)
 
@@ -21,6 +22,18 @@ export const trackingSchema = z
     tagsBeforeConsent: z.boolean().optional(),
     /** Your own wording for the built-in banner. Blank uses the default sentence. */
     bannerText: z.string().trim().max(300).nullable().optional(),
+    /** No-nanny G5: any other tracking script by https URL. 'necessary' loads straight away; the others wait for consent like Google tags. */
+    scripts: z
+      .array(
+        z
+          .object({
+            src: z.string().trim().max(500).url().refine((v) => v.startsWith('https://'), { message: 'Use an https address.' }),
+            consent: z.enum(['necessary', 'analytics', 'marketing']).default('analytics'),
+          })
+          .strict(),
+      )
+      .max(10)
+      .optional(),
   })
   .strict()
 
@@ -31,9 +44,14 @@ export function trackingUsesGoogle(tracking: Pick<TrackingSettings, 'ga4' | 'gtm
   return !!(tracking.ga4 || tracking.gtm)
 }
 
-/** True when the public site shows Skewstone's own consent banner: Google tags set, consent on, and no Cookiebot (Cookiebot brings its own). */
+/** True when something on the site needs consent: Google tags, or a custom script that isn't marked necessary. */
+export function trackingNeedsConsent(tracking: TrackingSettings): boolean {
+  return trackingUsesGoogle(tracking) || !!tracking.scripts?.some((s) => s.consent !== 'necessary')
+}
+
+/** True when the public site shows Skewstone's own consent banner: something needs consent, consent on, and no Cookiebot (Cookiebot brings its own). */
 export function builtInConsentBanner(tracking: TrackingSettings): boolean {
-  return trackingUsesGoogle(tracking) && (tracking.consent ?? 'banner') === 'banner' && !tracking.cookiebot
+  return trackingNeedsConsent(tracking) && (tracking.consent ?? 'banner') === 'banner' && !tracking.cookiebot
 }
 
 /** True when both ids are set. The public script then loads Tag Manager and leaves out the separate GA4 tag. */
@@ -49,6 +67,8 @@ export const siteSettingsSchema = z
     workflow: z.object({ selfApproval: z.boolean().optional() }).strict().default({}),
     allowedEmbedProviders: z.array(z.enum(EMBED_PROVIDER_KEYS)).optional(),
     tracking: trackingSchema.default({ ga4: null, gtm: null, plausible: null, cookiebot: null }),
+    /** Owner choices that used to be hard rules (shared/choices.ts). */
+    choices: choicesSchema.default({}),
     /** Kill switch for every agent token at once (ADR 0018). Changed through /api/v1/agent/pause, not PATCH /settings. */
     agent: z
       .object({
@@ -116,6 +136,7 @@ export const settingsPatchSchema = z
     workflow: z.object({ selfApproval: z.boolean().optional() }).strict().optional(),
     allowedEmbedProviders: z.array(z.enum(EMBED_PROVIDER_KEYS)).optional(),
     tracking: trackingSchema.partial().optional(),
+    choices: choicesSchema.optional(),
     previewLinks: z.object({ enabled: z.boolean() }).strict().optional(),
     glass: z.object({ enabled: z.boolean() }).strict().optional(),
     seo: z.object({ defaultSocialImage: z.string().max(64).nullable(), allowIndexing: z.boolean(), robotsTxt: z.string().max(8000).nullable() }).partial().strict().optional(),

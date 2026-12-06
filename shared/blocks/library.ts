@@ -862,4 +862,32 @@ export const MatchThermometer = defineBlock({
   },
 })
 
+/** No-nanny G3: raw HTML and scripts. Rendered only when Settings › Checks and code › Allow custom HTML is on. */
+export const CustomHtml = defineBlock({
+  type: 'CustomHtml',
+  version: 1,
+  label: 'Custom HTML',
+  category: 'Embeds',
+  ai: {
+    purpose: 'Raw HTML or a script snippet the person pasted, such as a third-party widget.',
+    useWhen: 'The person gives you embed code and custom HTML is turned on for this site.',
+    pairsWith: ['RichText'],
+    avoidWhen: 'A core section or a registered embed does the job, or custom HTML is turned off. Never write code the person did not give you.',
+    fields: 'html (the exact snippet), optional label for editors.',
+    good: { note: 'The exact widget code the person pasted, labelled.', props: { html: '<div id="widget"></div><script src="https://widgets.example.org/w.js" defer></script>', label: 'Volunteer widget' } },
+    bad: { note: 'Hand-written layout HTML that a core section already covers.', props: { html: '<h2>About us</h2><p>We help animals.</p>' } },
+  },
+  props: z
+    .object({
+      html: z.string().max(20_000, { message: 'Keep this under 20,000 characters.' }).refine((v) => v.trim().length > 0, { message: 'Paste some HTML.' }),
+      label: text({ max: 80 }),
+      background: sectionBackground,
+    })
+    .strict(),
+  sample: { html: '<p>Hello from custom HTML.</p>' },
+})
+
 export const STARTER_BLOCKS = [Hero, VideoHero, RichText, TextAndImage, Image, Gallery, Quote, Stats, CardGrid, CallToAction, FAQ, DonationEmbed, Embed, ImpactTiers, DonationProgress, MatchBanner, MatchThermometer, StoryBeforeAfter, TrustStrip]
+
+/** Every core block: the starter library plus Custom HTML, which only draws when the admin allows custom code. */
+export const CORE_BLOCKS = [...STARTER_BLOCKS, CustomHtml]

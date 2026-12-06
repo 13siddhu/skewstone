@@ -3,7 +3,7 @@
 import { z } from 'zod'
 import { zodIssues, type FieldIssue } from '../issues'
 import type { BlockDefinition } from './define'
-import { STARTER_BLOCKS } from './library'
+import { CORE_BLOCKS } from './library'
 import { cloneDraft } from '../clone'
 
 export interface StoredBlock {
@@ -81,5 +81,5 @@ export function createRegistry(defs: BlockDefinition[]): BlockRegistry {
 
 /** Core blocks plus any extra (site layer) blocks. */
 export function createDefaultRegistry(extra: BlockDefinition[] = []): BlockRegistry {
-  return createRegistry([...STARTER_BLOCKS, ...extra] as BlockDefinition[])
+  return createRegistry([...CORE_BLOCKS, ...extra] as BlockDefinition[])
 }

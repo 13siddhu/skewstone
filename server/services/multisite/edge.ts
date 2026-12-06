@@ -85,6 +85,24 @@ ${indent(headers, 2)}
     add_header Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; sandbox" always;
   }
 
+  location ~* ^/media/(.+\\.(?:pdf|docx|xlsx|pptx|odt|csv|txt))$ {
+    alias ${paths.media}/renditions/$1;
+    default_type application/octet-stream;
+    types {
+      application/pdf pdf;
+      application/vnd.openxmlformats-officedocument.wordprocessingml.document docx;
+      application/vnd.openxmlformats-officedocument.spreadsheetml.sheet xlsx;
+      application/vnd.openxmlformats-officedocument.presentationml.presentation pptx;
+      application/vnd.oasis.opendocument.text odt;
+      text/csv csv;
+      text/plain txt;
+    }
+    add_header Cache-Tag $cache_tags_${v} always;
+    add_header Cache-Control "public, max-age=31536000, immutable" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header Content-Disposition "attachment" always;
+  }
+
   location /media/ {
     alias ${paths.media}/renditions/;
     add_header Cache-Tag $cache_tags_${v} always;

@@ -31,17 +31,17 @@ WordPress does far too much. It is a blog engine, a shop, a forum, a membership 
 
 Skewstone does one thing: lets people build and update fast, beautiful websites easily. Every feature request is judged against that. If something is better done by a dedicated tool, we embed that tool rather than rebuild it.
 
-## Non-goals
+## Not in core
 
-These are deliberate. They keep the project small, fast and secure.
+These are kept out of core so core stays small and fast. They are not bans: plugins, embeds and your own code are welcome, and the owner decides (no-nanny, 7 Dec 2026).
 
-- **No open plugin marketplace.** Plugins come from a small curated catalogue, each one signed by the Skewstone maintainers. Nothing third-party, and nothing is installed unless an admin chooses it. A plugin is declarative (a checked manifest, templates and CSS, no server code and no visitor JavaScript). New code blocks still go through review. Agents do not put HTML or JavaScript on a page.
-- **No payments.** Donations and payments come from embedded forms (for example Virtuous).
-- **No ecommerce.** No shop, cart, stock or checkout. Embed a dedicated shop if needed.
-- **No visitor accounts or memberships.** No logins, paywalls or member areas on the public site.
-- **No comments, forums or community features.**
+- **No marketplace run by us.** Official plugins are signed by the Skewstone maintainers. Anyone can build and install their own Self-installed plugins, and an admin decides what goes on their site.
+- **Payments through links and embeds.** Take donations with Stripe Payment Links or an embedded form (for example Virtuous). There is no payments engine in core.
+- **No ecommerce in core.** No shop, cart, stock or checkout. Embed a dedicated shop if needed.
+- **No visitor accounts or memberships in core.** No logins, paywalls or member areas on the public site.
+- **No comments or forums in core.** Embed a tool such as giscus if you want them.
 - **No built-in CRM or email marketing.** Use dedicated tools and embed their forms.
-- **No free-form code from the AI.** The AI assembles approved blocks, nothing more.
+- **The AI builds from blocks.** The assistant assembles sections; it does not write free-form code. Admins can still allow custom HTML for people (Settings › Checks and code).
 - **No server-side rendering per request.** Published sites are static.
 - **Not a hosted service you rent.** It is software you run (or pay someone to run for you).
 

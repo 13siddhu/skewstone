@@ -462,7 +462,7 @@ export const setHeaderInput = z
 export const listMediaInput = z
   .object({
     search: z.string().trim().max(200).optional().meta({ description: 'Only photos whose file name or alt text contains this.', examples: ['dog'] }),
-    kind: z.enum(['image', 'video']).optional().meta({ description: 'Only images or only videos.' }),
+    kind: z.enum(['image', 'video', 'document', 'font']).optional().meta({ description: 'Only images, only videos, only documents, or only uploaded fonts.' }),
     page: z.coerce.number().int().min(1).default(1).meta({ description: 'Page number of the results, starting at 1.' }),
     page_size: z.coerce.number().int().min(1).max(100).default(25).meta({ description: 'How many per result page (1 to 100).' }),
   })
@@ -537,7 +537,7 @@ export const uploadMediaInput = z
         z
           .object({
             filename: z.string().trim().min(1).max(120).meta({ description: 'File name with extension.', examples: ['volunteers.jpg'] }),
-            data_base64: z.string().min(1).meta({ description: 'The file, base64 (no data: prefix). JPEG, PNG, WebP, AVIF or SVG.' }),
+            data_base64: z.string().min(1).meta({ description: 'The file, base64 (no data: prefix). A photo (JPEG, PNG, WebP, AVIF, SVG), a prepared video (mp4, webm), a document (PDF, Word, Excel, PowerPoint, OpenDocument, csv, txt) or a WOFF2 font.' }),
             alt: itemAlt.optional(),
             decorative: itemDecorative,
             focal: focalPoint.optional(),

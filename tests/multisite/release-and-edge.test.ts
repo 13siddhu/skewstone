@@ -107,6 +107,8 @@ describe('gate test 6 (edge half): generated nginx config', () => {
     expect(alpha).toContain('server_name www.alpha.org;')
     expect(alpha).toContain(`root /var/lib/sitebuilder/sites/${A}/current;`)
     expect(alpha).toContain(`alias /var/lib/sitebuilder/sites/${A}/media/renditions/;`)
+    expect(alpha).toContain('Content-Disposition "attachment"')
+    expect(alpha).toContain('application/pdf pdf;')
     expect(alpha).not.toContain(B)
     expect(bravo).toContain('server_name bravo.skewstone.com;')
     expect(bravo).not.toContain(A)

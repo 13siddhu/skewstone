@@ -3,7 +3,7 @@ import { apiBase } from './site-scope'
 
 export interface MediaItem {
   id: string
-  kind: 'image' | 'video' | 'svg'
+  kind: 'image' | 'video' | 'svg' | 'document' | 'font'
   filename: string
   mime: string
   bytes: number

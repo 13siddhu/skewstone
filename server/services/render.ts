@@ -50,8 +50,9 @@ import { themeLayerCss } from '../../shared/themes'
 import { embeds, media, mediaCrops, pages, redirects, siteParts, sites, versions, type ReleaseManifest } from '../db/schema'
 import type { ServiceCtx } from './context'
 import { widthsFor } from './media'
-import { builtInConsentBanner, readSettings, trackingUsesGoogle, type SiteSettings } from '../../shared/settings'
+import { builtInConsentBanner, readSettings, trackingNeedsConsent, trackingUsesGoogle, type SiteSettings } from '../../shared/settings'
 import { renderRobotsTxt } from '../../shared/robots'
+import { customHtmlSources } from './custom-html'
 import { aliasesFromRedirects, pageIdByPath, pageIdForHref, pathForPageId } from '../../shared/internal-links'
 
 export { BUNDLE_ID, EMBED_JS, HEADER_JS, HERO_JS, THEME_CSS, THERMOMETER_JS }
@@ -151,6 +152,8 @@ export interface SiteRenderContext {
   robotsTxt?: string | null
   defaultSocialImage: string | null
   tracking: SiteSettings['tracking']
+  /** No-nanny G3: present only when the admin turned custom HTML on. Then Custom HTML sections and the head snippet are drawn. */
+  customCode?: { headHtml: string | null }
   header: { id: string; doc: HeaderDoc } | null
   footer: { id: string; doc: FooterDoc } | null
   banner: { id: string; doc: BannerDoc } | null
@@ -187,6 +190,8 @@ interface Collector {
   imgSrcs: Set<string>
   fontSrcs: Set<string>
   connectSrcs: Set<string>
+  /** CSP hashes for inline scripts in custom HTML (G3). */
+  scriptHashes: Set<string>
   needsEmbedJs: boolean
   needsVirtuousEmbed: boolean
   needsHeaderJs: boolean
@@ -206,7 +211,7 @@ interface Collector {
 }
 
 function newCollector(site: SiteRenderContext, now = new Date()): Collector {
-  return { media: new Set(), links: new Set(), linkedPageIds: new Set(), siteParts: new Set(), scriptSrcs: new Set(), styleSrcs: new Set(), frameSrcs: new Set(), imgSrcs: new Set(), fontSrcs: new Set(), connectSrcs: new Set(), needsEmbedJs: false, needsVirtuousEmbed: false, needsHeaderJs: false, needsHeroJs: false, needsThermometerJs: false, needsGlassJs: false, glassPlugins: new Set(), focal: new Map(), now, pageIdByPath: pageIdByPath(site.pagesById), origin: site.origin, aliases: site.pathAliases ?? new Map() }
+  return { media: new Set(), links: new Set(), linkedPageIds: new Set(), siteParts: new Set(), scriptSrcs: new Set(), styleSrcs: new Set(), frameSrcs: new Set(), imgSrcs: new Set(), fontSrcs: new Set(), connectSrcs: new Set(), scriptHashes: new Set(), needsEmbedJs: false, needsVirtuousEmbed: false, needsHeaderJs: false, needsHeroJs: false, needsThermometerJs: false, needsGlassJs: false, glassPlugins: new Set(), focal: new Map(), now, pageIdByPath: pageIdByPath(site.pagesById), origin: site.origin, aliases: site.pathAliases ?? new Map() }
 }
 
 /** Record an internal target and return the href that should be written (the live path, if known). */
@@ -300,6 +305,7 @@ export function pictureVNode(
   const entry = site.media[image.media]
   if (!entry && site.preview) return h('img', { class: opts.class, src: previewPlaceholder(image.media), alt: image.alt ?? '', width: opts.slot?.width, height: opts.slot?.height, 'data-sample-photo': '' })
   if (!entry && site.mediaComplete) return null
+  if (entry?.kind === 'document' || entry?.kind === 'font') return null
   bag.media.add(image.media)
   if (entry?.kind === 'svg' || entry?.mime === 'image/svg+xml') {
     const alt = image.decorative || entry?.decorative ? '' : (image.alt ?? entry?.alt ?? '')
@@ -770,6 +776,7 @@ function renderPluginBlock(block: StoredBlock, site: SiteRenderContext, bag: Col
   for (const origin of runtime.csp.font) bag.fontSrcs.add(origin)
   for (const origin of runtime.csp.frame) bag.frameSrcs.add(origin)
   for (const origin of runtime.csp.connect) bag.connectSrcs.add(origin)
+  for (const origin of runtime.csp.script ?? []) bag.scriptSrcs.add(origin)
   const props = block.props as Record<string, unknown>
   const hooks: TemplateHooks = {
     richtext: (value) => {
@@ -932,6 +939,14 @@ function renderBlock(block: StoredBlock, site: SiteRenderContext, bag: Collector
       return renderStoryBeforeAfter(p, site, bag)
     case 'TrustStrip':
       return renderTrustStrip(p, site, bag)
+    case 'CustomHtml': {
+      // Never run in a builder preview: the preview shares the builder's origin and session.
+      if (site.preview) return wrapSection(h('p', { class: 'preview-note' }, site.customCode ? `Custom HTML${p.label ? `: ${String(p.label)}` : ''}. It runs on the published page, not in the preview.` : 'Custom HTML is turned off in Settings › Checks and code.'), p)
+      if (!site.customCode) return null
+      const html = String(p.html ?? '')
+      collectCustomHtml(html, bag)
+      return wrapSection(h('div', { class: 'custom-html', innerHTML: html }), p)
+    }
     default:
       throw new Error(`Unknown section type "${block.type}" cannot be published.`)
   }
@@ -1486,7 +1501,7 @@ function tileImage(image: ImageRef, label: string, site: SiteRenderContext, bag:
     })
   }
   if (!entry && site.mediaComplete) return null
-  if (entry?.kind === 'video') return null
+  if (entry?.kind === 'video' || entry?.kind === 'document' || entry?.kind === 'font') return null
   bag.media.add(image.media)
   const alt = image.decorative || entry?.decorative ? '' : (image.alt?.trim() || entry?.alt?.trim() || label)
   const width = entry?.width ?? 640
@@ -1605,7 +1620,7 @@ function logoOrName(site: SiteRenderContext, bag: Collector, opts: { dark?: bool
   const id = dark && darkId ? darkId : lightId
   if (!id) return site.name
   const entry = site.media[id]
-  if (!entry || entry.kind === 'video') return site.name
+  if (!entry || entry.kind === 'video' || entry.kind === 'document' || entry.kind === 'font') return site.name
   bag.media.add(id)
   if (dark && darkId && darkId !== lightId) bag.media.add(darkId)
   if (lightId && lightId !== id) bag.media.add(lightId)
@@ -1882,8 +1897,17 @@ function renderFooter(site: SiteRenderContext, bag: Collector, footer: SiteRende
   ])
 }
 
+function collectCustomHtml(html: string, bag: Collector) {
+  const found = customHtmlSources(html)
+  for (const o of found.scripts) bag.scriptSrcs.add(o)
+  for (const o of found.frames) bag.frameSrcs.add(o)
+  for (const o of found.images) bag.imgSrcs.add(o)
+  for (const o of [...found.styles, ...found.styleHashes]) bag.styleSrcs.add(o)
+  for (const hash of found.scriptHashes) bag.scriptHashes.add(hash)
+}
+
 export function buildCsp(bag: Collector, tracking: SiteSettings['tracking'], css: string = THEME_CSS): string {
-  const scripts = new Set<string>(["'self'"])
+  const scripts = new Set<string>(["'self'", ...bag.scriptHashes])
   const styles = new Set<string>(["'self'", styleHash(css), ...bag.styleSrcs])
   const frames = new Set<string>(bag.frameSrcs)
   const connect = new Set<string>(["'self'", ...bag.connectSrcs])
@@ -1920,6 +1944,15 @@ export function buildCsp(bag: Collector, tracking: SiteSettings['tracking'], css
     scripts.add('https://consent.cookiebot.com')
     frames.add('https://consent.cookiebot.com')
   }
+  for (const extra of tracking.scripts ?? []) {
+    try {
+      const origin = new URL(extra.src).origin
+      scripts.add(origin)
+      connect.add(origin)
+    } catch {
+      /* validated on save */
+    }
+  }
   const parts = [
     `default-src 'self'`,
     `script-src ${[...scripts].join(' ')}`,
@@ -1937,7 +1970,7 @@ export function buildCsp(bag: Collector, tracking: SiteSettings['tracking'], css
 }
 
 function trackingNeedsScript(tracking: SiteSettings['tracking']): boolean {
-  return !!(tracking.ga4 || tracking.gtm || tracking.plausible || tracking.cookiebot)
+  return !!(tracking.ga4 || tracking.gtm || tracking.plausible || tracking.cookiebot || tracking.scripts?.length)
 }
 
 export const CONSENT_STORAGE_KEY = 'skewstone-consent'
@@ -1950,7 +1983,10 @@ const CONSENT_DEFAULT_TEXT = 'We would like to use analytics cookies to see how 
 export function renderAnalyticsJs(tracking: SiteSettings['tracking']): string | null {
   if (!trackingNeedsScript(tracking)) return null
   const google = trackingUsesGoogle(tracking)
-  const consentOn = google && (tracking.consent ?? 'banner') === 'banner'
+  const extras = tracking.scripts ?? []
+  const gated = extras.filter((s) => s.consent !== 'necessary')
+  const needsConsent = trackingNeedsConsent(tracking)
+  const consentOn = needsConsent && (tracking.consent ?? 'banner') === 'banner'
   const banner = builtInConsentBanner(tracking)
   const lines: string[] = ['(function(){', 'var w=window,d=document;w.dataLayer=w.dataLayer||[];function gtag(){w.dataLayer.push(arguments);}w.gtag=w.gtag||gtag;']
   if (consentOn) {
@@ -1970,13 +2006,19 @@ export function renderAnalyticsJs(tracking: SiteSettings['tracking']): string | 
       `var g=d.createElement("script");g.async=true;g.src="https://www.googletagmanager.com/gtag/js?id="+${JSON.stringify(tracking.ga4)};d.head.appendChild(g);gtag("js",new Date());gtag("config",${JSON.stringify(tracking.ga4)});`,
     )
   }
-  if (google) lines.push(`var tagsLoaded=false;function loadTags(){if(tagsLoaded)return;tagsLoaded=true;${tags.join('')}}`)
+  const addScript = (src: string) => `(function(){var x=d.createElement("script");x.async=true;x.src=${JSON.stringify(src)};d.head.appendChild(x);})();`
+  if (needsConsent) {
+    lines.push(`var googleLoaded=false;function loadGoogle(){if(googleLoaded)return;googleLoaded=true;${tags.join('')}}`)
+    lines.push(`var tagsLoaded=false;function loadTags(){if(tagsLoaded)return;tagsLoaded=true;loadGoogle();${gated.map((extra) => addScript(extra.src)).join('')}}`)
+  }
+  for (const extra of extras) if (extra.consent === 'necessary') lines.push(addScript(extra.src))
   if (tracking.cookiebot) {
     lines.push(
       `var s=d.createElement("script");s.id="Cookiebot";s.src="https://consent.cookiebot.com/uc.js";s.setAttribute("data-cbid",${JSON.stringify(tracking.cookiebot)});s.async=true;d.head.appendChild(s);`,
     )
   }
-  if (google && (!consentOn || tracking.tagsBeforeConsent)) lines.push('loadTags();')
+  if (needsConsent && !consentOn) lines.push('loadTags();')
+  else if (google && tracking.tagsBeforeConsent) lines.push('loadGoogle();')
   if (consentOn && tracking.cookiebot) {
     // Cookiebot is the banner. Its own Consent Mode update covers granted state; this loads the tags when statistics are accepted.
     lines.push('function cb(){var c=w.Cookiebot&&w.Cookiebot.consent;if(c&&c.statistics){gtag("consent","update",GRANTED);loadTags();}}w.addEventListener("CookiebotOnConsentReady",cb);w.addEventListener("CookiebotOnAccept",cb);')
@@ -2059,6 +2101,19 @@ function headText(value: string, settings: Record<string, unknown>): string {
   return typeof raw === 'string' ? raw : ''
 }
 
+/** One defer tag per plugin on the page, in manifest order. Empty when the page has no plugin scripts, so the HTML stays the same. */
+function pluginScriptTags(doc: PageDoc, site: SiteRenderContext): string {
+  const tags: string[] = []
+  const seen = new Set<string>()
+  for (const block of doc.blocks) {
+    const runtime = pluginBlockRuntime(site, block.type)
+    if (!runtime || seen.has(runtime.pluginId)) continue
+    seen.add(runtime.pluginId)
+    for (const src of runtime.scripts ?? []) tags.push(`<script src="${escapeHtml(src)}" defer></script>`)
+  }
+  return tags.length ? '\n  ' + tags.join('\n  ') : ''
+}
+
 function emitPluginHead(doc: PageDoc, site: SiteRenderContext): string {
   let html = ''
   const seen = new Set<string>()
@@ -2111,6 +2166,8 @@ export async function renderPageHtml(input: {
   const css = (site.themeCss ?? THEME_CSS) + shellOptionCss(site) + carouselCss + videoHeroCss + thermometerCss + pickerCss + donateCss + rhythmCss + emitThemeCss(site.brand) + (bag.needsGlassJs ? GLASS_STEP_ASIDE_CSS : '') + heroSizeCss + emitSiteCss(site.brand) + pluginCss + [...bag.glassPlugins].map((type) => GLASS_PLUGIN_STEP_ASIDE_CSS[type] ?? '').join('') + doc.blocks.map((block) => emitSectionCss(block as StoredBlock, site)).join('') + focalCss(bag) + (builtInConsentBanner(site.tracking) ? CONSENT_CSS : '')
   if (css.toLowerCase().includes('</')) throw new CssRejected(1, 1, 'The generated CSS was rejected.')
   if (Buffer.byteLength(css, 'utf8') > STYLE_MAX_BYTES) throw new CssRejected(1, 1, `This page CSS is over the ${STYLE_MAX_BYTES.toLocaleString('en-GB')} byte limit.`)
+  const headHtml = !site.preview && site.customCode?.headHtml?.trim() ? site.customCode.headHtml : ''
+  if (headHtml) collectCustomHtml(headHtml, bag)
   const csp = buildCsp(bag, site.tracking, css)
   const pageTitle = doc.seo.title?.trim() || doc.title
   const title = applyTitlePattern(site.titlePattern, pageTitle, site.name)
@@ -2141,12 +2198,12 @@ export async function renderPageHtml(input: {
   ${ogImage ? `<meta property="og:image" content="${escapeHtml(ogImage)}">` : ''}
   <meta property="og:title" content="${escapeHtml(title)}">
   ${pluginHead}<style>${css}</style>
-  ${preload}
+  ${headHtml ? headHtml + '\n  ' : ''}${preload}
 </head>
 <body>
   ${body}
   ${bag.needsEmbedJs ? '<script type="module" src="/embed.js"></script>' : ''}
-  ${analytics ? '<script src="/analytics.js" defer></script>' : ''}${bag.needsHeaderJs ? '\n  <script src="/header.js" defer></script>' : ''}${bag.needsHeroJs ? '\n  <script src="/hero.js" defer></script>' : ''}${bag.needsThermometerJs ? '\n  <script src="/thermometer.js" defer></script>' : ''}${bag.needsGlassJs ? '\n  <script type="module" src="/glass.js"></script>' : ''}
+  ${analytics ? '<script src="/analytics.js" defer></script>' : ''}${bag.needsHeaderJs ? '\n  <script src="/header.js" defer></script>' : ''}${bag.needsHeroJs ? '\n  <script src="/hero.js" defer></script>' : ''}${bag.needsThermometerJs ? '\n  <script src="/thermometer.js" defer></script>' : ''}${bag.needsGlassJs ? '\n  <script type="module" src="/glass.js"></script>' : ''}${pluginScriptTags(doc, site)}
 </body>
 </html>
 `
@@ -2272,6 +2329,7 @@ export function loadSiteRenderContext(ctx: ServiceCtx, manifest: ReleaseManifest
     robotsTxt: settings.seo.robotsTxt,
     defaultSocialImage: settings.seo.defaultSocialImage,
     tracking: settings.tracking,
+    ...(settings.choices.customCode ? { customCode: { headHtml: settings.choices.headHtml ?? null } } : {}),
     header,
     footer,
     banner,

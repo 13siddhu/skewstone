@@ -6,6 +6,7 @@ import type { PageDoc } from './page'
 import type { BlockRegistry } from './blocks/registry'
 import { checkTemplateRules, type TemplateRules } from './templates'
 import { cssCautionWarnings } from './css/cautions'
+import { DEFAULT_CHECK_LEVELS, type CheckLevel, type CheckLevels } from './choices'
 
 export interface CheckResult {
   blocking: FieldIssue[]
@@ -46,11 +47,23 @@ function textOf(node: RtNode): string {
   return (node.content ?? []).map(textOf).join('')
 }
 
-export function runChecks(doc: PageDoc, registry: BlockRegistry, rules: TemplateRules | null): CheckResult {
+/**
+ * Checks before publishing. Each owner-choosable check goes to blocking, warnings or nowhere by its level
+ * (Settings › Choices, shared/choices.ts). Blocking issues can still be published anyway with a reason.
+ */
+export function runChecks(doc: PageDoc, registry: BlockRegistry, rules: TemplateRules | null, levels: CheckLevels = DEFAULT_CHECK_LEVELS): CheckResult {
   const blocking: FieldIssue[] = []
   const warnings: FieldIssue[] = []
+  const add = (level: CheckLevel, issue: FieldIssue) => {
+    if (level === 'block') blocking.push(issue)
+    else if (level === 'warn') warnings.push(issue)
+  }
 
-  if (rules) blocking.push(...checkTemplateRules(doc.blocks.map((b) => b.type), rules, { enforceRequired: true }).filter((i) => i.path === 'blocks'))
+  if (rules) {
+    const issues = checkTemplateRules(doc.blocks.map((b) => b.type), rules, { enforceRequired: true })
+    // Blocking mode: validatePageDoc already refuses sections that aren't allowed, so only "required" issues are added here.
+    for (const issue of issues) if (levels.pageTypeRules === 'warn' || issue.path === 'blocks') add(levels.pageTypeRules, issue)
+  }
 
   doc.blocks.forEach((block, i) => {
     const base = `blocks.${i}.props`
@@ -61,23 +74,23 @@ export function runChecks(doc: PageDoc, registry: BlockRegistry, rules: Template
 
     for (const prop of def?.headingProps ?? []) {
       const value = block.props[prop]
-      if (typeof value === 'string' && value.trim() === '' ) blocking.push({ path: `${base}.${prop}`, message: 'This heading is empty. Add text or remove it.' })
+      if (typeof value === 'string' && value.trim() === '') add(levels.emptyHeadings, { path: `${base}.${prop}`, message: 'This heading is empty. Add text or remove it.' })
     }
 
     walk(block.props, base, (value, path) => {
       if (isImageRef(value) && !value.decorative && !(value.alt && value.alt.trim())) {
-        blocking.push({ path, message: "This photo needs a short description (alt text), or mark it as decorative." })
+        add(levels.altText, { path, message: 'This photo needs a short description (alt text), or mark it as decorative.' })
       }
       if (typeof value === 'string' && looksLikePlaceholder(value)) {
-        blocking.push({ path, message: 'This looks like placeholder text. Replace it before submitting.' })
+        add(levels.placeholders, { path, message: 'This looks like placeholder text. Replace it before publishing.' })
       }
       if (isRichText(value)) {
         let lastLevel = 1
         value.content.forEach((node, n) => {
           if (node.type === 'heading') {
             const level = node.level ?? 2
-            if (textOf(node).trim() === '') blocking.push({ path: `${path}.content.${n}`, message: 'This heading is empty.' })
-            if (level > lastLevel + 1) blocking.push({ path: `${path}.content.${n}`, message: `Heading levels skip from ${lastLevel} to ${level}. Use level ${lastLevel + 1}.` })
+            if (textOf(node).trim() === '') add(levels.emptyHeadings, { path: `${path}.content.${n}`, message: 'This heading is empty.' })
+            if (level > lastLevel + 1) add(levels.headingOrder, { path: `${path}.content.${n}`, message: `Heading levels skip from ${lastLevel} to ${level}. Use level ${lastLevel + 1}.` })
             lastLevel = level
           }
         })
@@ -97,7 +110,7 @@ export function runChecks(doc: PageDoc, registry: BlockRegistry, rules: Template
     warnings.push(...cssCautionWarnings(block.css ?? '', `blocks.${i}.css`))
   })
 
-  if (looksLikePlaceholder(doc.title)) blocking.push({ path: 'title', message: 'The page title looks like placeholder text.' })
+  if (looksLikePlaceholder(doc.title)) add(levels.placeholders, { path: 'title', message: 'The page title looks like placeholder text.' })
   if (!doc.seo.description) warnings.push({ path: 'seo.description', message: 'Add a short description for search engines and social media.' })
   const seoTitle = doc.seo.title ?? doc.title
   if (seoTitle.length > 60) warnings.push({ path: 'seo.title', message: 'Search engines may cut off titles over 60 characters.' })

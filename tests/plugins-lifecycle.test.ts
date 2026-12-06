@@ -6,7 +6,7 @@ import { createDefaultRegistry } from '../shared/blocks/registry'
 import { writeTarGz } from '../shared/plugins/archive'
 import { contentHash } from '../shared/plugins/hash'
 import { BUNDLE_ID } from '../shared/theme-css'
-import { auditEvents, jobs, pages, pluginFiles, pluginProposals, pluginSettings, plugins, releases, versions } from '../server/db/schema'
+import { auditEvents, jobs, pages, pluginFiles, pluginProposals, pluginSettings, plugins, releases, sites, versions } from '../server/db/schema'
 import { AppError } from '../server/services/errors'
 import { createAgentToken } from '../server/services/agent/tokens'
 import { createPage, getPage } from '../server/services/pages'
@@ -33,7 +33,9 @@ afterEach(() => {
   clearPluginRuntimes()
 })
 
-const SCRIPT = 'This plugin asks to load scripts. Version 1 plugins cannot add scripts.'
+function ownerMustApproveOrigins(ctx: ServiceCtx) {
+  ctx.db.update(sites).set({ settings: { choices: { plugins: { adminConfirmsOrigins: false } } } }).where(eq(sites.id, ctx.siteId)).run()
+}
 
 function manifest(over: Record<string, unknown> = {}) {
   return {
@@ -130,6 +132,7 @@ describe('plugin lifecycle', () => {
     ctx.db.update(pages).set({ publishedVersionId: hidden.page.draftVersionId, publishedPath: hidden.page.path, workflowState: 'unpublished' }).where(eq(pages.id, hidden.page.id)).run()
 
     const installed = await installPluginArchive(ctx, admin, pack(manifest()), null)
+    if (installed.status !== 'enabled') throw new Error(installed.status)
     expect(installed).toMatchObject({ status: 'enabled', pluginId: 'hello-note', version: '1.0.0', trust: 'self' })
     expect(ctx.registry.has('hello-note/Note')).toBe(true)
     const auditRow = ctx.db.select().from(auditEvents).where(eq(auditEvents.action, 'plugin.installed')).all()
@@ -172,12 +175,14 @@ describe('plugin lifecycle', () => {
 
   it('holds an image origin for the owner and forbids a plain admin from approving it', async () => {
     const { ctx, admin } = setup()
+    ownerMustApproveOrigins(ctx)
     const waiting = manifest({
       id: 'origin-note',
       csp: { img: ['https://images.example'], frame: [], script: [], connect: [], font: [] },
     })
     const pending = await installPluginArchive(ctx, admin, pack(waiting), null)
     expect(pending.status).toBe('needs_owner')
+    if (pending.status !== 'needs_owner') throw new Error(pending.status)
     expect(ctx.registry.has('origin-note/Note')).toBe(false)
     expect(ctx.db.select().from(plugins).where(eq(plugins.pluginId, 'origin-note')).get()?.status).toBe('pending_owner')
     expect(pluginJobs(ctx)).toHaveLength(0)
@@ -203,14 +208,24 @@ describe('plugin lifecycle', () => {
     expect(ctx.db.select().from(releases).all()).toHaveLength(0)
   })
 
-  it('refuses a script origin before a row is stored', async () => {
+  it('asks for trust before a script package is stored, then installs when the person agrees', async () => {
     const { ctx, admin } = setup()
     const doc = manifest({ csp: { img: [], frame: [], script: ['https://cdn.example'], connect: [], font: [] } })
-    const err = await catchError(() => installPluginArchive(ctx, admin, pack(doc), null))
-    expect(err.message).toBe(SCRIPT)
-    expect(err.fields?.some((field) => field.message === SCRIPT)).toBe(true)
+    const held = await installPluginArchive(ctx, admin, pack(doc), null)
+    expect(held.status).toBe('needs_trust')
+    if (held.status !== 'needs_trust') return
+    expect(held.needsOriginConfirm).toBe(true)
+    expect(held.origins).toEqual([{ directive: 'script', origin: 'https://cdn.example' }])
     expect(ctx.db.select().from(plugins).all()).toHaveLength(0)
     expect(ctx.db.select().from(auditEvents).where(eq(auditEvents.action, 'plugin.installed')).all()).toHaveLength(0)
+
+    const trusted = await installPluginArchive(ctx, admin, pack(doc), null, { trustScripts: true })
+    expect(trusted.status).toBe('needs_origin_confirm')
+    expect(ctx.db.select().from(plugins).all()).toHaveLength(0)
+
+    const enabled = await installPluginArchive(ctx, admin, pack(doc), null, { trustScripts: true, confirmOrigins: true })
+    expect(enabled).toMatchObject({ status: 'enabled', pluginId: 'hello-note', trust: 'self' })
+    expect(ctx.db.select().from(plugins).where(eq(plugins.pluginId, 'hello-note')).get()?.status).toBe('enabled')
   })
 
   it('runs a rename migration when a patch upgrade raises the block version', async () => {
@@ -264,6 +279,7 @@ describe('plugin lifecycle', () => {
   it('rejects a settings value without echoing it', async () => {
     const { ctx, admin } = setup()
     const installed = await installPluginArchive(ctx, admin, pack(settingsDoc()), null)
+    if (installed.status !== 'enabled') throw new Error(installed.status)
     const secret = 'rejected-secret-value-do-not-echo-this-back'
     const err = await catchError(() => savePluginSettings(ctx, admin, installed.id, { headline: secret, [secret]: secret }))
     expect(err.code).toBe('validation_failed')
@@ -276,6 +292,7 @@ describe('plugin lifecycle', () => {
   it('uninstalls files, keeps the section, and removes settings only with the confirm phrase', async () => {
     const { ctx, admin } = setup()
     const installed = await installPluginArchive(ctx, admin, pack(settingsDoc()), null)
+    if (installed.status !== 'enabled') throw new Error(installed.status)
     const saved = await savePluginSettings(ctx, admin, installed.id, { headline: 'Keep me' })
     expect(saved.pluginId).toBe('hello-note')
     expect(ctx.db.select().from(pluginSettings).where(eq(pluginSettings.pluginId, 'hello-note')).get()?.doc).toEqual({
@@ -315,6 +332,7 @@ describe('plugin lifecycle', () => {
 
   it('lists proposals and lets a person approve or reject them', async () => {
     const { ctx, admin, editor, publisher } = setup()
+    ownerMustApproveOrigins(ctx)
     const { token } = createAgentToken(ctx, admin, { name: 'Night editor', access: 'draft' })
     const note = packed(manifest({ id: 'proposed-note' }))
     const img = packed(manifest({
@@ -377,6 +395,8 @@ describe('plugin lifecycle', () => {
   it('keeps the settings copy and the catalog route in the words the screen uses', () => {
     const page = readFileSync(new URL('../app/pages/settings/plugins/index.vue', import.meta.url), 'utf8')
     expect(page).toContain('An owner has to approve this plugin before it can load those addresses.')
+    expect(page).toContain('This plugin runs its own JavaScript on your public site. Only install it if you trust its author.')
+    expect(page).toContain('Admins confirm external addresses at install.')
     expect(page).toContain('No external origins')
     expect(page).toContain('Remove plugin data')
     expect(page).toContain('remove plugin data')

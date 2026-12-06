@@ -51,6 +51,7 @@ describe('plugin settings pinned on releases', () => {
   it('stamps settings and CSS, re-renders when they change, and a rollback restores them', async () => {
     const s = setup()
     const row = await installPluginArchive(s.ctx, s.admin2, pack(), null)
+    if (row.status !== 'enabled') throw new Error(row.status)
     await savePluginSettings(s.ctx, s.editor, row.id, { tone: 'warm' })
     await savePluginCss(s.ctx, s.editor, row.id, '.note { color: #111111; }')
     const a = await live(s, 'A')
@@ -78,6 +79,7 @@ describe('plugin settings pinned on releases', () => {
   it('a release from before the pin leaves plugin settings alone on rollback', async () => {
     const s = setup()
     const row = await installPluginArchive(s.ctx, s.admin2, pack(), null)
+    if (row.status !== 'enabled') throw new Error(row.status)
     await live(s, 'A')
     const old = currentRelease(s.ctx)!
     const manifest = structuredClone(old.manifest)

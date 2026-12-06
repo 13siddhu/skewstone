@@ -1,11 +1,15 @@
+import { eq } from 'drizzle-orm'
 import { existsSync, mkdtempSync, readdirSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import sharp from 'sharp'
 import { describe, expect, it } from 'vitest'
+import { sites } from '../server/db/schema'
 import { AppError } from '../server/services/errors'
 import { runJobsOnce } from '../server/services/jobs'
-import { approveCrop, binMedia, createMediaRenditionsHandler, getMedia, listMedia, updateMedia, uploadMedia, widthsFor } from '../server/services/media'
+import { approveCrop, binMedia, createMediaRenditionsHandler, getMedia, listMedia, updateMedia, uploadMedia, uploadRequestCap, widthsFor } from '../server/services/media'
+import { readSettings } from '../shared/settings'
+import { servedFileType } from '../shared/media-files'
 import { applyPageOps, createPage } from '../server/services/pages'
 import { createPublishHandler } from '../server/services/publish'
 import { editBrand } from '../server/services/brand'
@@ -161,13 +165,100 @@ describe('prepared video uploads', () => {
     expect(existsSync(join(dir, 'renditions', `${up.media.id}.mp4`))).toBe(true)
   })
 
-  it('refuses an oversized video', async () => {
+  it('accepts a video over the old 8 MB cap under the default 50 MB limit', async () => {
     const s = setup()
+    expect(uploadRequestCap(s.ctx)).toBe(50 * 1024 * 1024)
     const dir = mkdtempSync(join(tmpdir(), 'sitebuilder-media-'))
-    const data = Buffer.alloc(8 * 1024 * 1024 + 8)
-    data.writeUInt32BE(data.length, 0)
+    const data = Buffer.alloc(9 * 1024 * 1024)
+    data.writeUInt32BE(32, 0)
+    data.write('ftypisom', 4)
+    const up = await uploadMedia(s.ctx, s.editor, { filename: 'loop.mp4', data, mediaDir: dir })
+    expect(up.media.kind).toBe('video')
+    expect(up.media.status).toBe('ready')
+  })
+
+  it('refuses a video over the configured limit', async () => {
+    const s = setup()
+    const row = s.ctx.db.select({ settings: sites.settings }).from(sites).where(eq(sites.id, s.ctx.siteId)).get()!
+    s.ctx.db.update(sites).set({ settings: { ...readSettings(row.settings), choices: { maxVideoMb: 1 } } }).where(eq(sites.id, s.ctx.siteId)).run()
+    const dir = mkdtempSync(join(tmpdir(), 'sitebuilder-media-'))
+    const data = Buffer.alloc(1024 * 1024 + 64)
+    data.writeUInt32BE(32, 0)
     data.write('ftypisom', 4)
     await expectCode(uploadMedia(s.ctx, s.editor, { filename: 'huge.mp4', data, mediaDir: dir }), 'validation_failed')
+  })
+})
+
+function zipStored(entries: { name: string; data: Buffer }[]): Buffer {
+  const parts: Buffer[] = []
+  for (const entry of entries) {
+    const name = Buffer.from(entry.name)
+    const header = Buffer.alloc(30)
+    header.writeUInt32LE(0x04034b50, 0)
+    header.writeUInt16LE(0, 8)
+    header.writeUInt32LE(entry.data.length, 18)
+    header.writeUInt32LE(entry.data.length, 22)
+    header.writeUInt16LE(name.length, 26)
+    parts.push(header, name, entry.data)
+  }
+  return Buffer.concat(parts)
+}
+
+describe('documents and uploaded fonts', () => {
+  it('stores a PDF, an Office file, csv, txt and a WOFF2, and refuses bad bytes', async () => {
+    const s = setup()
+    const dir = mkdtempSync(join(tmpdir(), 'sb-docs-'))
+    const pdf = await uploadMedia(s.ctx, s.editor, { filename: 'notes.pdf', data: Buffer.from('%PDF-1.4\n1 0 obj\n'), mediaDir: dir })
+    expect(pdf.media.kind).toBe('document')
+    expect(pdf.media.mime).toBe('application/pdf')
+    expect(pdf.media.status).toBe('ready')
+    expect(pdf.jobId).toBeNull()
+    expect(getMedia(s.ctx, pdf.media.id).renditions).toEqual([`${pdf.media.id}.pdf`])
+    expect(getMedia(s.ctx, pdf.media.id).preview).toBeNull()
+    expect(existsSync(join(dir, 'originals', `${pdf.media.id}.pdf`))).toBe(true)
+    expect(existsSync(join(dir, 'renditions', `${pdf.media.id}.pdf`))).toBe(true)
+    expect(servedFileType(`${pdf.media.id}.pdf`)).toEqual({ mime: 'application/pdf', attachment: true })
+
+    const docx = await uploadMedia(s.ctx, s.editor, { filename: 'letter.docx', data: zipStored([{ name: 'word/document.xml', data: Buffer.from('<w:document/>') }]), mediaDir: dir })
+    expect(docx.media.mime).toContain('wordprocessingml')
+    const xlsx = await uploadMedia(s.ctx, s.editor, { filename: 'sheet.xlsx', data: zipStored([{ name: 'xl/workbook.xml', data: Buffer.from('<x/>') }]), mediaDir: dir })
+    expect(xlsx.media.mime).toContain('spreadsheetml')
+    const pptx = await uploadMedia(s.ctx, s.editor, { filename: 'deck.pptx', data: zipStored([{ name: 'ppt/slides/slide1.xml', data: Buffer.from('<p/>') }]), mediaDir: dir })
+    expect(pptx.media.mime).toContain('presentationml')
+    const odt = await uploadMedia(s.ctx, s.editor, { filename: 'page.odt', data: zipStored([{ name: 'mimetype', data: Buffer.from('application/vnd.oasis.opendocument.text') }]), mediaDir: dir })
+    expect(odt.media.mime).toBe('application/vnd.oasis.opendocument.text')
+
+    const csv = await uploadMedia(s.ctx, s.editor, { filename: 'rows.csv', data: Buffer.from('a,b\n1,2\n'), mediaDir: dir })
+    expect(csv.media.mime).toBe('text/csv')
+    const txt = await uploadMedia(s.ctx, s.editor, { filename: 'readme.txt', data: Buffer.from('\uFEFFhello\n'), mediaDir: dir })
+    expect(txt.media.mime).toBe('text/plain')
+
+    const font = await uploadMedia(s.ctx, s.editor, { filename: 'local.woff2', data: Buffer.from('wOF2rest'), mediaDir: dir })
+    expect(font.media.kind).toBe('font')
+    expect(font.media.mime).toBe('font/woff2')
+    expect(existsSync(join(dir, 'renditions', `${font.media.id}.woff2`))).toBe(true)
+    expect(servedFileType(`${font.media.id}.woff2`)).toEqual({ mime: 'font/woff2', attachment: false })
+
+    expect(listMedia(s.ctx, { kind: 'document', page: 1, pageSize: 20 }).total).toBe(7)
+    expect(listMedia(s.ctx, { kind: 'font', page: 1, pageSize: 20 }).items.map((item) => item.id)).toEqual([font.media.id])
+
+    await expectCode(uploadMedia(s.ctx, s.editor, { filename: 'odd.pdf', data: Buffer.from('not a pdf'), mediaDir: dir }), 'validation_failed')
+    await expectCode(uploadMedia(s.ctx, s.editor, { filename: 'other.zip', data: zipStored([{ name: 'foo/bar.txt', data: Buffer.from('no') }]), mediaDir: dir }), 'validation_failed')
+    await expectCode(uploadMedia(s.ctx, s.editor, { filename: 'page.csv', data: Buffer.from('<html>no</html>'), mediaDir: dir }), 'validation_failed')
+
+    const jpeg = await sharp({ create: { width: 8, height: 8, channels: 3, background: { r: 1, g: 2, b: 3 } } }).jpeg().toBuffer()
+    const named = await uploadMedia(s.ctx, s.editor, { filename: 'photo.pdf', data: jpeg, mediaDir: dir })
+    expect(named.media.kind).toBe('image')
+  })
+
+  it('refuses a document over the configured limit and cannot set the ceiling past 100 MB', async () => {
+    const s = setup()
+    const row = s.ctx.db.select({ settings: sites.settings }).from(sites).where(eq(sites.id, s.ctx.siteId)).get()!
+    s.ctx.db.update(sites).set({ settings: { ...readSettings(row.settings), choices: { maxDocumentMb: 1 } } }).where(eq(sites.id, s.ctx.siteId)).run()
+    const dir = mkdtempSync(join(tmpdir(), 'sb-docs-'))
+    const big = Buffer.alloc(1024 * 1024 + 32)
+    big.write('%PDF-1.4', 0)
+    await expectCode(uploadMedia(s.ctx, s.editor, { filename: 'big.pdf', data: big, mediaDir: dir }), 'validation_failed')
   })
 })
 

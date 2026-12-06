@@ -1,6 +1,7 @@
 // Plugin permissions (Spencer, 2 Dec 2026 18:34 BKK): editor and up change a plugin's settings and CSS, and install,
 // approve, turn on or off, and remove plugins. One can(), the same for the GUI and tokens.
-// The operator-only gates stay: a plugin that loads external addresses waits for an owner.
+// When choices.plugins.adminConfirmsOrigins is off, a plugin that loads external addresses waits for an owner.
+// When that setting is on (the default), the installer confirms those addresses instead.
 import { readFileSync } from 'node:fs'
 import { eq } from 'drizzle-orm'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -9,7 +10,7 @@ import { createDefaultRegistry } from '../shared/blocks/registry'
 import { writeTarGz } from '../shared/plugins/archive'
 import { parseManifest } from '../shared/plugins/manifest'
 import { can, ROLES, type Role } from '../shared/roles'
-import { pluginProposals, plugins, pluginSettings } from '../server/db/schema'
+import { pluginProposals, plugins, pluginSettings, sites } from '../server/db/schema'
 import { createAgentToken } from '../server/services/agent/tokens'
 import { installPluginArchive } from '../server/services/plugins/install'
 import {
@@ -28,6 +29,10 @@ import { setBlockRegistry } from '../server/utils/state'
 import { pluginActions } from '../app/utils/plugin-actions'
 import { setup } from './helpers'
 import { code } from './agent-helpers'
+
+function ownerMustApproveOrigins(ctx: ReturnType<typeof setup>['ctx']) {
+  ctx.db.update(sites).set({ settings: { choices: { plugins: { adminConfirmsOrigins: false } } } }).where(eq(sites.id, ctx.siteId)).run()
+}
 
 afterEach(() => {
   setBlockRegistry(createDefaultRegistry())
@@ -80,6 +85,7 @@ describe('services follow the table', () => {
     const s = setup()
     const row = await installPluginArchive(s.ctx, s.admin2, pack(manifest('role-note')), null)
     expect(row.status).toBe('enabled')
+    if (row.status !== 'enabled') throw new Error(row.status)
     await savePluginSettings(s.ctx, s.editor, row.id, { tone: 'warm' })
     await savePluginCss(s.ctx, s.editor, row.id, '.note { color: #123456; }')
     const saved = s.ctx.db.select().from(pluginSettings).where(eq(pluginSettings.pluginId, 'role-note')).get()
@@ -94,6 +100,7 @@ describe('services follow the table', () => {
   it('plugin CSS is checked like any custom CSS, and blank clears it', async () => {
     const s = setup()
     const row = await installPluginArchive(s.ctx, s.admin, pack(manifest('css-note')), null)
+    if (row.status !== 'enabled') throw new Error(row.status)
     expect(await code(() => savePluginCss(s.ctx, s.editor, row.id, 'a { background: url(javascript:alert(1)); }'))).toBe('validation_failed')
     expect(await code(() => savePluginCss(s.ctx, s.editor, row.id, '</style><script>alert(1)</script>'))).toBe('validation_failed')
     await savePluginCss(s.ctx, s.editor, row.id, '.note { color: #123456; }')
@@ -106,6 +113,7 @@ describe('services follow the table', () => {
     expect(await code(() => installPluginArchive(s.ctx, s.publisher, pack(manifest('ed-note')), null))).toBe('forbidden')
     const row = await installPluginArchive(s.ctx, s.editor, pack(manifest('ap-note')), null)
     expect(row.status).toBe('enabled')
+    if (row.status !== 'enabled') throw new Error(row.status)
     expect(await code(() => disablePlugin(s.ctx, s.publisher, row.id))).toBe('forbidden')
     await disablePlugin(s.ctx, s.editor, row.id)
     expect(await code(() => enablePlugin(s.ctx, s.publisher, row.id))).toBe('forbidden')
@@ -126,12 +134,23 @@ describe('services follow the table', () => {
     expect(await approvePlugin(s.ctx, s.editor, id)).toMatchObject({ status: 'enabled', pluginId: 'prop-note' })
   })
 
-  it('a plugin that loads external addresses still waits for an owner (operator), even for an admin', async () => {
+  it('a plugin that loads external addresses still waits for an owner when the site says so', async () => {
     const s = setup()
+    ownerMustApproveOrigins(s.ctx)
     const row = await installPluginArchive(s.ctx, s.admin2, pack(manifest('img-note', { csp: { img: ['https://images.example'], frame: [], script: [], connect: [], font: [] } })), null)
     expect(row.status).toBe('needs_owner')
+    if (row.status !== 'needs_owner') throw new Error(row.status)
     expect(await code(() => approvePlugin(s.ctx, s.admin, row.id))).toBe('forbidden')
     expect(s.ctx.db.select().from(plugins).where(eq(plugins.pluginId, 'img-note')).get()?.status).toBe('pending_owner')
+  })
+
+  it('lets an admin confirm external addresses when the setting is on, and stores nothing until they do', async () => {
+    const s = setup()
+    const row = await installPluginArchive(s.ctx, s.admin2, pack(manifest('img-note', { csp: { img: ['https://images.example'], frame: [], script: [], connect: [], font: [] } })), null)
+    expect(row.status).toBe('needs_origin_confirm')
+    expect(s.ctx.db.select().from(plugins).all()).toHaveLength(0)
+    const enabled = await installPluginArchive(s.ctx, s.admin2, pack(manifest('img-note', { csp: { img: ['https://images.example'], frame: [], script: [], connect: [], font: [] } })), null, { confirmOrigins: true })
+    expect(enabled.status).toBe('enabled')
   })
 })
 

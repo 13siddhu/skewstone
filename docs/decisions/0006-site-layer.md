@@ -5,7 +5,7 @@
 
 ## Context
 
-There is no open plugin marketplace. Official plugins are a small signed catalogue an admin installs (see [ADR 0020](0020-plugins.md) and [00-vision.md](../00-vision.md#non-goals)). Sites still need some code of their own: a full theme, an organisation-specific block, or a block variant made with the reference URL feature ([07-ai-agent.md](../07-ai-agent.md)). If that code lives inside core, every site becomes a fork, and every upgrade becomes a merge.
+There is no open plugin marketplace. Official plugins are a small signed catalogue an admin installs (see [ADR 0020](0020-plugins.md) and [00-vision.md](../00-vision.md#not-in-core)). Sites still need some code of their own: a full theme, an organisation-specific block, or a block variant made with the reference URL feature ([07-ai-agent.md](../07-ai-agent.md)). If that code lives inside core, every site becomes a fork, and every upgrade becomes a merge.
 
 ## Decision
 

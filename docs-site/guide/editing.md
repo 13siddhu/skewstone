@@ -10,6 +10,8 @@ The assistant does not write HTML or JavaScript. It assembles blocks the site al
 
 A new page starts from a page type. The page type says which blocks are allowed and which ones the page must include. Images come from the media library. The builder makes smaller copies when you upload, so the published page does not serve the original file.
 
+The library also keeps documents (PDF, Word, Excel, PowerPoint, OpenDocument, csv and plain text) and a WOFF2 font you upload. A document is a download. On a button or a web address, **Choose a file** writes the document’s address. Site-wide custom CSS can load an uploaded WOFF2 with `@font-face`. A font file from somewhere else is refused.
+
 ## Sections
 
 **Sections** is on the main menu (editors and up). It lists every section type, core and plugin, with a live preview in

@@ -38,7 +38,7 @@ const TOO_LONG = 'This file path is too long.'
 const TOO_DEEP = 'This file is nested too deeply.'
 const NEED_MANIFEST = 'The archive must include plugin.json.'
 
-const ALLOWED_SUFFIXES = new Set(['.html', '.css', '.svg', '.png', '.webp', '.avif', '.gif'])
+const ALLOWED_SUFFIXES = new Set(['.html', '.css', '.svg', '.png', '.webp', '.avif', '.gif', '.js'])
 
 function gunzipCapped(gz: Buffer): Buffer {
   if (gz.length > PLUGIN_ARCHIVE_MAX_BYTES) throw new ArchiveError('(archive)', TOO_BIG)

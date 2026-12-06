@@ -3,6 +3,7 @@ import { imageSlotFor, isMissingPlugin, visibleFieldsForBlock, visibleListItemFi
 import { richTextFromParagraphs, richTextToPlain, type RichTextDoc } from '#shared/richtext'
 import { parseRatio } from '#shared/crop'
 import { api } from '../../utils/api'
+import { mediaPublicPath } from '#shared/media-files'
 import { mediaFileUrl, mediaVersion, type MediaDetails, type MediaItem } from '../../utils/media'
 import MediaPickerModal from '../media/MediaPickerModal.vue'
 import CropDialog from '../media/CropDialog.vue'
@@ -157,6 +158,7 @@ function removeItem(field: FieldSpec, index: number) {
 }
 
 const pickerFor = ref<string | null>(null)
+const filePickerFor = ref<string | null>(null)
 const cropFor = ref<{ path: string; mediaId: string; ratio: string; title: string } | null>(null)
 const previews = ref<Record<string, { alt: string; src: string | null; width: number; height: number }>>({})
 
@@ -220,6 +222,14 @@ function onPicked(item: MediaItem) {
   const field = pickerFor.value ? fieldAtPath(pickerFor.value) : undefined
   if (!field || !pickerFor.value) return
   pick({ ...field, path: pickerFor.value }, item)
+}
+
+function onFilePicked(item: MediaItem) {
+  const path = filePickerFor.value
+  filePickerFor.value = null
+  if (!path) return
+  const href = mediaPublicPath(item.id, item.mime)
+  if (href) set(`${path}.href`, href)
 }
 
 function pick(field: FieldSpec, item: MediaItem) {
@@ -346,6 +356,7 @@ function openCrop(field: FieldSpec) {
         <div class="flex flex-col gap-2">
           <FwbInput :model-value="textValue(`${field.path}.label`)" label="Label" @update:model-value="set(`${field.path}.label`, $event)" />
           <FwbInput :model-value="textValue(`${field.path}.href`)" label="Link" @update:model-value="set(`${field.path}.href`, $event)" />
+          <button type="button" class="self-start text-sm text-blue-700 hover:underline dark:text-blue-400" @click="filePickerFor = field.path">Choose a file</button>
         </div>
         <FieldErrors :issues="issues" :path="issuePath(field.path)" include-children />
       </div>
@@ -406,6 +417,7 @@ function openCrop(field: FieldSpec) {
               <p class="mb-2 text-sm font-medium text-gray-800 dark:text-gray-200">{{ sub.label }}</p>
               <FwbInput :model-value="String((item[sub.name] as { label?: string } | undefined)?.label ?? '')" label="Label" @update:model-value="updateItem(field, index, sub.name, { ...((item[sub.name] as object) ?? {}), label: $event, href: (item[sub.name] as { href?: string } | undefined)?.href ?? '' })" />
               <FwbInput class="mt-2" :model-value="String((item[sub.name] as { href?: string } | undefined)?.href ?? '')" label="Link" @update:model-value="updateItem(field, index, sub.name, { ...((item[sub.name] as object) ?? {}), href: $event, label: (item[sub.name] as { label?: string } | undefined)?.label ?? '' })" />
+              <button type="button" class="mt-2 text-sm text-blue-700 hover:underline dark:text-blue-400" @click="filePickerFor = `${field.path}.${index}.${sub.name}`">Choose a file</button>
             </div>
             <div v-else-if="sub.kind === 'image'" class="rounded-md border border-gray-200 dark:border-gray-700 p-2">
               <p class="mb-2 text-sm font-medium text-gray-800 dark:text-gray-200">{{ sub.label }}</p>
@@ -449,6 +461,7 @@ function openCrop(field: FieldSpec) {
       </div>
     </div>
     <MediaPickerModal v-if="pickerFor" :selected-id="pickerFor ? textValue(`${pickerFor}.media`) : null" @close="pickerFor = null" @pick="onPicked($event)" />
+    <MediaPickerModal v-if="filePickerFor" kind="document" title="Choose a file" @close="filePickerFor = null" @pick="onFilePicked($event)" />
     <CropDialog v-if="cropFor" :media-id="cropFor.mediaId" :ratio="cropFor.ratio" :title="cropFor.title" @close="cropFor = null" @approved="onCropApproved" />
   </div>
 </template>

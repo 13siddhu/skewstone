@@ -54,6 +54,22 @@ describe('upload_media', () => {
     expect(await code(() => call(w, 'upload_media', { files: [{ filename: 'big.png', data_base64: big, decorative: true }], reason: REASON }))).toBe('validation_failed')
   })
 
+  it('uploads a PDF without alt text and keeps a photo shape for a photo', async () => {
+    const w = await world([])
+    const pdf = Buffer.from('%PDF-1.4\n').toString('base64')
+    const r = await call(w, 'upload_media', {
+      files: [
+        { filename: 'form.pdf', data_base64: pdf },
+        { filename: 'ok.png', data_base64: (await png(12)).toString('base64'), alt: 'An orange square.' },
+      ],
+      reason: REASON,
+    })
+    expect(r).toMatchObject({ uploaded: 2, failed: 0 })
+    expect(r.results[0].media.kind).toBe('document')
+    expect(r.results[0].media.use_in_props).toEqual({ href: `/media/${r.results[0].media.media_id}.pdf` })
+    expect(r.results[1].media.use_in_props).toEqual({ media: r.results[1].media.media_id, alt: 'An orange square.' })
+  })
+
   it('reports a file that is not a photo on its own and keeps the rest', async () => {
     const w = await world([])
     const r = await call(w, 'upload_media', {

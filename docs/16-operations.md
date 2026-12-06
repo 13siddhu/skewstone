@@ -102,6 +102,10 @@ One install can hold several sites: a SQLite file per site plus one small shared
 
 **Not built yet** (planned in ADR 0025): a Domains screen with Cloudflare for SaaS, moving skewstone.com in as a second site (stage 7), and retiring the demo's process-wide sandboxes (stage 8). Rolling a site back does not restore which plugin versions were enabled.
 
+## Liquid Glass kill switch
+
+Glass is off unless an admin turns it on for a site. To stop it quickly: set `SITEBUILDER_GLASS=off` and restart (the next render of every site drops the hooks; republish to rewrite live pages), or turn the site toggle off in Settings > Publishing, or roll the site back (releases pin the glass settings). For an instant stop without a rebuild, nginx can answer `/glass.js` with an empty script: pages then keep their normal buttons and cards.
+
 ## Upgrades
 
 - Releases follow semantic versioning. Release notes say what changed in the block API ([ADR 0006](decisions/0006-site-layer.md)).

@@ -3,6 +3,14 @@
 Releases follow semantic versioning ([docs/16-operations.md](docs/16-operations.md)). The npm packages under
 `packages/` are versioned and published separately.
 
+## Unreleased
+
+- **Liquid Glass (ADR 0027):** an admin-only, per-site toggle (off by default) puts real refraction glass on Hero,
+  VideoHero and CallToAction buttons and CardGrid cards. Per-type on/off and tint live in Sections; a section can opt
+  out with `--sk-glass: off`. User CSS always wins. Off pages are byte-identical. No CSP change. Migration 0014 adds
+  `component_settings.glass`. Kill switch: `SITEBUILDER_GLASS=off`.
+- **Block API:** no changes.
+
 ## v0.1.3 (2026-12-05)
 
 Roles move into install.db, and every install gets one.

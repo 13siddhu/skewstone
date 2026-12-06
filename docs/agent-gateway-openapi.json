@@ -5409,6 +5409,18 @@
                         ],
                         "additionalProperties": false
                       },
+                      "glass": {
+                        "type": "object",
+                        "properties": {
+                          "enabled": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "enabled"
+                        ],
+                        "additionalProperties": false
+                      },
                       "seo": {
                         "type": "object",
                         "properties": {

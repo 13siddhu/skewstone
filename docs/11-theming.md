@@ -122,6 +122,12 @@ Sections in the main menu (`/sections`; the old Settings address redirects there
 - **CSS** for every section of that type, checked like custom CSS (4,096 bytes per type; a page carries at most 8,192 bytes of it). Core types are scoped to `[data-sb-type="Quote"]`; that attribute is drawn only when the type has CSS, so other pages stay byte-identical. Plugin types use their `data-sb-plugin` hook. The editor shows a live preview. Saving re-renders the live site. Each release pins the CSS (`componentCss` in the manifest), and a site rollback puts it back.
 - **Defaults**: props laid over the type's sample when a section is added (the page editor and agent `add_component` and `create_page`). They must name the type's fields and pass its schema. Existing sections keep their props.
 
+## Liquid Glass
+
+Off by default. An admin turns it on per site (Settings > Publishing; `glass.enabled` in site settings, `glass.manage` is admin only) and can switch it off or set a tint per hookable type in Sections: Hero, VideoHero and CallToAction buttons, and CardGrid cards. A section opts out with `--sk-glass: off` in its own CSS. With glass off, pages are byte-identical to before.
+
+When on, the renderer adds `data-glass` to those elements, the step-aside rules (`GLASS_STEP_ASIDE_CSS`, after the theme and before the site CSS, same specificity as the theme rules they mirror, no `!important`), per-type `--sk-glass-tint` rules before the type CSS, and `<script type="module" src="/glass.js">`. The release then carries `glass.js`, `glass-engine.js` and `glass.css` (all of it in `@layer sk-glass`, so any user rule wins). `glass.js` stays off for reduced motion or transparency, Save-Data, low-end devices and no WebGL2, and loads the engine when a hook nears the viewport. The engine only draws a canvas behind the element, through the CSSOM, so the page CSP is unchanged. Glass yields if the user's CSS still paints a background. The page style cap holds a 640-byte glass reserve (`GLASS_CSS_PAGE_MAX_BYTES`). The runtime is built from the fork at a pinned commit by `scripts/glass-build.mjs` into `server/theme/glass-assets.generated.ts`. Kill switches: `SITEBUILDER_GLASS=off` (every site, next render), the site toggle, or a rollback (releases pin the toggle and the per-type glass). See [ADR 0027](decisions/0027-liquid-glass-per-site.md).
+
 ## Open questions
 
 - How are third-party themes reviewed if the project becomes open source?

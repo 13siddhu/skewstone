@@ -60,6 +60,8 @@ const ACTIONS = {
   'brand.edit': 'editor',
   'users.manage': 'admin',
   'settings.manage': 'admin',
+  /** Liquid Glass on the published site: the site toggle and each type's on/off and tint (ADR 0027). */
+  'glass.manage': 'admin',
   'site.rollback': 'admin',
   'audit.read': 'admin',
   'memory.site': 'admin',

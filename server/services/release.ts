@@ -12,6 +12,7 @@ import type { ServiceCtx } from './context'
 import type { ReleaseWriter } from './publish'
 import { BRAND_ICON_FILES, buildBrandIcons } from './brand-icons'
 import { mediaDir as defaultMediaDir } from '../utils/state'
+import { GLASS_CSS, GLASS_ENGINE_JS, GLASS_JS } from '../theme/glass-assets.generated'
 import {
   BUNDLE_ID,
   EMBED_JS,
@@ -167,6 +168,7 @@ function writeSiteFiles(ctx: ServiceCtx, dest: string, manifest: ReleaseManifest
   let needsHeaderJs = false
   let needsHeroJs = false
   let needsThermometerJs = false
+  let needsGlassJs = false
   for (const [id, entry] of Object.entries(manifest.pages)) {
     const file = join(dest, htmlPathFor(entry.path))
     if (!existsSync(file)) continue
@@ -174,6 +176,7 @@ function writeSiteFiles(ctx: ServiceCtx, dest: string, manifest: ReleaseManifest
     if (html.includes('src="/header.js"')) needsHeaderJs = true
     if (html.includes('src="/hero.js"')) needsHeroJs = true
     if (html.includes('src="/thermometer.js"')) needsThermometerJs = true
+    if (html.includes('src="/glass.js"')) needsGlassJs = true
     const match = html.match(/http-equiv="Content-Security-Policy" content="([^"]*)"/)
     if (match?.[1]) cspEntries.push({ uri: entry.path, value: unescapeHtml(match[1]) })
   }
@@ -184,6 +187,12 @@ function writeSiteFiles(ctx: ServiceCtx, dest: string, manifest: ReleaseManifest
   if (needsHeaderJs) writeNew(join(dest, 'header.js'), HEADER_JS)
   if (needsHeroJs) writeNew(join(dest, 'hero.js'), HERO_JS)
   if (needsThermometerJs) writeNew(join(dest, 'thermometer.js'), THERMOMETER_JS)
+  // Liquid Glass (ADR 0027): the loader, the engine it fetches on demand, and its layered sheet.
+  if (needsGlassJs) {
+    writeNew(join(dest, 'glass.js'), GLASS_JS)
+    writeNew(join(dest, 'glass-engine.js'), GLASS_ENGINE_JS)
+    writeNew(join(dest, 'glass.css'), GLASS_CSS)
+  }
   writeNew(join(dest, 'csp.map'), nginxMapLines(cspEntries))
   // Hosted fonts the brand turned on (shared/fonts.ts), at /fonts/<file>, same origin as the pages (font-src 'self').
   const fontFiles = hostedFontFiles(site.brand?.fonts.hosted)

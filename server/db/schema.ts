@@ -2,6 +2,7 @@
 // JSON as text, so a Postgres schema can follow later. See docs/13-data-model.md and ADR 0009.
 import { sql } from 'drizzle-orm'
 import { blob, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
+import type { ComponentGlass } from '../../shared/glass'
 
 const id = () => text('id').primaryKey()
 const siteId = () => text('site_id').notNull().references(() => sites.id)
@@ -278,6 +279,10 @@ export interface ReleaseManifest {
   pluginSettings?: Record<string, PinnedPluginSettings>
   /** The site's CSS per section type (component_settings) this release was rendered with. Missing before this field. */
   componentCss?: Record<string, string>
+  /** Glass settings per section type (component_settings.glass) this release was rendered with (ADR 0027). */
+  componentGlass?: Record<string, ComponentGlass>
+  /** The site's glass toggle when this release was made, put back on rollback (ADR 0027). Missing before this field. */
+  glass?: { enabled: boolean }
 }
 
 export interface PinnedPluginSettings {
@@ -609,6 +614,8 @@ export const componentSettings = sqliteTable(
     type: text('type').notNull(),
     css: text('css'),
     defaults: json<Record<string, unknown>>('defaults').notNull(),
+    /** Liquid Glass for this type: off and/or a tint (ADR 0027). Null: on, with the theme's colour. */
+    glass: json<ComponentGlass>('glass'),
     updatedAt: text('updated_at').notNull(),
     updatedBy: text('updated_by').notNull().references(() => users.id),
   },

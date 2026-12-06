@@ -6,6 +6,7 @@ import { parseDefaults, type SectionTypeItem } from '../../utils/section-types'
 import TypeList from '../../components/sections/TypeList.vue'
 import PreviewPane from '../../components/sections/PreviewPane.vue'
 import StyleForm from '../../components/sections/StyleForm.vue'
+import { can } from '#shared/roles'
 
 definePageMeta({ layout: 'builder' })
 
@@ -20,6 +21,12 @@ const css = ref('')
 const defaultsText = ref('{}')
 const payload = ref<Record<string, unknown> | null>(null)
 const expanded = ref(false)
+// Liquid Glass per type (ADR 0027): on/off and a tint. Only admins may change it.
+const glassOn = ref(true)
+const glassTint = ref('')
+const { user } = useSession()
+const canGlass = computed(() => !!user.value && can(user.value, 'glass.manage'))
+const glassOf = () => (glassOn.value ? (glassTint.value ? { tint: glassTint.value } : null) : { off: true, ...(glassTint.value ? { tint: glassTint.value } : {}) })
 let timer: ReturnType<typeof setTimeout> | null = null
 const current = computed(() => items.value.find((item) => item.type === selected.value) ?? null)
 
@@ -45,6 +52,8 @@ function select(type: string) {
   selected.value = type
   css.value = item.css
   defaultsText.value = JSON.stringify(item.defaults, null, 2)
+  glassOn.value = !item.glass?.off
+  glassTint.value = item.glass?.tint ?? ''
   errors.value = []
   notice.value = ''
   refreshPreview(0)
@@ -68,8 +77,9 @@ async function save() {
   busy.value = true
   errors.value = []
   try {
-    const saved = await api<{ css: string; defaults: Record<string, unknown>; rebuilding: boolean }>('/components', { method: 'PUT', body: { type: current.value.type, css: css.value, defaults } })
-    Object.assign(current.value, { css: saved.css, defaults: saved.defaults })
+    const glass = current.value.glassKind && canGlass.value ? { glass: glassOf() } : {}
+    const saved = await api<{ css: string; defaults: Record<string, unknown>; rebuilding: boolean; glass?: SectionTypeItem['glass'] }>('/components', { method: 'PUT', body: { type: current.value.type, css: css.value, defaults, ...glass } })
+    Object.assign(current.value, { css: saved.css, defaults: saved.defaults, ...(saved.glass !== undefined ? { glass: saved.glass } : {}) })
     defaultsText.value = JSON.stringify(saved.defaults, null, 2)
     notice.value = saved.rebuilding ? 'Saved. The live site is being rebuilt with the new CSS.' : 'Saved.'
   } catch (err) {
@@ -97,7 +107,7 @@ onBeforeUnmount(() => timer && clearTimeout(timer))
       </aside>
       <PreviewPane v-model:expanded="expanded" :payload="payload" />
       <aside v-if="current && !expanded" class="shrink-0 overflow-y-auto border-gray-200 bg-white lg:w-96 lg:border-l dark:border-gray-800 dark:bg-gray-900">
-        <StyleForm v-model:css="css" v-model:defaults="defaultsText" :item="current" :busy="busy" :notice="notice" :errors="errors" @save="save" @edit="refreshPreview()" />
+        <StyleForm v-model:css="css" v-model:defaults="defaultsText" v-model:glass-on="glassOn" v-model:glass-tint="glassTint" :can-glass="canGlass" :item="current" :busy="busy" :notice="notice" :errors="errors" @save="save" @edit="refreshPreview()" />
       </aside>
     </div>
   </div>

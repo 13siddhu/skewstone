@@ -3,6 +3,7 @@ import { api, ApiError } from '../../utils/api'
 import { timeAgo } from '../../utils/format'
 import { can } from '#shared/roles'
 import SettingsNav from '../../components/settings/SettingsNav.vue'
+import GlassToggle from '../../components/settings/GlassToggle.vue'
 
 definePageMeta({ layout: 'builder' })
 
@@ -30,6 +31,7 @@ interface AuditItem {
 const { user } = useSession()
 const canRollback = computed(() => user.value && can(user.value, 'site.rollback'))
 const canAudit = computed(() => user.value && can(user.value, 'audit.read'))
+const canGlass = computed(() => user.value && can(user.value, 'glass.manage'))
 const loading = ref(true)
 const error = ref('')
 const saved = ref('')
@@ -95,6 +97,7 @@ onMounted(load)
     <FwbAlert v-else-if="saved" type="success" class="mb-4">{{ saved }}</FwbAlert>
     <p v-if="loading" class="text-gray-500 dark:text-gray-400">Loading…</p>
     <div v-else class="space-y-10">
+      <GlassToggle v-if="canGlass" />
       <section>
         <h2 class="mb-3 text-lg font-semibold text-gray-900 dark:text-gray-100">Releases</h2>
         <p v-if="!releases.length" class="text-sm text-gray-500 dark:text-gray-400">No releases yet.</p>

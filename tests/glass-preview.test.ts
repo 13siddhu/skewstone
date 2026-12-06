@@ -25,6 +25,9 @@ describe('liquid glass preview (ADR 0026)', () => {
     expect(page).toContain('GlassButtonGroup')
     expect(page).toContain('GlassActionButton')
     expect(page).toContain('nothing is charged')
+    // Public showcase (6 Dec 2026): the banner says it is a demo with fictional content.
+    expect(page).toContain('Public Skewstone demo')
+    expect(page).toContain('are fictional')
     expect(page).toContain('[data-glass-item][aria-pressed="true"]')
     expect(page).toContain('.gp-set[data-state="success"] canvas')
     expect(page).toContain('brightness(0.42)')

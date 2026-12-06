@@ -20,7 +20,8 @@ import { loadReviewTarget, requireReview, setTargetState } from './reviews'
 import { getOrCreateBrand, readBrandDoc } from './brand'
 import { readTemplateDoc, requireTemplate } from './templates'
 import { requireSitePart } from './site-parts'
-import { restoreComponentCss, stampComponentCss } from './components'
+import { restoreComponentCss, restoreComponentGlass, stampComponentCss } from './components'
+import { readSettings } from '../../shared/settings'
 
 export interface WriteReleaseInput {
   ctx: ServiceCtx
@@ -162,7 +163,8 @@ export function createPublishHandler(writer: ReleaseWriter = noopReleaseWriter):
       // Compare only pluginBundleId. Absence means no plugins. Do not compare bundleId (historical value 'dev').
       const bundleChanged = syncPluginBundleId(ctx, manifest)
       const settingsChanged = stampPluginSettings(ctx, manifest)
-      if (stampComponentCss(ctx, manifest) || settingsChanged || bundleChanged) {
+      const glassChanged = stampGlassToggle(ctx, manifest)
+      if (stampComponentCss(ctx, manifest) || settingsChanged || bundleChanged || glassChanged) {
         changedPageIds = uniqueIds([...changedPageIds, ...Object.keys(manifest.pages)])
         purgeTags = ['shell']
       }
@@ -362,7 +364,11 @@ export async function rollbackSite(ctx: ServiceCtx, actor: ActingAs, targetRelea
       }
     }
     if (target.manifest.pluginSettings) pluginsChanged = restorePluginSettings(ctx, actor, target.manifest.pluginSettings)
-    if (target.manifest.componentCss) restoreComponentCss(ctx, actor, target.manifest.componentCss)
+    if (target.manifest.componentCss) {
+      restoreComponentCss(ctx, actor, target.manifest.componentCss)
+      restoreComponentGlass(ctx, actor, target.manifest.componentGlass ?? {})
+      restoreGlassToggle(ctx, target.manifest.glass?.enabled === true)
+    }
     audit(ctx, actor, 'site.rolled_back', { type: 'release', id: target.id }, { newReleaseId: id, reason })
     enqueueJob(ctx, 'purge_cache', { tags: ['shell'] })
     notify(ctx, usersWithRoles(ctx, ['admin']), 'emergency_rollback', `The site was rolled back by an admin: ${reason}`, { type: 'release', id })
@@ -469,6 +475,7 @@ export async function rebuildPublishedSite(ctx: ServiceCtx, writer: ReleaseWrite
   syncPluginBundleId(ctx, manifest)
   stampPluginSettings(ctx, manifest)
   stampComponentCss(ctx, manifest)
+  stampGlassToggle(ctx, manifest)
   const releaseId = newId('release', ctx.now().getTime())
   const changedPageIds = Object.keys(manifest.pages)
   const createdBy = actor === 'system' ? 'system' : actor.id
@@ -614,4 +621,22 @@ function pageIdentityChanged(ctx: ServiceCtx, previous: ReleaseManifest, pageId:
   if (prevEntry.path !== next.path) return true
   const prevTitle = pageTitleOf(ctx, prevEntry.versionId)
   return prevTitle !== next.title
+}
+
+/** Pin the site's glass toggle (ADR 0027), only while it is on, so other sites' manifests are unchanged. True when it changed. */
+function stampGlassToggle(ctx: ServiceCtx, manifest: ReleaseManifest): boolean {
+  const raw = ctx.db.select({ settings: sites.settings }).from(sites).where(eq(sites.id, ctx.siteId)).get()?.settings
+  const on = readSettings(raw).glass.enabled
+  const was = manifest.glass?.enabled === true
+  if (on) manifest.glass = { enabled: true }
+  else delete manifest.glass
+  return on !== was
+}
+
+/** Rollback puts the toggle back to what the release was drawn with, so the next rebuild matches it. */
+function restoreGlassToggle(ctx: ServiceCtx, enabled: boolean): void {
+  const raw = ctx.db.select({ settings: sites.settings }).from(sites).where(eq(sites.id, ctx.siteId)).get()?.settings
+  const settings = readSettings(raw)
+  if (settings.glass.enabled === enabled) return
+  ctx.db.update(sites).set({ settings: { ...settings, glass: { enabled } } }).where(eq(sites.id, ctx.siteId)).run()
 }

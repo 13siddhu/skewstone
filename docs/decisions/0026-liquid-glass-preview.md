@@ -30,3 +30,7 @@ components cannot go there without breaking that rule. The only place the Nuxt m
 - Removing the feature is one page, one config line, two dependencies and the `vendor/liquid-glass/` folder.
 - If glass should ever appear on a published site, that needs a new decision about shipping first-party script there.
 - The tarballs are 0.1.0 builds of the fork; refresh them by re-packing and updating the lockfile. After the Button Group and Action Button port they also include those two components.
+
+## Amendment (6 Dec 2026)
+
+Spencer: the page is now the public showcase. The CT 119 edge serves it at showcase.skewstone.com (`/` redirects to `/showcase`; only that page, `/_nuxt/` and fonts reach the builder, without cookies). The banner says it is a public demo with fictional content. The vendored packages are the fork's full component library (437ae92).

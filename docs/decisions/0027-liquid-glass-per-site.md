@@ -1,6 +1,6 @@
 # 0027: Liquid Glass on published sites: a per-site toggle, hooks in the markup, one injected runtime
 
-- **Status:** Proposed
+- **Status:** Accepted with amendments (6 Dec 2026; see [Amendments](#amendments-6-dec-2026) and [Spike findings](#spike-findings-6-dec-2026))
 - **Date:** 2026-12-06
 
 Doc only. No code changes come with this record. It builds on [ADR 0026](https://github.com/unkn0wn1/skewstone/pull/95) (the Liquid Glass preview in the builder, still an open PR when this was written).
@@ -131,10 +131,32 @@ From fastest to most thorough:
 - Glass is a visual extra. The CSS look is the real design and must keep passing on its own.
 - Cost we accept: 30 KB gzip for sites that turn it on, and a surface of our own to keep working as upstream moves.
 
+## Spike findings (6 Dec 2026)
+
+A real published page (Hero with a photo, a three-card CardGrid, an accent CallToAction) rendered by the real renderer, served with its real CSP header, measured in headless Chrome with WebGL2 (SwiftShader). Three variants: off, the engine, and a CSS-only look (`backdrop-filter` plus a translucent fill).
+
+- **CSP:** no violations in any variant, and no CSP change is needed. The engine path sets styles only through the CSSOM (`element.style.x = ...`), which `style-src` does not govern. `dom-snapshot` builds SVG `data:` images, already allowed by `img-src data:`. The Vue wrapper's runtime `<style>` injection and its `!important` sheet are not used on published pages.
+- **Bytes:** a glass page loads about 40 KB gzip more (a 1.4 KB loader, then the engine, about 103 KB minified). Off pages load nothing new. CSS-only costs about 170 bytes of HTML.
+- **Layout:** every box (sections, headings, text, buttons, cards, images) is identical with glass on and off, at 1440 and 390 wide. Kept as an end-to-end test.
+- **Fallbacks:** with reduced motion, and with WebGL off, the loader never fetches the engine and the theme look stays as is.
+- **Look:** the hero and accent CTA buttons read clearly as glass. Clear-glass cards on a flat paper background show streaky refraction edges. The CSS-only look is almost indistinguishable from off on flat backgrounds, because there is little behind it to blur.
+- **CPU (mobile, 4x throttle, headless SwiftShader):** off and CSS-only spend 84 to 110 ms on main-thread tasks with no long tasks. The engine adds about 1.1 to 1.4 s of task time with long tasks up to about 0.5 s. Profiling puts most of it in software-GPU artefacts (canvas readback, texture upload, context creation). Mounting is lazy, staggered one host per idle callback, and capped at 12 live hosts.
+- **Recommendation:** keep the engine. No blocker was found, and CSS-only shows no real benefit. Before turning glass on for a big site, check on a real mid-range phone; card glass tuning is a follow-up.
+
+## Amendments (6 Dec 2026)
+
+Spencer's answers to the open questions, and what changed when it was built:
+
+1. **Size:** about 30 to 40 KB gzip of lazy script is acceptable. Spike done (above): the engine stays.
+2. **Controls:** v1 is on/off plus a tint per component type. `strength` is deferred. Per type, `component_settings.glass` holds `{off?: true, tint?: '#rrggbb'}` (migration `0014`), and a release pins it as `manifest.componentGlass` only when set.
+3. **Who:** turning glass on, and any per-type change, is admin only. The toggle lives in **site settings** (`glass.enabled`, under `settings.manage`), not the brand, because `brand.edit` is an Editor right since the ADR 0019 amendments. A new action `glass.manage` (admin) gates the per-type change. A release pins `manifest.glass = {enabled: true}` only while it is on, so off manifests are unchanged.
+4. **Per section:** `--sk-glass: off` in the section's CSS is enough. No block field.
+5. **Hooked types (closed list):** Hero, VideoHero and CallToAction buttons (`data-glass="button"`), CardGrid cards (`data-glass="card"`; buttons inside a card are not hooked).
+6. **Runtime:** a small hook runtime lives in skewstone (`glass/runtime`: `glass.js` loader, `glass-engine.js`, `glass.css`). It is bundled from the fork's framework-free core at a pinned commit by `scripts/glass-build.mjs`, with SHA-256s recorded in `server/theme/glass-assets.generated.ts`. The loader gates on reduced motion, reduced transparency, Save-Data, low-end devices and WebGL2, and loads the engine when a hook nears the viewport.
+7. **Cascade:** `glass.css` is entirely in `@layer sk-glass`, so any unlayered user rule beats it. The theme's own surface steps aside through `GLASS_STEP_ASIDE_CSS`, rules that mirror the theme's selectors with `:where([data-glass-ready])` appended: same specificity, emitted after the theme and before the site, type and section CSS, so ties go to the user. No `!important`. At run time glass also yields if the user's CSS still paints a background. Per-type tints go before the type's own CSS, so a type or section can override `--sk-glass-tint`.
+8. **Kill switch:** the operator flag is `SITEBUILDER_GLASS=off` (the existing `SITEBUILDER_` prefix), not `SKEWSTONE_GLASS`. Item 3 of section 10 reads "the toggle (in site settings)".
+
 ## Open questions
 
-- Is a 30 KB gzip, lazily loaded script acceptable on charity sites, or should v1 be limited to a "static glass look" only (CSS `backdrop-filter`, no engine)? That cheaper option is worth a one-day spike for comparison.
-- Which of `strength` and `tint` do site owners really need, versus a simple on/off per type?
-- Does the engine ever create style attributes or `<style>` tags at run time outside the Vue wrapper? (Spike, before accepting.)
-- Should the toggle need admin only (like `design.css`) or any editor with brand rights?
-- Whether `--sk-glass:off` in section CSS is enough per-section control, or a block field is wanted.
+- Real-device CPU check on a mid-range phone before turning glass on for a large site.
+- Card glass tuning on flat backgrounds (frost or tinted material), and whether `strength` is wanted after all.

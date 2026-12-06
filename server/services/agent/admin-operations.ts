@@ -369,9 +369,9 @@ export const ADMIN_OPERATIONS: Operation[] = [
     name: 'list_users', action: 'manage_users', read: true, path: '/manage/users', input: I.listUsers,
     run: (ctx, agent) => listUsers(ctx, actorOf(agent)),
     summary: 'List the people who can sign in, with their role and status.',
-    what: 'Returns id, email, name, role, operator flag, status and last sign-in for every user of this site.',
+    what: 'Returns id, email, name, role, operator flag, status, last sign-in and whether two-factor sign-in is on, for every user of this site.',
     use: 'Before inviting or changing someone.', not: 'You want page content or agent tokens (list_tokens).',
-    returns: '`items` (id, email, name, role, isOperator, status, lastLoginAt).', example: {},
+    returns: '`items` (id, email, name, role, isOperator, status, lastLoginAt, totpEnabled).', example: {},
   }),
   m({
     name: 'invite_user', action: 'manage_users', path: '/manage/users/invite', input: I.inviteUser,

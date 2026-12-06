@@ -16,7 +16,6 @@ export interface InstallOptions {
   accessTeamDomain?: string
   accessAud?: string
   cloudflareZoneId?: string
-  allowNoAccess?: boolean
   /** Overwrite an existing .env. Default is to leave it alone. */
   force?: boolean
 }
@@ -77,7 +76,6 @@ export function renderEnvFile(opts: InstallOptions, secretKey: string, layout: I
     `SITEBUILDER_ACCESS_TEAM_DOMAIN=${opts.accessTeamDomain ?? ''}`,
     `SITEBUILDER_ACCESS_AUD=${opts.accessAud ?? ''}`,
     `SITEBUILDER_CLOUDFLARE_ZONE_ID=${opts.cloudflareZoneId ?? ''}`,
-    opts.allowNoAccess ? 'SITEBUILDER_ALLOW_NO_ACCESS=1' : '# SITEBUILDER_ALLOW_NO_ACCESS=1',
     `SITEBUILDER_DATA_DIR=${layout.dataDir}`,
     `SITEBUILDER_MEDIA_HOST_DIR=${layout.mediaDir}`,
     `SITEBUILDER_SITE_DIR=${layout.siteDir}`,
@@ -159,8 +157,8 @@ export function installInstructions(prepared: PreparedInstall): string {
     'Back up the secret key now, separately from site backups. If it is lost, stored secrets (the Google Workspace tokens, the Cloudflare token, the AI key) must be re-entered. Content is not affected.',
     '',
     'Next:',
-    `  1. Edit ${prepared.envPath} and fill in Cloudflare Access (SITEBUILDER_ACCESS_TEAM_DOMAIN and SITEBUILDER_ACCESS_AUD) and the zone id.`,
-    '  2. Point the public hostname and the builder hostname at this server in Cloudflare. Turn on Access on the builder hostname.',
+    `  1. Edit ${prepared.envPath}. Optional: Cloudflare Access (SITEBUILDER_ACCESS_TEAM_DOMAIN and SITEBUILDER_ACCESS_AUD) and the zone id.`,
+    '  2. Point the public hostname and the builder hostname at this server (through Cloudflare, or add --profile https below for Caddy).',
     `  3. From the repo: docker compose --env-file ${prepared.envPath} -f ${relCompose} up -d --build`,
     `  4. Make the backup folder writable by the builder only: sudo chown 1000:1000 ${prepared.backupDir} && sudo chmod 700 ${prepared.backupDir}`,
     '  5. Seed the first admin if this is a new site (from the repo):',
@@ -195,8 +193,6 @@ export function defaultOptionsFromArgs(args: string[]): InstallOptions {
     } else if (a === '--zone' && next) {
       opts.cloudflareZoneId = next
       i++
-    } else if (a === '--allow-no-access') {
-      opts.allowNoAccess = true
     } else if (a === '--force') {
       opts.force = true
     }

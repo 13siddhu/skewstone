@@ -6,10 +6,12 @@
 
 - **Supported path: Docker Compose** on one small VPS ([ADR 0007](decisions/0007-single-site-install.md)):
   - `builder`: the Nuxt app (GUI, API) and the job worker,
-  - `nginx`: serves `current/` and media to Cloudflare,
+  - `nginx`: serves `current/` and media, to Cloudflare or to the optional `caddy` service,
+  - `caddy` (optional, `--profile https`): automatic HTTPS with Let's Encrypt when Cloudflare is not in front,
   - volumes: `data/` (SQLite database), `media/` (originals and renditions), `releases/` (release folders and the `current` symlink),
-  - an environment file with `SITEBUILDER_SECRET_KEY`, the builder origin and the Cloudflare Access audience tag. Google Workspace mail is connected in Settings, not with SMTP host settings.
-- An install script (`deploy/install.sh --dir /srv/sitebuilder`) creates the data, media and site folders, writes an environment file and a secret key, then prints the `docker compose` command to build and start the containers. Fill in the Cloudflare Access audience and zone id in `.env` before starting. The public hostname and the builder hostname share the nginx container; Access should be enabled only on the builder hostname.
+  - an environment file with `SITEBUILDER_SECRET_KEY`, the builder origin and, optionally, the Cloudflare Access audience tag. Google Workspace mail is connected in Settings, not with SMTP host settings.
+- Quickest path, no Node or Cloudflare needed: `sudo ./deploy/quickstart.sh --site example.org --builder builder.example.org --email you@example.org`. It prepares `/srv/skewstone`, writes `.env`, starts builder, nginx and Caddy, and seeds the first admin. Walkthrough: `docs-site/guide/vps.md`.
+- An install script (`deploy/install.sh --dir /srv/sitebuilder`, needs Node on the host) creates the data, media and site folders, writes an environment file and a secret key, then prints the `docker compose` command to build and start the containers. If you use Cloudflare, fill in the Access audience and zone id in `.env` before starting; Access goes only on the builder hostname. Without Access, people sign in with their password and can turn on two-factor sign-in.
 - Back up `SITEBUILDER_SECRET_KEY` separately, at install. It is not included in site backups.
 - A plain systemd install is documented in `deploy/systemd.md` for people who prefer it, but is not the tested path.
 

@@ -25,6 +25,7 @@ export default defineConfig({
           { text: 'Plugins', link: '/guide/plugins' },
           { text: 'Several sites', link: '/guide/multisite' },
           { text: 'Hosting and install', link: '/guide/hosting' },
+          { text: 'Deploy on a $6 VPS', link: '/guide/vps' },
         ],
       },
       {

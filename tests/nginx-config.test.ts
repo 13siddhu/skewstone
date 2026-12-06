@@ -58,7 +58,11 @@ describe('nginx config', () => {
     expect(realIp).toContain('real_ip_header CF-Connecting-IP;')
     for (const range of [...CLOUDFLARE_V4, ...CLOUDFLARE_V6]) expect(realIp).toContain(`set_real_ip_from ${range};`)
     const compose = readFileSync(join(root, 'deploy/docker-compose.yml'), 'utf8')
-    expect(compose).toContain('./cloudflare-real-ip.conf:/etc/nginx/cloudflare-real-ip.conf:ro')
+    expect(compose).toContain('${SITEBUILDER_REAL_IP_CONF:-./cloudflare-real-ip.conf}:/etc/nginx/cloudflare-real-ip.conf:ro')
+    // Behind Caddy the proxy's X-Forwarded-For is trusted only from private networks.
+    const proxyRealIp = readFileSync(join(root, 'deploy/proxy-real-ip.conf'), 'utf8')
+    expect(proxyRealIp).toContain('real_ip_header X-Forwarded-For;')
+    expect(proxyRealIp).not.toMatch(/set_real_ip_from 0\.0\.0\.0\/0/)
   })
 
   it('gives embed.js, header.js, hero.js and thermometer.js a short shell cache and no page CSP', () => {

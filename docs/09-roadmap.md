@@ -80,5 +80,5 @@ The first pilot is a demo of a charity website, built to show what the approach 
 - Scheduled publishing, reusable sections, A/B tests.
 - Multisite is no longer "later": it is core ([ADR 0021](decisions/0021-multisite.md)). Stages 1 to 6 of [ADR 0025](decisions/0025-multisite-delivery-plan.md) are built behind flags and live on the internal install (one sign-in, a role per site, sites at `/s/<slug>`, per-site plugins and tokens). Also built: a create-site screen for operators, invites onto a site (a one-time link on sites other than the first), and an edge config the builder keeps in step (off with `SITEBUILDER_EDGE_SYNC=0`). Planned: skewstone.com as a second site (stage 7), and a Domains screen and the demo as a site (stage 8). Until stage 7, skewstone.com runs as its own install on the same host ([ADR 0024](decisions/0024-skewstone-com-own-install.md)).
 - Reference URL design feature.
-- In-app TOTP, magic links, SSO without Cloudflare Access.
+- In-app TOTP is built (optional, Your account). Magic links and SSO without Cloudflare Access are still later.
 - Optional connectors (CRMs, donation platforms) where they help.

@@ -28,7 +28,7 @@ defineEmits<{ save: []; edit: [] }>()
         <input v-model="glassTint" type="text" placeholder="theme colour" maxlength="7" :disabled="!canGlass" data-testid="component-glass-tint" class="w-28 rounded-lg border border-gray-300 p-1 font-mono text-sm dark:border-gray-600 dark:bg-gray-800" />
         <input type="color" :value="glassTint || '#ffffff'" :disabled="!canGlass" aria-label="Pick a tint" class="h-8 w-10" @input="glassTint = ($event.target as HTMLInputElement).value" />
       </label>
-      <p class="m-0 text-xs text-gray-500 dark:text-gray-400">{{ canGlass ? 'Your CSS below always wins over glass. One section can opt out with --sk-glass: off in its own CSS.' : 'Only an admin can change Liquid Glass.' }}</p>
+      <p class="m-0 text-xs text-gray-500 dark:text-gray-400"><template v-if="canGlass">Your CSS below always wins over glass. One section can opt out with <code>--sk-glass: off</code> in its own CSS.</template><template v-else>Only an admin can change Liquid Glass.</template></p>
     </fieldset>
     <label class="block text-sm text-gray-800 dark:text-gray-200">
       CSS for every {{ item.label }} section

@@ -54,7 +54,7 @@ Outbound email is needed for invites, password resets and approvals, so it is pa
 ## Backups and restore
 
 - **What:** the whole install, nightly: `install.db` (people, roles, the operator flag) and every site's database and media originals, into one folder per run with a manifest and SHA-256 checksums. Renditions and releases are rebuilt on restore. See [ADR 0028](decisions/0028-local-backups.md).
-- **Where:** a folder on the server (Settings › Backups; default `/opt/skewstone/backups`). Copy it off the box yourself. Kept: 14 daily and 8 weekly.
+- **Where:** a folder on the server (Settings › Backups; default `/opt/skewstone/backups`). Copy it off the box yourself. Kept: everything from the last 48 hours, then 14 daily and 8 weekly.
 - **Encryption:** optional, with a dedicated backup key shown once. The secret key is not in any backup; keep it separately ([15-security.md](15-security.md#secrets)).
 - **Status:** every run is `ok`, `failed` or `skipped` with the reason; admins and operators see a banner when a run fails.
 - **Restore:** [how-to/backup-and-restore.md](how-to/backup-and-restore.md). Do a test restore twice a year.

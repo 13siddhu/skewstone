@@ -328,12 +328,15 @@ export async function runBackup(input: RunBackupInput): Promise<RunBackupResult>
 
 // ---------------------------------------------------------------- retention
 
-export function backupsToDelete(names: string[]): string[] {
+/** Every backup from the last 48 hours is kept (a manual run never removes the night's), then 14 daily and 8 weekly. */
+export const KEEP_ALL_MS = 48 * 3600_000
+
+export function backupsToDelete(names: string[], now = new Date()): string[] {
   const dated = names
     .map((name) => ({ name, at: dateFromBackupDir(name) }))
     .filter((x): x is { name: string; at: Date } => !!x.at)
     .sort((a, b) => b.at.getTime() - a.at.getTime())
-  const keep = new Set<string>()
+  const keep = new Set<string>(dated.filter((d) => now.getTime() - d.at.getTime() < KEEP_ALL_MS).map((d) => d.name))
   const days = new Set<string>()
   for (const item of dated) {
     const day = item.at.toISOString().slice(0, 10)
@@ -365,7 +368,7 @@ function isoWeek(at: Date): string {
 export function pruneBackups(dir: string, now = new Date()): string[] {
   if (!existsSync(dir)) return []
   const names = readdirSync(dir)
-  const drop = backupsToDelete(names)
+  const drop = backupsToDelete(names, now)
   for (const n of drop) rmSync(join(dir, n), { recursive: true, force: true })
   for (const n of names.filter((x) => x.endsWith(PARTIAL_SUFFIX))) {
     const full = join(dir, n)

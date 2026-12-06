@@ -201,7 +201,7 @@ onMounted(load)
             <code>{{ b.name }}</code> {{ size(b.bytes) }}<span v-if="b.encrypted">, encrypted</span><span v-if="b.createdAt === null" class="text-red-700 dark:text-red-300"> (manifest unreadable)</span>
           </li>
         </ul>
-        <p class="m-0 text-sm text-gray-500 dark:text-gray-400">Keeps 14 daily and 8 weekly backups. Restoring is a command on the server: see the backup and restore how-to.</p>
+        <p class="m-0 text-sm text-gray-500 dark:text-gray-400">Keeps every backup from the last 48 hours, then 14 daily and 8 weekly. Restoring is a command on the server: see the backup and restore how-to.</p>
       </section>
     </div>
 

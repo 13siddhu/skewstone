@@ -263,16 +263,20 @@ describe('verification and corruption', () => {
     await expect(restoreBackup({ dir, targets: freshTargets().targets, siteMigrations: loadMigrationsFromDir(), secretKey: SECRET, render: false })).rejects.toThrow(/newer version/)
   })
 
-  it('keeps 14 daily and 8 weekly backups', () => {
+  it('keeps everything from the last 48 hours, then 14 daily and 8 weekly', () => {
     const names: string[] = []
     const start = Date.parse('2026-01-01T02:00:00Z')
     for (let i = 0; i < 80; i++) names.push(backupDirName(new Date(start + i * 86400000)))
-    const drop = new Set(backupsToDelete([...names, 'unrelated', `${names[79]}.partial`]))
+    const drop = new Set(backupsToDelete([...names, 'unrelated', `${names[79]}.partial`], new Date(start + 79 * 86400000)))
     const kept = names.filter((n) => !drop.has(n))
     expect(kept.length).toBeGreaterThanOrEqual(14)
     expect(kept.length).toBeLessThanOrEqual(22)
     for (const n of names.slice(-14)) expect(drop.has(n)).toBe(false)
     expect(drop.has('unrelated')).toBe(false)
+    // Several runs in one day: all kept while recent, one per day afterwards.
+    const day = ['backup-20261206T020000Z', 'backup-20261206T120000Z', 'backup-20261206T180000Z']
+    expect(backupsToDelete(day, new Date('2026-12-06T19:00:00Z'))).toEqual([])
+    expect(backupsToDelete(day, new Date('2026-12-10T00:00:00Z')).sort()).toEqual(['backup-20261206T020000Z', 'backup-20261206T120000Z'])
   })
 })
 

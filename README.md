@@ -13,7 +13,7 @@ behind Cloudflare.
 
 ## Status
 
-Skewstone includes the Nuxt builder UI, AI chat assistant with model calls (OpenAI-compatible providers and optional Sign in with xAI), static publish renderer, Cloudflare cache-tag purging, Google Workspace mail, S3/local backups, signed declarative plugin catalogue, public sandbox demo mode, VitePress documentation (`docs-site/`), and Docker Compose install. Start with the [docs map](docs/README.md) (tutorials, how-to guides, reference, explanation), decisions in [`docs/decisions/`](docs/decisions/README.md), and the [roadmap](docs/09-roadmap.md).
+Skewstone includes the Nuxt builder UI, AI chat assistant with model calls (OpenAI-compatible providers and optional Sign in with xAI), static publish renderer, Cloudflare cache-tag purging, Google Workspace mail, full local backups (optionally encrypted), signed declarative plugin catalogue, public sandbox demo mode, VitePress documentation (`docs-site/`), and Docker Compose install. Start with the [docs map](docs/README.md) (tutorials, how-to guides, reference, explanation), decisions in [`docs/decisions/`](docs/decisions/README.md), and the [roadmap](docs/09-roadmap.md).
 
 Open source under the [MIT licence](LICENSE). See [CONTRIBUTING.md](CONTRIBUTING.md), [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md), the live site at [skewstone.com](https://skewstone.com), the docs at [docs.skewstone.com](https://docs.skewstone.com), and the public demo at [demo-admin.skewstone.com](https://demo-admin.skewstone.com).
 
@@ -27,9 +27,9 @@ Not in core: a payments engine, ecommerce, memberships or visitor accounts, foru
 
 - **Simple as possible.** Fewest moving parts that do the job well.
 - **Speed first.** Static output, tiny pages, images resized automatically, a built-in speed advisor.
-- **Guardrails by design.** The AI never writes HTML or JavaScript. It may draft section CSS through the same sanitiser and scope as a person, and a person must approve it. It does not write site-wide CSS. It can only assemble approved blocks inside a locked brand, and nothing goes live until a person (or their own token, acting as them) publishes it. It may propose a declarative plugin, which a person approves before it exists. The agent cannot install a plugin.
+- **Guardrails by design.** The AI never writes HTML or JavaScript. It may draft section CSS through the same sanitiser and scope as a person, and a person must approve it. It does not write site-wide CSS. It can only assemble approved blocks inside a locked brand, and nothing goes live until a person (or their own token, acting as them) publishes it. Its token has its owner's rights, so an admin's agent can install a plugin (`install_plugin`) just as that admin could; a Self-installed plugin that ships scripts still needs an explicit trust confirm.
 - **Own your site.** Self-hostable on one small server, with no platform lock-in.
-- **No payments built in.** Donation and payment providers are embedded (for example Virtuous forms).
+- **No payments engine in core.** Donations go through embeds (for example Virtuous forms) or links to the provider.
 
 ## Stack (locked in so far)
 
@@ -95,6 +95,7 @@ Server settings (environment variables, none are committed):
 | `SITEBUILDER_MAIL_OUTBOX` | Folder where emails are written instead of sent. Always used when set (tests and local debugging). The default in development, if Google Workspace is not connected, is `.data/outbox`. |
 | `SITEBUILDER_GOOGLE_OAUTH_CLIENT_ID` | Optional. Google OAuth client id, if not stored in Settings. |
 | `SITEBUILDER_GOOGLE_OAUTH_CLIENT_SECRET` | Optional. Google OAuth client secret, if not stored in Settings. |
+| `SITEBUILDER_LOGIN_LIMIT` | Sign-ins allowed per email per 15 minutes (default 10; one address gets twice that). Raise it for test runs. |
 | `SITEBUILDER_ALLOW_NO_ACCESS` | Set to `1` to run in production without Cloudflare Access (testing only). |
 | `SITEBUILDER_ORIGIN` | The builder's public origin, for the CSRF check, if the proxy headers are not reliable. |
 | `SITEBUILDER_WORKER` | Set to `0` to stop the in-process job worker. |

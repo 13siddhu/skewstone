@@ -186,6 +186,8 @@ describe('nginx config', () => {
       .replaceAll('listen 80;', 'listen 127.0.0.1:18080;')
       // The compose service name only resolves inside Docker.
       .replaceAll('http://builder:3000', 'http://127.0.0.1:3000')
+      // CI runners have no writable /dev/stdout for nginx -t.
+      .replaceAll('access_log /dev/stdout', `access_log ${join(dir, 'access.log')}`)
     for (const name of ['redirects.map', 'redirect-status.map', 'cache-tags.map', 'csp.map']) {
       const path = join(dir, name)
       writeFileSync(path, '')

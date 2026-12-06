@@ -74,12 +74,20 @@ function serve(root: string): Promise<{ url: string; close(): Promise<void> }> {
 }
 
 async function apiJson(page: Page, base: string, method: string, path: string, body?: unknown): Promise<Record<string, any>> {
-  const res = await page.request.fetch(`${base}/api/v1${path}`, {
-    method,
-    headers: { Origin: base, ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
-    data: body,
-  })
-  const text = await res.text()
+  // Installing a plugin republishes the site in the background; edits wait for that publish to finish.
+  const end = Date.now() + 30_000
+  let res
+  let text
+  for (;;) {
+    res = await page.request.fetch(`${base}/api/v1${path}`, {
+      method,
+      headers: { Origin: base, ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
+      data: body,
+    })
+    text = await res.text()
+    if (res.status() !== 409 || !text.includes('being published') || Date.now() > end) break
+    await page.waitForTimeout(500)
+  }
   expect(res.ok(), `${method} ${path} ${res.status()} ${text}`).toBeTruthy()
   return text ? (JSON.parse(text) as Record<string, any>) : {}
 }
@@ -166,7 +174,8 @@ test.describe('official plugin catalogue', () => {
     await match.getByRole('button', { name: 'Install' }).click()
     await expect(page.getByText('Installed and turned on.')).toBeVisible({ timeout: 20_000 })
     const installed = page.locator('article').filter({ has: page.getByRole('heading', { name: 'Match thermometer', exact: true }) })
-    await expect(installed).toContainText('match-thermometer, version 1.0.0, Official')
+    const shipped = JSON.parse(readFileSync(join(process.cwd(), 'plugins/official/match-thermometer/plugin.json'), 'utf8')) as { version: string }
+    await expect(installed).toContainText(`match-thermometer, version ${shipped.version}, Official`)
 
     const templates = await apiJson(page, base, 'GET', '/templates')
     const items = templates.items as { id: string; key: string }[]

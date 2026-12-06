@@ -29,7 +29,9 @@ export default defineApi(async (event, ctx) => {
   }
   // The public demo has one shared, published login. A per-email cap would lock every visitor out after ten sign-ins,
   // so demo mode relies on the per-address cap, the demo lockout and Turnstile instead.
-  if (!hit(`login:ip:${ip}`, 20, 15 * 60_000) || (!demoMode() && !hit(`login:email:${email.toLowerCase()}`, 10, 15 * 60_000))) {
+  // SITEBUILDER_LOGIN_LIMIT: sign-ins per email per 15 minutes (default 10; an address gets twice that). Raise it for test suites.
+  const limit = Math.max(1, Number(process.env.SITEBUILDER_LOGIN_LIMIT) || 10)
+  if (!hit(`login:ip:${ip}`, limit * 2, 15 * 60_000) || (!demoMode() && !hit(`login:email:${email.toLowerCase()}`, limit, 15 * 60_000))) {
     throw new AppError('rate_limited', 'Too many sign-in attempts. Wait 15 minutes and try again.')
   }
   // Multisite stage 6: one sign-in for every site, checked against install.db identities.

@@ -26,7 +26,7 @@ export const SETTINGS_AREAS: SettingsArea[] = [
   { to: '/settings/agents', label: 'Agents', note: 'Let an AI assistant make changes, within limits you set. Tokens, rules, alerts and undo.', need: 'settings.manage', icon: 'sparkles' },
   { to: '/settings/users', label: 'Users', note: 'Invite people, change roles, or deactivate an account.', need: 'users.manage', icon: 'users' },
   { to: '/settings/publishing', label: 'Publishing', note: 'Recent releases, activity, and emergency rollback.', need: 'release.read', icon: 'external' },
-  { to: '/settings/backups', label: 'Backups', note: 'Stored backups and a button to make one now.', need: 'backups.manage', icon: 'copy' },
+  { to: '/settings/backups', label: 'Backups', note: 'Backup folder, encryption, recent runs and a button to back up now.', need: 'backups.manage', icon: 'copy' },
   { to: '/settings/domains', label: 'Domains', note: 'This site\'s web addresses, and the DNS records for a new one.', need: 'settings.manage', icon: 'globe' },
   { to: '/settings/sites', label: 'Sites', note: 'Create a new site on this builder. Platform operators only.', need: 'system.read', icon: 'globe', operatorOnly: true },
   { to: '/settings/system', label: 'System', note: 'Version, disk, queue and recent job failures.', need: 'system.read', icon: 'desktop' },

@@ -45,7 +45,7 @@
 
 - Integration secrets (AI key, Cloudflare token, Google OAuth client secret, and Gmail OAuth tokens) are stored in the `secrets` table, **encrypted with AES-256-GCM**. Gmail refresh and access tokens are written only by the OAuth callback, never by the secrets API, and are never returned.
 - The encryption key is **`SITEBUILDER_SECRET_KEY`**, set in the server's environment file (outside the database and outside the repo), created by the installer.
-- **Backups:** the database backup and the key are stored **separately**. Restoring needs both. The restore guide says so in bold. If the key is lost, the secrets must be re-entered (content is not affected).
+- **Backups:** `SITEBUILDER_SECRET_KEY` is never in a backup; keep it separately. Restoring secrets needs it; without it a restore can go ahead with `--without-secrets` and the secrets are re-entered (content is not affected). Backups can also be encrypted with a separate backup key ([ADR 0028](decisions/0028-local-backups.md)).
 - Secrets are write-only in the API and the GUI. They are never sent to the browser and never shown in logs.
 - **Cloudflare token scope:** Zone, Cache Purge, for the one zone only. Nothing else.
 - **AI key:** sent only to the configured provider's endpoint.

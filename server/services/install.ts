@@ -26,6 +26,8 @@ export interface InstallLayout {
   dataDir: string
   mediaDir: string
   siteDir: string
+  /** Host folder for backups, mounted at /opt/skewstone/backups in the builder (ADR 0028). */
+  backupDir: string
   envPath: string
 }
 
@@ -42,6 +44,7 @@ export function installLayout(root: string): InstallLayout {
     dataDir: join(resolved, 'data'),
     mediaDir: join(resolved, 'media'),
     siteDir: join(resolved, 'site'),
+    backupDir: join(resolved, 'backups'),
     envPath: join(resolved, '.env'),
   }
 }
@@ -79,12 +82,8 @@ export function renderEnvFile(opts: InstallOptions, secretKey: string, layout: I
     `SITEBUILDER_MEDIA_HOST_DIR=${layout.mediaDir}`,
     `SITEBUILDER_SITE_DIR=${layout.siteDir}`,
     `SITEBUILDER_ENV_FILE=${layout.envPath}`,
-    '# SITEBUILDER_BACKUP_S3_ENDPOINT=',
-    '# SITEBUILDER_BACKUP_S3_BUCKET=',
-    '# SITEBUILDER_BACKUP_S3_REGION=auto',
-    '# SITEBUILDER_BACKUP_S3_ACCESS_KEY_ID=',
-    '# SITEBUILDER_BACKUP_S3_SECRET_ACCESS_KEY=',
-    '# SITEBUILDER_BACKUP_S3_PREFIX=sitebuilder/',
+    '# Backups: the host folder mounted at /opt/skewstone/backups (copy it off the box yourself).',
+    `SITEBUILDER_BACKUP_HOST_DIR=${layout.backupDir}`,
     '# SITEBUILDER_ENABLE_XAI_OAUTH=1',
     '# SITEBUILDER_XAI_OAUTH_CLIENT_ID=',
     '',
@@ -126,6 +125,8 @@ export function prepareInstallDir(opts: InstallOptions): PreparedInstall {
   mkdirSync(join(layout.mediaDir, 'originals'), { recursive: true })
   mkdirSync(join(layout.mediaDir, 'renditions'), { recursive: true })
   mkdirSync(join(layout.siteDir, 'releases'), { recursive: true })
+  // Backups hold every site's data: owner-only. The builder runs as uid 1000 (node), which must own it.
+  mkdirSync(layout.backupDir, { recursive: true, mode: 0o700 })
   // nginx mounts the site dir read-only, so the first-boot maps and current
   // symlink must exist on the host before the container starts.
   writeBootstrapRelease(layout.siteDir)
@@ -161,7 +162,8 @@ export function installInstructions(prepared: PreparedInstall): string {
     `  1. Edit ${prepared.envPath} and fill in Cloudflare Access (SITEBUILDER_ACCESS_TEAM_DOMAIN and SITEBUILDER_ACCESS_AUD) and the zone id.`,
     '  2. Point the public hostname and the builder hostname at this server in Cloudflare. Turn on Access on the builder hostname.',
     `  3. From the repo: docker compose --env-file ${prepared.envPath} -f ${relCompose} up -d --build`,
-    '  4. Seed the first admin if this is a new site (from the repo):',
+    `  4. Make the backup folder writable by the builder only: sudo chown 1000:1000 ${prepared.backupDir} && sudo chmod 700 ${prepared.backupDir}`,
+    '  5. Seed the first admin if this is a new site (from the repo):',
     `       SITEBUILDER_DB_PATH=${prepared.dataDir}/sitebuilder.db npm run seed`,
     '',
   ].join('\n')

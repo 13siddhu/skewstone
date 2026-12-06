@@ -168,7 +168,7 @@ MCP `tools/list` shows the content group by default, plus `load_tools` (full des
 | [`add_memory`](#add_memory) | site_admin | manage | `POST /agent/v1/manage/memory/add` | Save a short note in the assistant's memory. |
 | [`delete_memory`](#delete_memory) | site_admin | manage | `POST /agent/v1/manage/memory/delete` | Delete a memory note. |
 | [`get_system_status`](#get_system_status) | site_admin | read | `GET /agent/v1/manage/system` | Operator only: server version, disk, database, last publish, last backup and job queue. |
-| [`list_backups`](#list_backups) | site_admin | read | `GET /agent/v1/manage/backups` | List backup jobs and the stored backup files. |
+| [`list_backups`](#list_backups) | site_admin | read | `GET /agent/v1/manage/backups` | Backup settings, recent backup runs and the stored backup folders. |
 | [`create_backup`](#create_backup) | site_admin | manage | `POST /agent/v1/manage/backups/create` | Start a backup now. |
 | [`get_job`](#get_job) | site_admin | read | `GET /agent/v1/manage/job` | Check a background job (a backup, a publish, an email). |
 
@@ -2764,7 +2764,7 @@ Example: {}
 
 ## list_backups
 
-**List backup jobs and the stored backup files.**
+**Backup settings, recent backup runs and the stored backup folders.**
 
 Group: site_admin. Kind: read. REST: `GET /agent/v1/manage/backups`.
 
@@ -2775,12 +2775,12 @@ No inputs.
 ### Description sent to the AI
 
 ```text
-List backup jobs and the stored backup files. Returns recent backup jobs and the files in the backup store, newest first.
-Use when: The person asks when the last backup ran.
-Not when: You want to restore one: restoring is an offline command (npm run restore) for people too.
+Backup settings, recent backup runs and the stored backup folders. Returns the backup folder and encryption setting, the last runs (ok, failed or skipped, with the reason) and the backup folders on disk, newest first.
+Use when: The person asks when the last backup ran or whether it worked.
+Not when: You want to restore one: restoring is an offline command (npm run backup -- restore) for people too.
 Effect: Nothing changes. Safe to call at any time.
 Who: Read-only tokens too.
-Returns: `jobs`, `store`.
+Returns: `settings`, `runs`, `banner`, `stored`.
 Example: {}
 ```
 
@@ -2802,7 +2802,7 @@ Group: site_admin. Kind: manage. REST: `POST /agent/v1/manage/backups/create`.
 Start a backup now. Queues a backup job; use get_job to follow it.
 Use when: The person asked for a backup before a risky change.
 Not when: A backup just ran (list_backups).
-Effect: Queues an encrypted backup. Nothing on the site changes.
+Effect: Queues an install-wide backup to the backup folder (encrypted if that is turned on). Nothing on the site changes.
 Who: Draft tokens (not read-only). Needs the same right the owner has in the builder; only an owner deny rule for "manage_backups" closes it.
 Returns: `jobId`.
 Example: {"reason":"The owner wants a backup before the rebrand."}

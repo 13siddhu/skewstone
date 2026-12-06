@@ -45,7 +45,7 @@ The `site_id` column turned out to be necessary but far from sufficient. The nex
 | Cache purge | One Cloudflare zone id from the environment (`SITEBUILDER_CLOUDFLARE_ZONE_ID`). Tags are `page-<id>`, `shell`, `media`. `shell` and `media` are the same string for every site. | `server/services/cloudflare.ts`, `release.ts` |
 | Worker | One loop in the builder process, started with handlers built from the single set of paths (`siteRoot()`, `mediaDir()`). | `server/plugins/02.worker.ts` |
 | Plugins | The block registry and the plugin runtimes (compiled templates, CSS) are process-wide variables, rebuilt at boot and after plugin changes from one site's rows. Plugin code is stored per site, as blobs in `plugin_files`. Settings per site in `plugin_settings`. | `server/utils/state.ts` (`setBlockRegistry`), `server/services/plugins/{load,runtime}.ts`, `server/services/render.ts:521`, `server/db/schema.ts` |
-| Backups | An online backup of the one database file plus the media originals, encrypted, to one destination (`SITEBUILDER_BACKUP_DIR` or `SITEBUILDER_BACKUP_S3_*`). Restore overwrites one db path and one media dir. | `server/services/backup.ts`, `scripts/restore.ts` |
+| Backups | Superseded by [ADR 0028](0028-local-backups.md): one install-wide backup folder (install.db plus every site). | `server/services/backup.ts`, `scripts/backup.ts` |
 | Deploy | One builder container, one nginx container, three volumes (data, media, site). `PUBLIC_HOST` and `BUILDER_HOST` are substituted into one nginx template. The `deploy/skewstone/` bundle is a separate hand-written nginx for skewstone.com, docs, plugins, the demo and the demo builder. | `deploy/docker-compose.yml`, `deploy/nginx.conf.template`, `deploy/skewstone/` |
 
 ### Operator versus admin, sessions, tokens
@@ -248,7 +248,7 @@ can(principal, site: { id: string; role: SiteRole | null }, action): boolean
     tmp/
   edge/
     sites.conf, hosts.map     generated from install.db, read by nginx
-  backups/<site-id>/...       local store; S3 prefix is <prefix>/<site-id>/
+  (backups: one install-wide folder, ADR 0028)
 ```
 
 - nginx gets read-only access to `sites/*/media/renditions`, `sites/*/releases`, and `edge/`.

@@ -9,7 +9,11 @@ import { can, type Action } from '../../shared/roles'
 import { auditEvents, notifications, users } from '../db/schema'
 import { audit } from './audit'
 import { secretKeyFromEnv, setSecret, USER_SECRET_NAMES } from './auth'
-import { listBackupJobs, resolveBackupStore } from './backup'
+import { backupStatus, generateBackupKeySetting, readBackupSettings, requestBackup, requireBackupRight, saveBackupSettings } from './backup'
+import { maybeInstallOf } from './install-db'
+import { backupScope } from '../utils/backup-scope'
+import { legacySitePaths } from './multisite/site-paths'
+import { dirname } from 'node:path'
 import type { ActingAs, ServiceCtx } from './context'
 import { AppError, forbidden, notFound } from './errors'
 import { getJob, enqueueJob } from './jobs'
@@ -101,10 +105,48 @@ export function listNotificationsFor(ctx: ServiceCtx, actor: ActingAs) {
   return { items: ctx.db.select().from(notifications).where(and(eq(notifications.siteId, ctx.siteId), eq(notifications.userId, actor.id))).orderBy(desc(notifications.createdAt)).limit(50).all() }
 }
 
+// Backups are install-wide (ADR 0028): the same rights as other install settings (backups.manage; on a multisite
+// install, from site #1 or as an operator). Tokens act with their owner's rights.
+function backupInstall(ctx: ServiceCtx, actor: ActingAs) {
+  const scope = backupScope()
+  requireBackupRight(ctx, actor, useMultisite()?.legacySiteId ?? null)
+  const install = scope?.install ?? maybeInstallOf(ctx)
+  if (!install) throw new AppError('not_set_up', 'This builder has no install database yet.')
+  return { install, scope }
+}
+
 export async function listBackups(ctx: ServiceCtx, actor: ActingAs) {
-  requireRight(actor, 'backups.manage')
-  const jobs = listBackupJobs(ctx)
-  const store = resolveBackupStore()
-  const stored = store ? (await store.list()).sort((a, b) => b.lastModified.getTime() - a.lastModified.getTime()) : []
-  return { jobs, store: store ? { kind: store.kind, location: store.location, items: stored } : null }
+  const { install } = backupInstall(ctx, actor)
+  return backupStatus(install)
+}
+
+export function startBackup(ctx: ServiceCtx, actor: ActingAs) {
+  backupInstall(ctx, actor)
+  const scope = backupScope()
+  return requestBackup(ctx, actor, { legacyCtx: scope?.legacyCtx ?? ctx, legacySiteId: useMultisite()?.legacySiteId ?? null })
+}
+
+export function updateBackupSettings(ctx: ServiceCtx, actor: ActingAs, patch: { dir?: string | null; encrypt?: boolean }) {
+  const { install, scope } = backupInstall(ctx, actor)
+  const before = readBackupSettings(install)
+  const legacy = scope?.legacy?.paths ?? (ctx.paths ? ctx.paths : legacySitePaths(install.name))
+  const forbidden = [...new Set([scope?.dataRoot ?? dirname(install.name), dirname(legacy.db), legacy.media, legacy.root])]
+  const after = saveBackupSettings(install, patch, { forbidden, now: ctx.now() })
+  audit(ctx, actor, 'backup.settings_changed', { type: 'install', id: 'backups' }, { dir: [before.dir, after.dir], encrypt: [before.encrypt, after.encrypt] })
+  return backupStatus(install)
+}
+
+/** Make the backup key. Returned once; the caller shows it and never stores it in the browser. */
+export function createBackupKey(ctx: ServiceCtx, actor: ActingAs, opts: { replace?: boolean }) {
+  const { install } = backupInstall(ctx, actor)
+  let secretKey: Buffer
+  try {
+    secretKey = secretKeyFromEnv(process.env.SITEBUILDER_SECRET_KEY)
+  } catch {
+    throw new AppError('not_set_up', 'SITEBUILDER_SECRET_KEY is not set, so a backup key cannot be stored.')
+  }
+  const previous = readBackupSettings(install).keyFingerprint
+  const made = generateBackupKeySetting(install, secretKey, { replace: opts.replace, now: ctx.now() })
+  audit(ctx, actor, previous ? 'backup.key_replaced' : 'backup.key_created', { type: 'install', id: 'backups' }, { fingerprint: made.fingerprint, previous })
+  return { key: made.key, fingerprint: made.fingerprint, replaced: previous }
 }

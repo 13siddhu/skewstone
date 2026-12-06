@@ -27,7 +27,7 @@
     "test:api": "nuxt build && vitest run -c vitest.api.config.ts",
     "test:e2e": "playwright test",
     "check": "npm run typecheck && npm test && npm run test:api",
-    "restore": "tsx scripts/restore.ts",
+    "backup": "tsx scripts/backup.ts",
     "demo:golden": "tsx scripts/demo-golden.ts",
     "demo:sweep": "tsx scripts/demo-sweep.ts",
     "install-site": "tsx scripts/install.ts",

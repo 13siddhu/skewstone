@@ -11001,8 +11001,8 @@
     "/manage/backups": {
       "get": {
         "operationId": "list_backups",
-        "summary": "List backup jobs and the stored backup files.",
-        "description": "List backup jobs and the stored backup files. Returns recent backup jobs and the files in the backup store, newest first.\nUse when: The person asks when the last backup ran.\nNot when: You want to restore one: restoring is an offline command (npm run restore) for people too.\nEffect: Nothing changes. Safe to call at any time.\nWho: Read-only tokens too.\nReturns: `jobs`, `store`.\nExample: {}",
+        "summary": "Backup settings, recent backup runs and the stored backup folders.",
+        "description": "Backup settings, recent backup runs and the stored backup folders. Returns the backup folder and encryption setting, the last runs (ok, failed or skipped, with the reason) and the backup folders on disk, newest first.\nUse when: The person asks when the last backup ran or whether it worked.\nNot when: You want to restore one: restoring is an offline command (npm run backup -- restore) for people too.\nEffect: Nothing changes. Safe to call at any time.\nWho: Read-only tokens too.\nReturns: `settings`, `runs`, `banner`, `stored`.\nExample: {}",
         "tags": [
           "Read"
         ],
@@ -11013,7 +11013,7 @@
         ],
         "responses": {
           "200": {
-            "description": "`jobs`, `store`.",
+            "description": "`settings`, `runs`, `banner`, `stored`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -11056,7 +11056,7 @@
       "post": {
         "operationId": "create_backup",
         "summary": "Start a backup now.",
-        "description": "Start a backup now. Queues a backup job; use get_job to follow it.\nUse when: The person asked for a backup before a risky change.\nNot when: A backup just ran (list_backups).\nEffect: Queues an encrypted backup. Nothing on the site changes.\nWho: Draft tokens (not read-only). Needs the same right the owner has in the builder; only an owner deny rule for \"manage_backups\" closes it.\nReturns: `jobId`.\nExample: {\"reason\":\"The owner wants a backup before the rebrand.\"}",
+        "description": "Start a backup now. Queues a backup job; use get_job to follow it.\nUse when: The person asked for a backup before a risky change.\nNot when: A backup just ran (list_backups).\nEffect: Queues an install-wide backup to the backup folder (encrypted if that is turned on). Nothing on the site changes.\nWho: Draft tokens (not read-only). Needs the same right the owner has in the builder; only an owner deny rule for \"manage_backups\" closes it.\nReturns: `jobId`.\nExample: {\"reason\":\"The owner wants a backup before the rebrand.\"}",
         "tags": [
           "Manage the site"
         ],

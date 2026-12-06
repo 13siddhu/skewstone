@@ -19,6 +19,8 @@ services:
       - ${SITEBUILDER_DATA_DIR}:/var/lib/sitebuilder/data
       - ${SITEBUILDER_MEDIA_HOST_DIR}:/var/lib/sitebuilder/media
       - ${SITEBUILDER_SITE_DIR}:/var/lib/sitebuilder/site
+      # Install-wide backups (ADR 0028). Owned by uid 1000, mode 0700. Copy it off the box yourself.
+      - ${SITEBUILDER_BACKUP_HOST_DIR:-./backups}:/opt/skewstone/backups
     restart: unless-stopped
     expose:
       - "3000"

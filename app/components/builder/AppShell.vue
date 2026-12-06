@@ -36,9 +36,23 @@ async function loadPendingCount() {
   }
 }
 
+// Backups (ADR 0028): admins and operators see a banner when the last backup failed, was skipped, or is old.
+const backupBanner = ref<{ level: 'danger' | 'warning'; message: string } | null>(null)
+async function loadBackupBanner() {
+  const actor = user.value
+  if (!actor || !can(actor, 'backups.manage')) return
+  try {
+    const data = await api<{ banner: { level: 'danger' | 'warning'; message: string } | null }>('/backups?banner=1')
+    backupBanner.value = data.banner
+  } catch {
+    backupBanner.value = null
+  }
+}
+
 onMounted(() => {
   void loadPendingCount()
   void loadDemo()
+  void loadBackupBanner()
 })
 
 async function confirmReset() {
@@ -202,6 +216,16 @@ const rail = computed(() => !!props.editor)
     </aside>
 
     <main class="min-w-0">
+      <div
+        v-if="backupBanner && !demoStatus?.demo"
+        role="alert"
+        class="flex flex-wrap items-center gap-x-3 gap-y-1 border-b px-4 py-2 text-sm"
+        :class="backupBanner.level === 'danger' ? 'border-red-200 bg-red-50 text-red-800 dark:border-red-900 dark:bg-red-950 dark:text-red-200' : 'border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200'"
+        data-testid="backup-banner"
+      >
+        <span>{{ backupBanner.message }}</span>
+        <NuxtLink to="/settings/backups" class="font-medium underline">Backups</NuxtLink>
+      </div>
       <slot />
     </main>
     <BuilderSimpleModal v-if="resetOpen" title="Reset this demo" @close="resetOpen = false">

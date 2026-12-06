@@ -74,7 +74,7 @@ const withReason = z.object({ reason }).strict()
 
 const I = {
   getSettings: none,
-  updateSettings: z.object({ patch: settingsPatchSchema.meta({ description: 'Any subset of: name, primaryDomain (the public domain, like example.org), titlePattern, allowedEmbedProviders, tracking, seo, ai, mail, choices (maxVideoMb, maxDocumentMb, embedHosts, embedAnyHost). Only the fields you send change.' }), reason }).strict(),
+  updateSettings: z.object({ patch: settingsPatchSchema.meta({ description: 'Any subset of: name, primaryDomain (the public domain, like example.org), titlePattern, allowedEmbedProviders, tracking, seo, ai, mail, choices (media limits, embedHosts, embedAnyHost). Only the fields you send change.' }), reason }).strict(),
   writeSecret: z.object({ name: z.enum(USER_SECRET_NAMES), value: z.string().min(1).max(4000).meta({ description: 'The new secret value. It is stored encrypted and can never be read back.' }), reason }).strict(),
   setAgentAlerts: z.object({ url: z.string().max(500).nullable().meta({ description: 'The https address that receives alerts, or null to turn alerts off.' }), events: z.array(z.enum(['published', 'blocked', 'token_paused'])).max(3), secret: z.string().min(8).max(200).nullable().optional().meta({ description: 'Signing secret (write-only). A string sets it, null removes it, leave out to keep it.' }), reason }).strict(),
   sendTestEmail: z.object({ to: z.string().trim().toLowerCase().max(254).optional().meta({ description: 'Where to send it. Default: the owner\'s own address.' }), reason }).strict(),
@@ -679,9 +679,9 @@ export const ADMIN_OPERATIONS: Operation[] = [
   m({
     name: 'create_embed', action: 'manage_redirects', path: '/manage/embeds/create', input: I.createEmbed,
     run: (ctx, agent, input) => createEmbed(ctx, actorOf(agent), input),
-    summary: 'Register a donation form or embed.',
+    summary: 'Register an embed or donation form.',
     what: 'Registers an embed for sections.',
-    use: 'The person gave you an id or address to register.', not: 'It is already registered (list_embeds).', effect: 'LIVE. It becomes available to sections; pages change only when edited and published.', returns: 'The embed.',
+    use: 'The person gave you an id or address to register.', not: 'It is already registered (list_embeds).', effect: 'LIVE for sections; pages change only when published.', returns: 'The embed.',
     hint: HINT_SECURITY, example: { provider: 'tally', name: 'Volunteer form', config: { formId: 'abc123' }, reason: 'The owner asked to add the volunteer form.' },
   }),
   // ------------------------------------------------------------------ pages and media

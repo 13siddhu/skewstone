@@ -50,7 +50,7 @@ import { themeLayerCss } from '../../shared/themes'
 import { embeds, media, mediaCrops, pages, redirects, siteParts, sites, versions, type ReleaseManifest } from '../db/schema'
 import type { ServiceCtx } from './context'
 import { widthsFor } from './media'
-import { readSettings, type SiteSettings } from '../../shared/settings'
+import { builtInConsentBanner, readSettings, trackingUsesGoogle, type SiteSettings } from '../../shared/settings'
 import { renderRobotsTxt } from '../../shared/robots'
 import { aliasesFromRedirects, pageIdByPath, pageIdForHref, pathForPageId } from '../../shared/internal-links'
 
@@ -1940,30 +1940,77 @@ function trackingNeedsScript(tracking: SiteSettings['tracking']): boolean {
   return !!(tracking.ga4 || tracking.gtm || tracking.plausible || tracking.cookiebot)
 }
 
+export const CONSENT_STORAGE_KEY = 'skewstone-consent'
+const CONSENT_DEFAULT_TEXT = 'We would like to use analytics cookies to see how this site is used. Is that OK?'
+
+/**
+ * The public analytics.js. Google Consent Mode v2 defaults to denied before any Google tag (ADR 0011).
+ * With the built-in banner, Google tags wait for Accept unless tagsBeforeConsent is on. The choice is kept in localStorage.
+ */
 export function renderAnalyticsJs(tracking: SiteSettings['tracking']): string | null {
   if (!trackingNeedsScript(tracking)) return null
-  const lines: string[] = []
-  if (tracking.cookiebot) {
+  const google = trackingUsesGoogle(tracking)
+  const consentOn = google && (tracking.consent ?? 'banner') === 'banner'
+  const banner = builtInConsentBanner(tracking)
+  const lines: string[] = ['(function(){', 'var w=window,d=document;w.dataLayer=w.dataLayer||[];function gtag(){w.dataLayer.push(arguments);}w.gtag=w.gtag||gtag;']
+  if (consentOn) {
     lines.push(
-      `var s=document.createElement("script");s.id="Cookiebot";s.src="https://consent.cookiebot.com/uc.js";s.setAttribute("data-cbid",${JSON.stringify(tracking.cookiebot)});s.async=true;document.head.appendChild(s);`,
+      'var DENIED={ad_storage:"denied",ad_user_data:"denied",ad_personalization:"denied",analytics_storage:"denied"};',
+      'var GRANTED={ad_storage:"granted",ad_user_data:"granted",ad_personalization:"granted",analytics_storage:"granted"};',
+      'gtag("consent","default",Object.assign({wait_for_update:500},DENIED));',
     )
   }
+  const tags: string[] = []
   if (tracking.gtm) {
-    lines.push(
+    tags.push(
       `(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({"gtm.start":Date.now(),event:"gtm.js"});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!="dataLayer"?"&l="+l:"";j.async=true;j.src="https://www.googletagmanager.com/gtm.js?id="+i+dl;f.parentNode.insertBefore(j,f);})(window,document,"script","dataLayer",${JSON.stringify(tracking.gtm)});`,
     )
   } else if (tracking.ga4) {
+    tags.push(
+      `var g=d.createElement("script");g.async=true;g.src="https://www.googletagmanager.com/gtag/js?id="+${JSON.stringify(tracking.ga4)};d.head.appendChild(g);gtag("js",new Date());gtag("config",${JSON.stringify(tracking.ga4)});`,
+    )
+  }
+  if (google) lines.push(`var tagsLoaded=false;function loadTags(){if(tagsLoaded)return;tagsLoaded=true;${tags.join('')}}`)
+  if (tracking.cookiebot) {
     lines.push(
-      `var g=document.createElement("script");g.async=true;g.src="https://www.googletagmanager.com/gtag/js?id="+${JSON.stringify(tracking.ga4)};document.head.appendChild(g);window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag("js",new Date());gtag("config",${JSON.stringify(tracking.ga4)});`,
+      `var s=d.createElement("script");s.id="Cookiebot";s.src="https://consent.cookiebot.com/uc.js";s.setAttribute("data-cbid",${JSON.stringify(tracking.cookiebot)});s.async=true;d.head.appendChild(s);`,
+    )
+  }
+  if (google && (!consentOn || tracking.tagsBeforeConsent)) lines.push('loadTags();')
+  if (consentOn && tracking.cookiebot) {
+    // Cookiebot is the banner. Its own Consent Mode update covers granted state; this loads the tags when statistics are accepted.
+    lines.push('function cb(){var c=w.Cookiebot&&w.Cookiebot.consent;if(c&&c.statistics){gtag("consent","update",GRANTED);loadTags();}}w.addEventListener("CookiebotOnConsentReady",cb);w.addEventListener("CookiebotOnAccept",cb);')
+  }
+  if (banner) {
+    lines.push(
+      `var K=${JSON.stringify(CONSENT_STORAGE_KEY)},TEXT=${JSON.stringify(tracking.bannerText?.trim() || CONSENT_DEFAULT_TEXT)},box=null;`,
+      'function get(){try{return localStorage.getItem(K)}catch(e){return null}}',
+      'function apply(v){if(v==="granted"){gtag("consent","update",GRANTED);loadTags();}else{gtag("consent","update",DENIED);}}',
+      'function hide(){if(box)box.hidden=true;}',
+      'function btn(label,v){var b=d.createElement("button");b.type="button";b.textContent=label;b.setAttribute("data-consent",v);b.addEventListener("click",function(){set(v);});return b;}',
+      'function show(){if(!box){box=d.createElement("div");box.className="sk-consent";box.setAttribute("role","dialog");box.setAttribute("aria-label","Cookie consent");var p=d.createElement("p");p.textContent=TEXT;var r=d.createElement("div");r.className="sk-consent-actions";r.appendChild(btn("Reject","denied"));r.appendChild(btn("Accept","granted"));box.appendChild(p);box.appendChild(r);d.body.appendChild(box);}box.hidden=false;}',
+      'function set(v){try{localStorage.setItem(K,v)}catch(e){}apply(v);hide();}',
+      'w.skewstoneConsent={get:get,set:set,open:show};',
+      'var saved=get();if(saved==="granted"||saved==="denied")apply(saved);else show();',
+      'var f=d.querySelector("footer");if(f){var l=d.createElement("button");l.type="button";l.className="sk-consent-link";l.textContent="Cookie settings";l.addEventListener("click",show);var lp=d.createElement("p");lp.className="sk-consent-footer";lp.appendChild(l);f.appendChild(lp);}',
     )
   }
   if (tracking.plausible) {
     lines.push(
-      `var p=document.createElement("script");p.defer=true;p.setAttribute("data-domain",${JSON.stringify(tracking.plausible)});p.src="https://plausible.io/js/script.js";document.head.appendChild(p);`,
+      `var p=d.createElement("script");p.defer=true;p.setAttribute("data-domain",${JSON.stringify(tracking.plausible)});p.src="https://plausible.io/js/script.js";d.head.appendChild(p);`,
     )
   }
-  return lines.join('\n')
+  lines.push('})();')
+  return lines.join('\n') + '\n'
 }
+
+/** Styles for the built-in consent banner. Only added to a page when the banner is on, so other pages stay byte-identical. */
+export const CONSENT_CSS =
+  '.sk-consent{position:fixed;left:1rem;right:1rem;bottom:1rem;z-index:1000;max-width:34rem;margin:0 auto;padding:1rem 1.25rem;background:#fff;color:#111;border:1px solid #d4d4d8;border-radius:.75rem;box-shadow:0 8px 30px rgba(0,0,0,.18);font:inherit;line-height:1.5}' +
+  '.sk-consent[hidden]{display:none}.sk-consent p{margin:0 0 .75rem}.sk-consent-actions{display:flex;gap:.5rem;justify-content:flex-end;flex-wrap:wrap}' +
+  '.sk-consent button{font:inherit;padding:.5rem 1rem;border-radius:.5rem;border:1px solid #111;background:#fff;color:#111;cursor:pointer}.sk-consent button[data-consent=granted]{background:#111;color:#fff}' +
+  '.sk-consent button:focus-visible,.sk-consent-link:focus-visible{outline:3px solid #2563eb;outline-offset:2px}' +
+  '.sk-consent-footer{margin:.5rem 0 0;text-align:center}.sk-consent-link{font:inherit;font-size:.875rem;background:none;border:0;padding:0;color:inherit;text-decoration:underline;cursor:pointer}'
 
 /** CSS for optional shell parts. Empty when every option is left at its default, so the style tag stays byte-identical. */
 export function shellOptionCss(site: SiteRenderContext): string {
@@ -2061,7 +2108,7 @@ export async function renderPageHtml(input: {
   )
   const body = await renderToString(app)
   // Built after the body so the photos actually drawn decide the focal-point rules.
-  const css = (site.themeCss ?? THEME_CSS) + shellOptionCss(site) + carouselCss + videoHeroCss + thermometerCss + pickerCss + donateCss + rhythmCss + emitThemeCss(site.brand) + (bag.needsGlassJs ? GLASS_STEP_ASIDE_CSS : '') + heroSizeCss + emitSiteCss(site.brand) + pluginCss + [...bag.glassPlugins].map((type) => GLASS_PLUGIN_STEP_ASIDE_CSS[type] ?? '').join('') + doc.blocks.map((block) => emitSectionCss(block as StoredBlock, site)).join('') + focalCss(bag)
+  const css = (site.themeCss ?? THEME_CSS) + shellOptionCss(site) + carouselCss + videoHeroCss + thermometerCss + pickerCss + donateCss + rhythmCss + emitThemeCss(site.brand) + (bag.needsGlassJs ? GLASS_STEP_ASIDE_CSS : '') + heroSizeCss + emitSiteCss(site.brand) + pluginCss + [...bag.glassPlugins].map((type) => GLASS_PLUGIN_STEP_ASIDE_CSS[type] ?? '').join('') + doc.blocks.map((block) => emitSectionCss(block as StoredBlock, site)).join('') + focalCss(bag) + (builtInConsentBanner(site.tracking) ? CONSENT_CSS : '')
   if (css.toLowerCase().includes('</')) throw new CssRejected(1, 1, 'The generated CSS was rejected.')
   if (Buffer.byteLength(css, 'utf8') > STYLE_MAX_BYTES) throw new CssRejected(1, 1, `This page CSS is over the ${STYLE_MAX_BYTES.toLocaleString('en-GB')} byte limit.`)
   const csp = buildCsp(bag, site.tracking, css)

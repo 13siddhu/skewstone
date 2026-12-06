@@ -5393,6 +5393,27 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "consent": {
+                            "type": "string",
+                            "enum": [
+                              "banner",
+                              "none"
+                            ]
+                          },
+                          "tagsBeforeConsent": {
+                            "type": "boolean"
+                          },
+                          "bannerText": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "maxLength": 300
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           }
                         },
                         "additionalProperties": false

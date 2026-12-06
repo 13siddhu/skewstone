@@ -5341,7 +5341,13 @@
                             "virtuous",
                             "youtube",
                             "tally",
-                            "google_forms"
+                            "google_forms",
+                            "vimeo",
+                            "google_maps",
+                            "calendly",
+                            "mailchimp",
+                            "eventbrite",
+                            "iframe"
                           ]
                         }
                       },
@@ -5527,6 +5533,16 @@
                               }
                             },
                             "additionalProperties": false
+                          },
+                          "embedHosts": {
+                            "maxItems": 30,
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "embedAnyHost": {
+                            "type": "boolean"
                           }
                         },
                         "additionalProperties": false
@@ -5679,7 +5695,7 @@
                       }
                     },
                     "additionalProperties": false,
-                    "description": "Any subset of: name, primaryDomain (the public domain, like example.org), titlePattern, allowedEmbedProviders, tracking, seo, ai, mail, choices (maxVideoMb, maxDocumentMb). Only the fields you send change."
+                    "description": "Any subset of: name, primaryDomain (the public domain, like example.org), titlePattern, allowedEmbedProviders, tracking, seo, ai, mail, choices (media limits, embedHosts, embedAnyHost). Only the fields you send change."
                   },
                   "reason": {
                     "type": "string",
@@ -9954,8 +9970,8 @@
     "/manage/embeds/create": {
       "post": {
         "operationId": "create_embed",
-        "summary": "Register a donation form or embed (Virtuous, YouTube, Tally, Google Forms).",
-        "description": "Register a donation form or embed (Virtuous, YouTube, Tally, Google Forms). Registers an embed so sections can use it. The provider must be allowed in settings.\nUse when: The person gave you a form or video id to register.\nNot when: It is already registered (list_embeds).\nEffect: LIVE. It becomes available to sections; pages change only when edited and published. Not enforced, just good practice: this changes who can get in or what is exposed, so say what you will change and let the person confirm first.\nWho: Draft tokens (not read-only). Needs the same right the owner has in the builder; only an owner deny rule for \"manage_redirects\" closes it.\nReturns: The embed.\nExample: {\"provider\":\"tally\",\"name\":\"Volunteer form\",\"config\":{\"formId\":\"abc123\"},\"reason\":\"The owner asked to add the volunteer form.\"}",
+        "summary": "Register an embed or donation form.",
+        "description": "Register an embed or donation form. Registers an embed for sections.\nUse when: The person gave you an id or address to register.\nNot when: It is already registered (list_embeds).\nEffect: LIVE for sections; pages change only when published. Not enforced, just good practice: this changes who can get in or what is exposed, so say what you will change and let the person confirm first.\nWho: Draft tokens (not read-only). Needs the same right the owner has in the builder; only an owner deny rule for \"manage_redirects\" closes it.\nReturns: The embed.\nExample: {\"provider\":\"tally\",\"name\":\"Volunteer form\",\"config\":{\"formId\":\"abc123\"},\"reason\":\"The owner asked to add the volunteer form.\"}",
         "tags": [
           "Manage the site"
         ],
@@ -10020,7 +10036,7 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 40,
-                    "description": "virtuous, youtube, tally or google_forms."
+                    "description": "virtuous, youtube, vimeo, google_maps, calendly, mailchimp, eventbrite, tally, google_forms, iframe."
                   },
                   "name": {
                     "type": "string",
@@ -10031,13 +10047,14 @@
                   "config": {
                     "type": "object",
                     "propertyNames": {
-                      "type": "string"
+                      "type": "string",
+                      "maxLength": 40
                     },
                     "additionalProperties": {
                       "type": "string",
-                      "maxLength": 100
+                      "maxLength": 4000
                     },
-                    "description": "Provider fields, for example { \"formId\": \"...\" }."
+                    "description": "formId, videoId, url or eventId."
                   },
                   "reason": {
                     "type": "string",

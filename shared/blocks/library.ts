@@ -453,8 +453,8 @@ export const Embed = defineBlock({
   label: 'Embed (video, map, form)',
   category: 'Embeds',
   ai: {
-    purpose: 'A registered third-party embed that is not the donation form (video, map or sign-up).',
-    useWhen: 'A YouTube talk, volunteer form or map is already registered.',
+    purpose: 'A registered third-party embed that is not the donation form: YouTube, Vimeo, Google Maps, Calendly, Mailchimp, Eventbrite, Tally, Google Forms, or a generic https iframe.',
+    useWhen: 'One of those is already registered under Forms and embeds.',
     pairsWith: ['RichText'],
     avoidWhen: 'It is a donation form (use DonationEmbed), or you would have to paste raw code.',
     fields: 'embed id, title.',

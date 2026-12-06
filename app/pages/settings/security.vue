@@ -1,23 +1,19 @@
 <script setup lang="ts">
 import { api, ApiError } from '../../utils/api'
+import { EMBED_PROVIDER_LABELS } from '#shared/embeds'
 import { EMBED_PROVIDER_KEYS } from '#shared/settings'
 import type { SettingsPayload } from '../../utils/settings'
 import SettingsNav from '../../components/settings/SettingsNav.vue'
 
 definePageMeta({ layout: 'builder' })
 
-const LABELS: Record<(typeof EMBED_PROVIDER_KEYS)[number], string> = {
-  virtuous: 'Virtuous donation forms',
-  youtube: 'YouTube',
-  tally: 'Tally forms',
-  google_forms: 'Google Forms',
-}
-
 const loading = ref(true)
 const saving = ref(false)
 const error = ref('')
 const saved = ref('')
 const allowed = ref<Record<string, boolean>>({})
+const hostText = ref('')
+const anyHost = ref(false)
 
 // Preview links (G12): read-only draft links for people without a sign-in. Off by default.
 const previewEnabled = ref(false)
@@ -35,6 +31,8 @@ async function load() {
     const next: Record<string, boolean> = {}
     for (const key of EMBED_PROVIDER_KEYS) next[key] = !current || current.includes(key)
     allowed.value = next
+    hostText.value = (data.settings.choices?.embedHosts ?? []).join('\n')
+    anyHost.value = data.settings.choices?.embedAnyHost ?? false
     previewEnabled.value = data.settings.previewLinks?.enabled ?? false
     previewStatus.value = await api<{ enabled: boolean; serverOff: boolean; configured: boolean }>('/preview-links/status')
   } catch (err) {
@@ -50,7 +48,8 @@ async function save() {
   saved.value = ''
   try {
     const list = EMBED_PROVIDER_KEYS.filter((key) => allowed.value[key])
-    await api('/settings', { method: 'PATCH', body: { allowedEmbedProviders: list } })
+    const embedHosts = [...new Set(hostText.value.split(/\n/).map((line) => line.trim().toLowerCase()).filter(Boolean))]
+    await api('/settings', { method: 'PATCH', body: { allowedEmbedProviders: list, choices: { embedHosts, embedAnyHost: anyHost.value } } })
     saved.value = 'Saved.'
   } catch (err) {
     error.value = err instanceof ApiError ? err.message : 'Could not save settings.'
@@ -107,10 +106,18 @@ onMounted(load)
       <div class="mb-6 space-y-3">
         <label v-for="key in EMBED_PROVIDER_KEYS" :key="key" class="flex items-center gap-2 text-sm text-gray-800 dark:text-gray-200">
           <input v-model="allowed[key]" type="checkbox" class="rounded border-gray-300 dark:border-gray-600" />
-          {{ LABELS[key] }}
+          {{ EMBED_PROVIDER_LABELS[key] }}
         </label>
       </div>
-      <FwbButton type="submit" :disabled="saving">{{ saving ? 'Saving…' : 'Save' }}</FwbButton>
+      <h2 class="mb-2 text-lg font-semibold text-gray-900 dark:text-gray-100">Generic iframe hosts</h2>
+      <p class="mb-3 text-sm text-gray-600 dark:text-gray-400">For “Any https page”. One hostname per line, like example.org. No https://. Leave this empty to refuse every generic iframe.</p>
+      <textarea v-model="hostText" rows="4" data-testid="embed-hosts" class="mb-3 w-full rounded-lg border border-gray-300 bg-white p-2 font-mono text-sm dark:border-gray-600 dark:bg-gray-800 dark:text-white" placeholder="example.org" />
+      <label class="mb-2 flex items-center gap-2 text-sm text-gray-800 dark:text-gray-200">
+        <input v-model="anyHost" type="checkbox" class="rounded border-gray-300 dark:border-gray-600" data-testid="embed-any-host" />
+        Any https host
+      </label>
+      <p class="mb-4 text-sm text-gray-600 dark:text-gray-400">Any https address can be framed on pages that use a generic iframe. A page inside the frame can ask visitors for passwords or payments. That is your choice. http, javascript and data addresses are still refused.</p>
+      <FwbButton type="submit" :disabled="saving" data-testid="embed-providers-save">{{ saving ? 'Saving…' : 'Save' }}</FwbButton>
     </form>
 
     <section v-if="!loading" class="mt-10 max-w-2xl" data-testid="preview-links-settings">

@@ -38,6 +38,8 @@ export default defineNitroPlugin((nitro) => {
     if (process.env.NODE_ENV !== 'production') return
     const path = context.event.path ?? ''
     if (skipPath(path)) return
+    const bare = path.split('?')[0] ?? ''
+    const previewFrames = bare === '/forms' || bare.startsWith('/forms/')
     const headers = (response.headers ??= {}) as Record<string, unknown>
     if (!headerValue(headers, 'content-type').toLowerCase().includes('text/html')) return
     try {
@@ -48,7 +50,7 @@ export default defineNitroPlugin((nitro) => {
       }
       const nonce = randomBytes(16).toString('base64')
       response.body = stampScriptNonces(html, nonce)
-      headers['content-security-policy'] = builderCsp(nonce, { turnstile: demoMode() })
+      headers['content-security-policy'] = builderCsp(nonce, { turnstile: demoMode(), previewFrames })
       headers['x-content-type-options'] = 'nosniff'
       headers['referrer-policy'] = 'strict-origin-when-cross-origin'
     } catch (error) {

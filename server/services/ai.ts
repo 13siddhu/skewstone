@@ -17,7 +17,7 @@ import { resolveCrop } from './media'
 import { applyPageOps, createPage, getPage, requirePage, sealDraft, slugify } from './pages'
 import { renderSessionPreview } from './preview'
 import { publishBrand, publishPage, publishTemplate } from './publish-now'
-import { getTemplateRules } from './templates'
+import { getTemplateRules, siteCheckLevels } from './templates'
 
 export type AiSession = typeof aiSessions.$inferSelect
 
@@ -201,7 +201,7 @@ async function dispatch(ctx: ServiceCtx, actor: ActingAs, session: AiSession, to
     }
     case 'run_checks': {
       const { page, doc } = getPage(ctx, pageId)
-      return runChecks(doc, ctx.registry, getTemplateRules(ctx, page.template))
+      return runChecks(doc, ctx.registry, getTemplateRules(ctx, page.template), siteCheckLevels(ctx))
     }
     case 'publish': {
       // The same core call the Publish button makes, as the user, held to the user's own rights.

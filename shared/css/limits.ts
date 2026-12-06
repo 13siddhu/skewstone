@@ -25,7 +25,8 @@ export const COMPONENT_CSS_PAGE_MAX_BYTES = 8192
  *  (tests/glass.test.ts sums them). Emitted only on glass pages, so a full page with glass on is not rejected. */
 export const GLASS_CSS_PAGE_MAX_BYTES = 2048
 export const STYLE_MAX_BYTES = SHELL_CSS_MAX_BYTES + SITE_CSS_MAX_BYTES + SECTION_CSS_MAX_BYTES + BLOCK_CSS_MAX_BYTES + PLUGIN_CSS_PAGE_MAX_BYTES + COMPONENT_CSS_PAGE_MAX_BYTES + GLASS_CSS_PAGE_MAX_BYTES
-export const MAX_RULES = 200
+/** Raised from 200 (no-nanny G7). The byte caps above still size the per-page style budget. */
+export const MAX_RULES = 1000
 export const DATA_URL_MAX_CHARS = 4096
 
 export const SECTION_ID = /^b_[a-z0-9]{4,16}$/

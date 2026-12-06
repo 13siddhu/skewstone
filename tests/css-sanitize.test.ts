@@ -105,10 +105,10 @@ describe('CSS sanitiser rejections', () => {
     expect(sanitizeCss(mid, { scope: 'site', mode: 'check' })).toBe(mid)
   })
 
-  it('rejects 201 rules and allows 200', () => {
+  it('rejects 1001 rules and allows 1000 (site-wide, where the byte cap leaves room)', () => {
     const one = '.a{color:red}'
-    expect(reject(Array.from({ length: 201 }, () => `${one}/*${MARKER}*/`).join('')).message).toContain('200')
-    allow(Array.from({ length: 200 }, () => one).join(''))
+    expect(reject(Array.from({ length: 1001 }, () => `${one}/*x*/`).join(''), 'site').message).toContain('1000')
+    allow(Array.from({ length: 1000 }, () => one).join(''), 'site')
   })
 
   it('allows ordinary CSS, including scroll-behavior, and still fails closed on a comment', () => {

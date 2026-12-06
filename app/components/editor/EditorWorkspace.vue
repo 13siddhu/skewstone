@@ -31,6 +31,9 @@ const assistant = useAssistant(() => props.editor)
 const submitting = ref(false)
 const submitError = ref('')
 const submitIssues = ref<FieldIssue[]>([])
+/** Set when the publish was stopped by checks: the person may publish anyway with a reason (Settings › Checks and code). */
+const canPublishAnyway = ref(false)
+const overrideReason = ref('')
 // Problems from the submit check, plus any field the last save was turned down for.
 const shownIssues = computed(() => [...props.editor.saveIssues, ...submitIssues.value])
 const showMobileFields = ref(false)
@@ -133,9 +136,14 @@ onBeforeUnmount(() => {
   props.editor.dispose()
 })
 
-async function submit() {
+async function submit(anyway = false) {
+  if (anyway && overrideReason.value.trim().length < 5) {
+    submitError.value = 'Say briefly why you are publishing anyway (at least 5 characters). It goes in the audit log.'
+    return
+  }
   submitError.value = ''
   submitIssues.value = []
+  canPublishAnyway.value = false
   submitting.value = true
   try {
     if (!(await props.editor.flushAll())) {
@@ -146,13 +154,15 @@ async function submit() {
           : 'Some changes are not saved yet, so they would not go live. Check your connection and try again.'
       return
     }
-    await api(`/pages/${props.editor.pageId}/publish`, { method: 'POST', body: {} })
+    await api(`/pages/${props.editor.pageId}/publish`, { method: 'POST', body: anyway ? { overrideReason: overrideReason.value.trim() } : {} })
+    overrideReason.value = ''
     emit('submitted')
   } catch (error) {
     if (error instanceof ApiError) {
       submitError.value = error.message
       const fields = error.details.fields
       submitIssues.value = Array.isArray(fields) ? (fields as FieldIssue[]) : []
+      canPublishAnyway.value = error.code === 'validation_failed' && submitIssues.value.length > 0
       if (submitIssues.value[0]) focusIssue(submitIssues.value[0]!)
     } else {
       submitError.value = 'Could not publish this page.'
@@ -179,7 +189,7 @@ async function submit() {
           <button type="button" class="grid size-7 place-items-center rounded-md text-gray-600 hover:bg-white hover:text-gray-900 disabled:opacity-40 disabled:hover:bg-transparent dark:text-gray-400 dark:hover:bg-gray-950 dark:hover:text-white" aria-label="Redo" title="Redo" :disabled="!editor.redoStack.length" @click="editor.redo()"><UiIcon name="next" :size="15" /></button>
         </div>
         <slot name="actions" />
-        <FwbButton v-if="canPublish" size="sm" :disabled="submitting" data-testid="publish-page" @click="submit">
+        <FwbButton v-if="canPublish" size="sm" :disabled="submitting" data-testid="publish-page" @click="submit()">
           {{ submitting ? 'Publishing…' : 'Publish' }}
         </FwbButton>
       </div>
@@ -193,6 +203,11 @@ async function submit() {
           </button>
         </li>
       </ul>
+      <form v-if="canPublishAnyway && canPublish" class="mt-3 flex flex-wrap items-center gap-2" data-testid="publish-anyway" @submit.prevent="submit(true)">
+        <label for="override-reason" class="text-sm font-medium">Publish anyway?</label>
+        <input id="override-reason" v-model="overrideReason" type="text" maxlength="500" class="min-w-0 flex-1 rounded-lg border border-red-300 bg-white px-2 py-1 text-sm text-gray-900 dark:border-red-800 dark:bg-gray-900 dark:text-white" placeholder="Why, for the audit log (for example: heading order is intentional)" />
+        <FwbButton size="sm" color="red" type="submit" :disabled="submitting">Publish anyway</FwbButton>
+      </form>
     </div>
     <div
       v-if="showMobileFields && editor.selected"

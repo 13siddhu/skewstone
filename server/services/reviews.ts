@@ -19,7 +19,7 @@ import { readDoc, requirePage, sealDraft } from './pages'
 import { getOrCreateBrand, readBrandDoc } from './brand'
 import { readSitePartDoc, requireSitePart, sitePartChecks } from './site-parts'
 import { brandContrastChecks } from '../../shared/brand'
-import { getTemplateRules, readTemplateDoc, requireTemplate } from './templates'
+import { enforcedTemplateRules, getTemplateRules, readTemplateDoc, requireTemplate, siteCheckLevels } from './templates'
 import { templateChecks } from '../../shared/templates'
 
 export type ReviewRow = typeof reviews.$inferSelect
@@ -105,9 +105,14 @@ export function summariseDiff(diff: PageDiff, type: (t: string) => string): stri
 
 export function checksFor(ctx: ServiceCtx, template: string, doc: PageDoc) {
   const rules = getTemplateRules(ctx, template)
-  const valid = validatePageDoc(doc, ctx.registry, rules, { enforceRequired: false })
-  const checks = runChecks(doc, ctx.registry, rules)
+  const valid = validatePageDoc(doc, ctx.registry, enforcedTemplateRules(ctx, rules), { enforceRequired: false })
+  const checks = runChecks(doc, ctx.registry, rules, siteCheckLevels(ctx))
   checks.blocking.push(...missingMediaIssues(ctx, doc))
+  if (!siteSettings(ctx).choices.customCode) {
+    doc.blocks.forEach((block, i) => {
+      if (block.type === 'CustomHtml') checks.warnings.push({ path: `blocks.${i}.type`, message: 'Custom HTML is turned off in Settings › Checks and code, so this section is left out of the published page.' })
+    })
+  }
   if (!valid.ok) checks.blocking.unshift(...valid.issues)
   return checks
 }

@@ -49,7 +49,7 @@ export function publishBrand(ctx: ServiceCtx, actor: ActingAs, how: PublishHow =
 export function publishTemplate(ctx: ServiceCtx, actor: ActingAs, id: string, how: PublishHow = {}) {
   require(actor, 'template.edit')
   return inTx(ctx, () => {
-    const sealed = sealTemplateForPublish(ctx, actor, id)
-    return queuePublish(ctx, actor, { type: 'template', id, ...sealed, note: how.note, basis: how.basis })
+    const sealed = sealTemplateForPublish(ctx, actor, id, { overrideReason: how.overrideReason })
+    return queuePublish(ctx, actor, { type: 'template', id, ...sealed, note: how.note, overrideReason: how.overrideReason, basis: how.basis })
   })
 }

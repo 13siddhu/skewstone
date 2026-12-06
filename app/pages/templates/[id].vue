@@ -187,7 +187,16 @@ async function onSubmit() {
   saved.value = ''
   try {
     if (pending) await save()
-    await api(`/templates/${id.value}/publish`, { method: 'POST', body: submitNote.value.trim() ? { note: submitNote.value.trim() } : {} })
+    const note = submitNote.value.trim() ? { note: submitNote.value.trim() } : {}
+    try {
+      await api(`/templates/${id.value}/publish`, { method: 'POST', body: note })
+    } catch (err) {
+      // Checks stopped it. The owner may publish anyway with a reason (no-nanny, 7 Dec 2026).
+      if (!(err instanceof ApiError) || err.code !== 'validation_failed') throw err
+      const reason = window.prompt(`${err.message} Publish anyway? Say briefly why (it goes in the audit log).`)
+      if (!reason || reason.trim().length < 5) throw err
+      await api(`/templates/${id.value}/publish`, { method: 'POST', body: { ...note, overrideReason: reason.trim() } })
+    }
     showSubmit.value = false
     submitNote.value = ''
     saved.value = 'Publishing.'

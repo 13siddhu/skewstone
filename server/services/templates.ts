@@ -4,7 +4,9 @@ import { newId } from '../../shared/ids'
 import { templateChecks, templateRulesSchema, withLibraryBlockUpdates, type TemplateRules } from '../../shared/templates'
 import { can } from '../../shared/roles'
 import { canPublish, restingState } from '../../shared/workflow'
-import { draftOps, reviews, templates, versions } from '../db/schema'
+import { draftOps, reviews, sites, templates, versions } from '../db/schema'
+import { readSettings } from '../../shared/settings'
+import { checkLevels, type CheckLevels } from '../../shared/choices'
 import { audit } from './audit'
 import { actorKey, inTx, iso, type ActingAs, type ServiceCtx } from './context'
 import { AppError, forbidden, notFound } from './errors'
@@ -17,6 +19,16 @@ export function getTemplateRules(ctx: ServiceCtx, key: string): TemplateRules | 
   if (!versionId) return null
   const version = ctx.db.select().from(versions).where(eq(versions.id, versionId)).get()
   return version ? withLibraryBlockUpdates(templateRulesSchema.parse(version.doc)) : null
+}
+
+/** The site's publish-check levels (Settings › Choices). */
+export function siteCheckLevels(ctx: ServiceCtx): CheckLevels {
+  return checkLevels(readSettings(ctx.db.select({ settings: sites.settings }).from(sites).where(eq(sites.id, ctx.siteId)).get()?.settings).choices)
+}
+
+/** The rules to enforce when saving a page: none when the owner set page-type rules to 'warn' (G2). Checks still list them as warnings. */
+export function enforcedTemplateRules(ctx: ServiceCtx, rules: TemplateRules | null): TemplateRules | null {
+  return rules && siteCheckLevels(ctx).pageTypeRules === 'block' ? rules : null
 }
 
 export function listTemplates(ctx: ServiceCtx) {
@@ -162,13 +174,13 @@ export function editTemplate(ctx: ServiceCtx, actor: ActingAs, id: string, baseR
   })
 }
 
-export function sealTemplateForPublish(ctx: ServiceCtx, actor: ActingAs, id: string) {
+export function sealTemplateForPublish(ctx: ServiceCtx, actor: ActingAs, id: string, input: { overrideReason?: string } = {}) {
   const pack = requireTemplate(ctx, id)
   if (!canPublish(pack.workflowState)) throw new AppError('invalid_state', 'This is being published. Try again in a moment.')
   if (pack.draftVersionId === pack.publishedVersionId) throw new AppError('invalid_state', 'There are no changes to publish.')
   const doc = readTemplateDoc(ctx, pack)
   const checks = templateChecks(doc)
-  if (checks.blocking.length) throw new AppError('validation_failed', 'Fix these before publishing.', checks.blocking, { warnings: checks.warnings })
+  if (checks.blocking.length && !input.overrideReason) throw new AppError('validation_failed', 'Fix these before publishing.', checks.blocking, { warnings: checks.warnings })
   const head = getVersionRow(ctx, pack.draftVersionId!)
   const summary = pack.publishedVersionId ? `Changed the ${doc.label} page type` : `New page type: ${doc.label}`
   let versionId = head.id

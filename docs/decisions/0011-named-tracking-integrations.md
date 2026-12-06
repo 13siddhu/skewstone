@@ -27,3 +27,8 @@ The feature inventory had an admin "slot for site-wide head and body snippets". 
 - With Cookiebot set, Cookiebot is the banner; tags load when it reports statistics consent.
 - **Consent: Don't ask** (`tracking.consent: 'none'`) leaves Consent Mode out entirely. That is the owner's call, for sites where cookie laws don't apply.
 - Plausible is cookieless and never triggers the banner.
+
+## Amendment, 7 Dec 2026: owner choices (no-nanny)
+
+- "No raw snippet slot" is now the default, not a ban. An admin can turn on **Allow custom HTML and scripts** (Settings › Checks and code, `choices.customCode`). That adds a Custom HTML section and a site-wide head snippet (`choices.headHtml`). Script, frame, image and stylesheet addresses named in the HTML are added to the page CSP, and inline `<script>`/`<style>` blocks get CSP hashes. Custom HTML never runs inside the builder preview, which shares the builder's origin.
+- New tracking tools no longer need a code change: `tracking.scripts` takes up to 10 https script URLs, each marked `necessary` (loads straight away), `analytics` or `marketing` (both wait for consent, like Google tags). Their origins go into the page CSP.

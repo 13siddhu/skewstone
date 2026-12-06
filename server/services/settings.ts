@@ -94,6 +94,7 @@ function renderProjection(input: { name: string; primaryDomain: string | null; s
     // Only when on, so turning the feature on in code changes nothing for sites that never use it.
     ...(settings.glass.enabled ? { glass: true } : {}),
     tracking: settings.tracking,
+    ...(settings.choices.customCode ? { customCode: settings.choices.headHtml ?? '' } : {}),
   })
 }
 

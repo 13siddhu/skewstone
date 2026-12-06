@@ -46,7 +46,7 @@ links keep working. Each opens with a status line; "Draft" means the direction i
 
 | Doc | What it covers |
 | --- | --- |
-| [00-vision.md](00-vision.md) | What we are building and why, and the non-goals |
+| [00-vision.md](00-vision.md) | What we are building and why, and what stays out of core |
 | [01-principles.md](01-principles.md) | The rules every decision is checked against |
 | [02-architecture.md](02-architecture.md) | Components and how they fit together |
 | [04-gui.md](04-gui.md) | The builder interface: layout, states, patterns, glossary |

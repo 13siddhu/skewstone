@@ -11,15 +11,17 @@ export { CssRejected, cssIssueMessage } from './errors'
 export { COMPONENT_CSS_MAX_BYTES, COMPONENT_CSS_PAGE_MAX_BYTES, DATA_URL_MAX_CHARS, MAX_RULES, PLUGIN_CSS_PAGE_MAX_BYTES, SECTION_CSS_MAX_BYTES, SITE_CSS_MAX_BYTES, STYLE_MAX_BYTES } from './limits'
 
 const ALLOWED_AT_RULES = new Set(['media', 'supports', 'container', 'keyframes'])
+/** Site-wide CSS isn't scoped to a section, so cascade layers, @scope and print rules are the author's call there (no-nanny G7). */
+const SITE_ONLY_AT_RULES = new Set(['layer', 'scope', 'page'])
 
 const AT_RULE_MESSAGES: Record<string, string> = {
   import: '@import is not allowed.',
   charset: '@charset is not allowed.',
   namespace: '@namespace is not allowed.',
   'font-face': '@font-face is not allowed.',
-  page: '@page is not allowed.',
-  layer: '@layer is not allowed.',
-  scope: '@scope is not allowed.',
+  page: '@page is only allowed in site-wide CSS.',
+  layer: '@layer is only allowed in site-wide CSS.',
+  scope: '@scope is only allowed in site-wide CSS.',
   document: '@document is not allowed.',
   nest: '@nest is not allowed.',
 }
@@ -31,15 +33,15 @@ interface ScanHit {
   message: string
 }
 
-const SCAN_PATTERNS: { test: (flat: string) => boolean; message: string }[] = [
+const SCAN_PATTERNS: { test: (flat: string) => boolean; message: string; siteOk?: boolean }[] = [
   { test: (flat) => flat.includes('</style'), message: 'Custom CSS cannot contain </style>.' },
   { test: (flat) => flat.includes('@import'), message: '@import is not allowed.' },
   { test: (flat) => flat.includes('@charset'), message: '@charset is not allowed.' },
   { test: (flat) => flat.includes('@namespace'), message: '@namespace is not allowed.' },
   { test: (flat) => flat.includes('@font-face'), message: '@font-face is not allowed.' },
-  { test: (flat) => flat.includes('@page'), message: '@page is not allowed.' },
-  { test: (flat) => flat.includes('@layer'), message: '@layer is not allowed.' },
-  { test: (flat) => flat.includes('@scope'), message: '@scope is not allowed.' },
+  { test: (flat) => flat.includes('@page'), message: '@page is only allowed in site-wide CSS.', siteOk: true },
+  { test: (flat) => flat.includes('@layer'), message: '@layer is only allowed in site-wide CSS.', siteOk: true },
+  { test: (flat) => flat.includes('@scope'), message: '@scope is only allowed in site-wide CSS.', siteOk: true },
   { test: (flat) => flat.includes('@document'), message: '@document is not allowed.' },
   { test: (flat) => flat.includes('@nest'), message: '@nest is not allowed.' },
   { test: (flat) => flat.includes('expression('), message: 'expression() is not allowed.' },
@@ -135,10 +137,11 @@ function flatten(decoded: string): string {
   return decoded.replace(/\/\*|\*\//g, '').replace(/\s+/g, '').toLowerCase()
 }
 
-function scanSource(source: string): ScanHit | null {
+function scanSource(source: string, scope: SanitizeOptions['scope']): ScanHit | null {
   for (let maxHex = 1; maxHex <= 6; maxHex++) {
     const flat = flatten(decodeCssEscapes(source, maxHex))
     for (const pattern of SCAN_PATTERNS) {
+      if (scope === 'site' && pattern.siteOk) continue
       if (pattern.test(flat)) return { message: pattern.message }
     }
   }
@@ -231,7 +234,7 @@ function eachChild(node: CssNode, fn: (child: CssNode) => void) {
   kids.forEach((child) => fn(child))
 }
 
-function assertAst(ast: CssNode) {
+function assertAst(ast: CssNode, scope: SanitizeOptions['scope']) {
   let rules = 0
   walk(ast, (node) => {
     if (node.type === 'Rule') {
@@ -240,7 +243,7 @@ function assertAst(ast: CssNode) {
     }
     if (node.type === 'Atrule') {
       const name = unescapeIdent(typeof node.name === 'string' ? node.name : '').toLowerCase()
-      if (!ALLOWED_AT_RULES.has(name)) {
+      if (!ALLOWED_AT_RULES.has(name) && !(scope === 'site' && SITE_ONLY_AT_RULES.has(name))) {
         const pos = locOf(node)
         throw new CssRejected(pos.line, pos.column, AT_RULE_MESSAGES[name] ?? 'This at-rule is not allowed.')
       }
@@ -317,10 +320,10 @@ function beltGenerated(css: string): string {
 export function sanitizeCss(source: string, options: SanitizeOptions): string {
   assertBytes(source, options.scope)
   assertNoRawAngle(source)
-  const scanned = scanSource(source)
+  const scanned = scanSource(source, options.scope)
   if (scanned) throw new CssRejected(1, 1, scanned.message)
   const ast = parseCss(source)
-  assertAst(ast)
+  assertAst(ast, options.scope)
   if (options.mode === 'check') return source
   if (options.scope === 'section') {
     if (!options.sectionId || !SECTION_ID.test(options.sectionId)) throw new CssRejected(1, 1, 'The section id is not valid.')

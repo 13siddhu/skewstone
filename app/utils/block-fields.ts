@@ -1,7 +1,7 @@
 // Turn a section's Zod props schema into fields the inspector can render.
 import type { z } from 'zod'
 import { ref } from 'vue'
-import { STARTER_BLOCKS } from '#shared/blocks/library'
+import { CORE_BLOCKS } from '#shared/blocks/library'
 import type { BlockDefinition } from '#shared/blocks/define'
 import { createDefaultRegistry, type BlockRegistry } from '#shared/blocks/registry'
 import { ratioFromSize } from '#shared/crop'
@@ -302,7 +302,7 @@ export function visibleListItemFields(type: string, field: FieldSpec, props: Rec
 }
 
 export function blockCatalog(): CatalogItem[] {
-  const core = STARTER_BLOCKS.map((b) => ({
+  const core = CORE_BLOCKS.map((b) => ({
     type: b.type,
     label: b.label,
     category: b.category,

@@ -6464,7 +6464,7 @@
       "get": {
         "operationId": "list_users",
         "summary": "List the people who can sign in, with their role and status.",
-        "description": "List the people who can sign in, with their role and status. Returns id, email, name, role, operator flag, status and last sign-in for every user of this site.\nUse when: Before inviting or changing someone.\nNot when: You want page content or agent tokens (list_tokens).\nEffect: Nothing changes. Safe to call at any time.\nWho: Read-only tokens too.\nReturns: `items` (id, email, name, role, isOperator, status, lastLoginAt).\nExample: {}",
+        "description": "List the people who can sign in, with their role and status. Returns id, email, name, role, operator flag, status, last sign-in and whether two-factor sign-in is on, for every user of this site.\nUse when: Before inviting or changing someone.\nNot when: You want page content or agent tokens (list_tokens).\nEffect: Nothing changes. Safe to call at any time.\nWho: Read-only tokens too.\nReturns: `items` (id, email, name, role, isOperator, status, lastLoginAt, totpEnabled).\nExample: {}",
         "tags": [
           "Read"
         ],
@@ -6475,7 +6475,7 @@
         ],
         "responses": {
           "200": {
-            "description": "`items` (id, email, name, role, isOperator, status, lastLoginAt).",
+            "description": "`items` (id, email, name, role, isOperator, status, lastLoginAt, totpEnabled).",
             "content": {
               "application/json": {
                 "schema": {

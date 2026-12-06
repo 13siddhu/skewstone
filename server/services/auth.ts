@@ -73,6 +73,7 @@ export function createUser(
     // Active with no password: a headless account (an AI's owner) that can hold tokens at once and set a password later with Forgot password.
     status: input.password || input.active ? 'active' : 'invited',
     passwordHash: input.password ? hashPassword(input.password) : null,
+    totp: null,
     createdAt: iso(ctx),
     lastLoginAt: null,
   }
@@ -135,12 +136,11 @@ export function resetPassword(ctx: ServiceCtx, raw: string, password: string): v
   notifyUsersChanged(ctx)
 }
 
-/** Returns the user on success. Always does the same amount of hashing work. */
+/** Returns the user on success. Always does the same amount of hashing work. Does not record the sign-in. */
 export function checkLogin(ctx: ServiceCtx, email: string, password: string): User | null {
   const user = ctx.db.select().from(users).where(and(eq(users.siteId, ctx.siteId), eq(users.email, email.trim().toLowerCase()))).get()
   const ok = verifyPassword(password, user?.passwordHash ?? DUMMY_HASH)
   if (!user || !ok || user.status !== 'active') return null
-  ctx.db.update(users).set({ lastLoginAt: iso(ctx) }).where(eq(users.id, user.id)).run()
   return user
 }
 

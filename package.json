@@ -18,6 +18,7 @@
     "db:generate": "drizzle-kit generate",
     "seed": "tsx scripts/seed.ts",
     "agent-token": "tsx scripts/agent-token.ts",
+    "reset-2fa": "tsx scripts/reset-2fa.ts",
     "agent-docs": "tsx scripts/agent-docs.ts",
     "plugin-keygen": "tsx scripts/plugin-keygen.ts",
     "plugin-pack": "tsx scripts/plugin-pack.ts",

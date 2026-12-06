@@ -30,3 +30,4 @@ Short records of decisions that are locked in. Each has a status, the context, t
 | [0024](0024-skewstone-com-own-install.md) | skewstone.com runs as its own install on the same host until multisite can host a second site | Accepted |
 | [0025](0025-multisite-delivery-plan.md) | Multisite delivery plan: eight stages, smallest first; skewstone.com moves in at stage 7 | Accepted |
 | [0026](0026-liquid-glass-preview.md) | Liquid glass components, vendored, on a design preview page only | Proposed |
+| [0027](0027-liquid-glass-per-site.md) | Liquid Glass on published sites: per-site toggle, hooks in the markup, one injected runtime (proposed) | Proposed |

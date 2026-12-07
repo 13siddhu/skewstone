@@ -2012,6 +2012,11 @@ export function buildCsp(bag: Collector, tracking: SiteSettings['tracking'], css
     scripts.add('https://consent.cookiebot.com')
     frames.add('https://consent.cookiebot.com')
   }
+  // Cloudflare Web Analytics: script from static.cloudflareinsights.com; beacon to cloudflareinsights.com (manual) or 'self' /cdn-cgi/rum (auto-inject). 'self' is already in connect-src.
+  if (tracking.cloudflareWebAnalytics) {
+    scripts.add('https://static.cloudflareinsights.com')
+    connect.add('https://cloudflareinsights.com')
+  }
   for (const extra of tracking.scripts ?? []) {
     try {
       const origin = new URL(extra.src).origin

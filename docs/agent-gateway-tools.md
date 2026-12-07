@@ -1336,7 +1336,7 @@ Group: site_admin. Kind: manage. REST: `POST /agent/v1/manage/settings/update`.
 
 | Field | Type | Required | Meaning |
 | --- | --- | --- | --- |
-| `patch` | object | yes | Any subset of: name, primaryDomain (the public domain, like example.org), titlePattern, allowedEmbedProviders, tracking, seo, ai, mail, choices (media limits, embedHosts, embedAnyHost). Only the fields you send change. |
+| `patch` | object | yes | Any subset of: name, primaryDomain (like example.org), titlePattern, allowedEmbedProviders, tracking, seo, ai, mail, choices. Only the fields you send change. |
 | `reason` | string (max 500 chars) | yes | Who asked and what they asked, in one or two plain sentences of your own. Recorded in the audit log. Never put a secret or website text here. |
 
 ### Description sent to the AI

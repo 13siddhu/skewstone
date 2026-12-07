@@ -28,6 +28,14 @@ interface DomainRow { hostname: string; role: 'primary' | 'redirect' }
 
 const HOST = /^[a-z0-9-]+(\.[a-z0-9-]+)+$/
 
+// HSTS (the map is in deploy/nginx.conf.template) and a deny-by-default Permissions-Policy. Locations that set their own
+// add_header drop the server-level ones, so these go in every location as well.
+export const PERMISSIONS_POLICY = 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), bluetooth=(), hid=(), midi=(), accelerometer=(), gyroscope=(), magnetometer=(), display-capture=(), idle-detection=(), xr-spatial-tracking=()'
+const SECURITY_HEADERS = [
+  'add_header Strict-Transport-Security $strict_transport_security always;',
+  `add_header Permissions-Policy "${PERMISSIONS_POLICY}" always;`,
+]
+
 function varName(siteId: string): string {
   return siteId.toLowerCase().replace(/[^a-z0-9]/g, '_')
 }
@@ -48,6 +56,7 @@ function siteBlock(site: SiteRow, primary: string, redirects: string[], paths: {
     'add_header Cache-Control $edge_cache_control always;',
     'add_header X-Content-Type-Options "nosniff" always;',
     'add_header Referrer-Policy "strict-origin-when-cross-origin" always;',
+    ...SECURITY_HEADERS,
   ]
   const indent = (lines: string[], n: number) => lines.map((l) => ' '.repeat(n) + l).join('\n')
   const server = `server {
@@ -83,6 +92,7 @@ ${indent(headers, 2)}
     add_header Cache-Tag $cache_tags_${v} always;
     add_header Cache-Control "public, max-age=31536000, immutable" always;
     add_header X-Content-Type-Options "nosniff" always;
+    ${SECURITY_HEADERS.join('\n    ')}
     add_header Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; sandbox" always;
   }
 
@@ -101,6 +111,7 @@ ${indent(headers, 2)}
     add_header Cache-Tag $cache_tags_${v} always;
     add_header Cache-Control "public, max-age=31536000, immutable" always;
     add_header X-Content-Type-Options "nosniff" always;
+    ${SECURITY_HEADERS.join('\n    ')}
     add_header Content-Disposition "attachment" always;
   }
 
@@ -109,6 +120,7 @@ ${indent(headers, 2)}
     add_header Cache-Tag $cache_tags_${v} always;
     add_header Cache-Control "public, max-age=31536000, immutable" always;
     add_header X-Content-Type-Options "nosniff" always;
+    ${SECURITY_HEADERS.join('\n    ')}
   }
 }`
   const redirect = redirects.length

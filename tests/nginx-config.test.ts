@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { PERMISSIONS_POLICY } from '../server/services/multisite/edge'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const templatePath = join(root, 'deploy/nginx.conf.template')
@@ -98,6 +99,8 @@ describe('nginx config', () => {
     const referrer = 'add_header Referrer-Policy "strict-origin-when-cross-origin" always;'
     const pageCsp = 'add_header Content-Security-Policy $content_csp always;'
     const frameOptions = 'add_header X-Frame-Options "DENY" always;'
+    const hsts = 'add_header Strict-Transport-Security $strict_transport_security always;'
+    const permissions = `add_header Permissions-Policy "${PERMISSIONS_POLICY}" always;`
     const publicBlock = template.slice(0, template.indexOf('# Builder'))
     const builderBlock = template.slice(template.indexOf('# Builder'), template.indexOf('# Preview links'))
     const serverHeaders = publicBlock.slice(0, publicBlock.indexOf('\n  location '))
@@ -105,6 +108,8 @@ describe('nginx config', () => {
     expect(serverHeaders).toContain(frameOptions)
     expect(serverHeaders).toContain(nosniff)
     expect(serverHeaders).toContain(referrer)
+    expect(serverHeaders).toContain(hsts)
+    expect(serverHeaders).toContain(permissions)
     expect(template.match(/add_header Content-Security-Policy \$content_csp always;/g)).toHaveLength(1)
     expect(template.match(/add_header X-Frame-Options "DENY" always;/g)).toHaveLength(1)
 
@@ -131,6 +136,8 @@ describe('nginx config', () => {
       expect(body, marker).toContain(referrer)
       expect(body.split(nosniff).length - 1, marker).toBe(1)
       expect(body.split(referrer).length - 1, marker).toBe(1)
+      expect(body.split(hsts).length - 1, marker).toBe(1)
+      expect(body.split(permissions).length - 1, marker).toBe(1)
     }
     for (const marker of scripts) expect(locationBody(marker), marker).not.toContain('Content-Security-Policy')
     expect(locationBody('location /media/ {')).not.toContain('Content-Security-Policy')
@@ -145,6 +152,15 @@ describe('nginx config', () => {
     expect(locationBody('location / {')).not.toContain('add_header')
     expect(builderBlock).not.toContain('X-Content-Type-Options')
     expect(builderBlock).not.toContain('Referrer-Policy')
+  })
+
+  it('sends HSTS (max-age only) only when the request came over TLS, and a deny-by-default Permissions-Policy', () => {
+    expect(template).toMatch(/map \$http_x_forwarded_proto \$forwarded_proto \{\n {2}"" \$scheme;\n {2}default \$http_x_forwarded_proto;\n\}/)
+    expect(template).toMatch(/map \$forwarded_proto \$strict_transport_security \{\n {2}https "max-age=31536000";\n {2}default "";\n\}/)
+    for (const feature of ['camera', 'microphone', 'geolocation', 'payment', 'usb']) expect(PERMISSIONS_POLICY).toContain(`${feature}=()`)
+    // Features the shipped embeds delegate (the Vimeo embed asks for fullscreen and picture-in-picture) stay at the browser default.
+    expect(PERMISSIONS_POLICY).not.toMatch(/fullscreen|picture-in-picture|autoplay/)
+    expect(template.match(/add_header Strict-Transport-Security/g)!.length).toBe(template.match(/add_header Permissions-Policy/g)!.length)
   })
 
   it('passes only /s/ to the builder on the preview host, without credentials, and keeps the secret out of the log', () => {

@@ -16,6 +16,7 @@ const ga4 = ref('')
 const gtm = ref('')
 const plausible = ref('')
 const cookiebot = ref('')
+const cloudflareWebAnalytics = ref(false)
 const consent = ref<'banner' | 'none'>('banner')
 const tagsBeforeConsent = ref(false)
 const bannerText = ref('')
@@ -44,6 +45,7 @@ async function load() {
     gtm.value = t.gtm ?? ''
     plausible.value = t.plausible ?? ''
     cookiebot.value = t.cookiebot ?? ''
+    cloudflareWebAnalytics.value = t.cloudflareWebAnalytics ?? false
     consent.value = t.consent ?? 'banner'
     tagsBeforeConsent.value = t.tagsBeforeConsent ?? false
     bannerText.value = t.bannerText ?? ''
@@ -62,7 +64,7 @@ async function save() {
   try {
     const data = await api<SettingsPayload>('/settings', {
       method: 'PATCH',
-      body: { tracking: { ga4: emptyToNull(ga4.value), gtm: emptyToNull(gtm.value), plausible: emptyToNull(plausible.value), cookiebot: emptyToNull(cookiebot.value), consent: consent.value, tagsBeforeConsent: tagsBeforeConsent.value, bannerText: emptyToNull(bannerText.value), scripts: parseScripts(scriptsText.value) } },
+      body: { tracking: { ga4: emptyToNull(ga4.value), gtm: emptyToNull(gtm.value), plausible: emptyToNull(plausible.value), cookiebot: emptyToNull(cookiebot.value), cloudflareWebAnalytics: cloudflareWebAnalytics.value, consent: consent.value, tagsBeforeConsent: tagsBeforeConsent.value, bannerText: emptyToNull(bannerText.value), scripts: parseScripts(scriptsText.value) } },
     })
     saved.value = data.rebuilding ? 'Saved. Updating the live site now.' : 'Saved.'
   } catch (err) {
@@ -98,6 +100,10 @@ onMounted(load)
       <div class="mb-4">
         <FwbInput v-model="plausible" label="Plausible domain" placeholder="example.org" />
       </div>
+      <div class="mb-4">
+        <label class="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300"><input v-model="cloudflareWebAnalytics" type="checkbox" /> Cloudflare Web Analytics</label>
+        <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Allows the script Cloudflare injects when Web Analytics is on in your dashboard. Off by default. It is cookieless, so it does not show the consent banner.</p>
+      </div>
       <div class="mb-6">
         <FwbInput v-model="cookiebot" label="Cookiebot domain group id" />
         <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">A 36-character id from Cookiebot, if you use it for consent.</p>
@@ -111,7 +117,7 @@ onMounted(load)
         <legend class="mb-2 text-sm font-medium text-gray-900 dark:text-gray-100">Consent for Google tags</legend>
         <label class="mb-1 flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300"><input v-model="consent" type="radio" value="banner" name="consent" /> Ask visitors first (built-in banner, or Cookiebot if set)</label>
         <label class="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300"><input v-model="consent" type="radio" value="none" name="consent" /> Don't ask (no Consent Mode; only where cookie laws don't apply)</label>
-        <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Google Consent Mode starts as denied until a visitor accepts. Plausible is cookieless, so it never needs the banner.</p>
+        <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Google Consent Mode starts as denied until a visitor accepts. Plausible and Cloudflare Web Analytics are cookieless, so they never need the banner.</p>
       </fieldset>
       <div v-if="consent === 'banner'" class="mb-4">
         <label class="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300"><input v-model="tagsBeforeConsent" type="checkbox" /> Load Google tags before consent (cookieless pings while denied)</label>

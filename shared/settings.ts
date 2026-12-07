@@ -16,6 +16,8 @@ export const trackingSchema = z
     gtm: id(/^GTM-[A-Z0-9]{4,10}$/, 'GTM-ABC1234').nullable().default(null),
     plausible: id(/^[a-z0-9.-]{3,253}$/, 'example.org').nullable().default(null),
     cookiebot: id(/^[0-9a-f-]{36}$/, 'a Cookiebot domain group id (36 characters)').nullable().default(null),
+    /** Allow Cloudflare Web Analytics origins in the published-page CSP. Unset means off. Does not inject the script (Cloudflare does that). */
+    cloudflareWebAnalytics: z.boolean().optional(),
     /** How visitors are asked before Google tags run (ADR 0011). Unset means 'banner'. 'none' leaves Consent Mode out entirely: your call, for sites outside cookie-law areas. */
     consent: z.enum(['banner', 'none']).optional(),
     /** Load Google tags straight away with consent denied (Consent Mode "advanced": cookieless pings). Unset means off: tags wait for Accept. */

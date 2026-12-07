@@ -5402,6 +5402,9 @@
                               }
                             ]
                           },
+                          "cloudflareWebAnalytics": {
+                            "type": "boolean"
+                          },
                           "consent": {
                             "type": "string",
                             "enum": [
@@ -5695,7 +5698,7 @@
                       }
                     },
                     "additionalProperties": false,
-                    "description": "Any subset of: name, primaryDomain (the public domain, like example.org), titlePattern, allowedEmbedProviders, tracking, seo, ai, mail, choices (media limits, embedHosts, embedAnyHost). Only the fields you send change."
+                    "description": "Any subset of: name, primaryDomain (like example.org), titlePattern, allowedEmbedProviders, tracking, seo, ai, mail, choices. Only the fields you send change."
                   },
                   "reason": {
                     "type": "string",

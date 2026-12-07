@@ -1783,6 +1783,42 @@ function faviconTags(site: SiteRenderContext): string {
   `
 }
 
+function brandLogoUrl(site: SiteRenderContext, bag: Collector): string | null {
+  const id = site.brand?.logoMediaId
+  if (!id) return null
+  const entry = site.media[id]
+  if (!entry || entry.kind === 'video' || entry.kind === 'document' || entry.kind === 'font') return null
+  bag.media.add(id)
+  if (entry.kind === 'svg' || entry.mime === 'image/svg+xml') {
+    return publicUrl(site.origin, `/media/${id}.svg`)
+  }
+  const widths = widthsForMedia(entry)
+  const w = widths[widths.length - 1] ?? 320
+  return publicUrl(site.origin, `/media/${id}-${w}.webp`)
+}
+
+function organizationJsonLd(site: SiteRenderContext, bag: Collector): string {
+  const name = (site.name ?? '').trim()
+  const origin = site.origin?.trim() || null
+  const url = origin ? publicUrl(origin, '/') : ''
+  const logo = brandLogoUrl(site, bag) ?? ''
+  if (!name && !url && !logo) return ''
+  const data: Record<string, string> = {
+    '@context': 'https://schema.org',
+    '@type': 'Organization',
+  }
+  if (name) data.name = name
+  if (url) data.url = url
+  if (logo) data.logo = logo
+  const json = JSON.stringify(data)
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029')
+  return `<script type="application/ld+json">${json}</script>`
+}
+
 function renderShell(doc: PageDoc, site: SiteRenderContext, bag: Collector): VNode {
   const banner = site.banner
   if (banner) {
@@ -2263,6 +2299,7 @@ export async function renderPageHtml(input: {
   const ogImage = imageId ? publicUrl(site.origin, `/media/${imageId}-${ogW}.webp`) : ''
   const analytics = trackingNeedsScript(site.tracking)
   const preload = doc.blocks[0]?.type === 'Hero' || doc.blocks[0]?.type === 'VideoHero' ? firstHeroPreload(doc.blocks[0] as StoredBlock, site) : ''
+  const jsonLd = input.path === '/' ? organizationJsonLd(site, bag) : ''
   const pluginHead = emitPluginHead(doc, site)
   const html = `<!DOCTYPE html>
 <html lang="en">
@@ -2277,7 +2314,7 @@ export async function renderPageHtml(input: {
   ${ogImage ? `<meta property="og:image" content="${escapeHtml(ogImage)}">` : ''}
   <meta property="og:title" content="${escapeHtml(title)}">
   ${description ? `<meta property="og:description" content="${escapeHtml(description)}">\n  ` : ''}<meta name="twitter:card" content="${ogImage ? 'summary_large_image' : 'summary'}">
-  ${pluginHead}<style>${css}</style>
+  ${jsonLd ? `${jsonLd}\n  ` : ''}${pluginHead}<style>${css}</style>
   ${headHtml ? headHtml + '\n  ' : ''}${preload}
 </head>
 <body>

@@ -353,9 +353,10 @@ http {
         media: { [logoId]: entry(logoId), [darkId]: entry(darkId) },
       }),
     })
-    expect(withDark.html).toContain('site-header-dark')
-    expect(withDark.html).toContain(`/media/${darkId}-600.webp`)
-    expect(withDark.html).not.toContain(`/media/${logoId}-600.webp`)
+    const body = withDark.html.slice(withDark.html.indexOf('<body>'))
+    expect(body).toContain('site-header-dark')
+    expect(body).toContain(`/media/${darkId}-600.webp`)
+    expect(body).not.toContain(`/media/${logoId}-600.webp`)
     expect(withDark.deps.media).toContain(darkId)
 
     const filtered = await renderPageHtml({

@@ -30,7 +30,7 @@ Multisite is off by default. When it is on, one install holds many sites: each s
 published files, and one sign-in works on all of them with a role on each. See [Several sites](/guide/multisite) for
 what that looks like in the builder. For the person running the server, the install needs:
 
-- the flags `SITEBUILDER_INSTALL_DB`, `SITEBUILDER_ROLES_FROM_INSTALL=1` and `SITEBUILDER_MULTISITE=1`, and optionally `SITEBUILDER_SITES_ROOT_DOMAIN` for built-in addresses such as `<slug>.example.org`;
+- the flags `SITEBUILDER_INSTALL_DB` and `SITEBUILDER_MULTISITE=1`, and optionally `SITEBUILDER_SITES_ROOT_DOMAIN` for built-in addresses such as `<slug>.example.org`;
 - nginx on the builder host passing `/s/<slug>/` to the builder, and a generated edge file (`sites.conf`) that gives each live hostname its own server block. Create the `<data>/edge` folder and generate the file once (`npm run edge-config`); after that the builder keeps it in step with the list of sites (a couple of seconds after start, every 10 seconds, and straight after a site is created). Set `SITEBUILDER_EDGE_SYNC=0` to stop that. nginx reloads the file only after `nginx -t` passes;
 - `variables_hash_bucket_size 128;` and `variables_hash_max_size 4096;` in nginx's `http` block (the shipped template has them), or `nginx -t` fails once the first extra site exists;
 - for built-in addresses behind a Cloudflare Tunnel, a proxied wildcard DNS record and a matching wildcard ingress rule.

@@ -23,10 +23,12 @@ export default defineConfig({
           { text: 'Editing overview', link: '/guide/editing' },
           { text: 'Take donations with Stripe', link: '/guide/stripe-donations' },
           { text: 'Review and publish', link: '/guide/review-and-publish' },
+          { text: 'Tracking and consent', link: '/guide/tracking-and-consent' },
           { text: 'Plugins', link: '/guide/plugins' },
           { text: 'Several sites', link: '/guide/multisite' },
           { text: 'Hosting and install', link: '/guide/hosting' },
           { text: 'Deploy on a $6 VPS', link: '/guide/vps' },
+          { text: 'Two-factor sign-in', link: '/guide/two-factor' },
         ],
       },
       {

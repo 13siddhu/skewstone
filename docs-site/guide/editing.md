@@ -22,6 +22,8 @@ the middle and the type's **CSS** and **defaults** on the right. A button makes 
 
 Both are checked on save, and both are kept with each release, so a site rollback puts them back too.
 
+An admin can turn **Liquid Glass** on for a site in **Settings, Publishing** (off by default). When it is on, buttons and cards on the public site are drawn as liquid glass; the theme underneath stays, and visitors with reduced motion, no WebGL or a low-end phone see the ordinary look. In Sections you can turn glass off or tint it for each section type, and a section's own CSS can switch it off with `--sk-glass: off`.
+
 Donation forms, videos, maps and sign-up forms are embeds from a provider you already use, such as Virtuous, Vimeo or Mailchimp. A generic iframe can frame any https page whose host an admin has allowed under Settings, Security. To take a gift with your own Stripe account, add a Stripe donation section: it is only links to Payment Links you create. See [Take donations with Stripe Payment Links](/guide/stripe-donations). Skewstone does not take the payment itself.
 
 Next: [Review and publish](/guide/review-and-publish).

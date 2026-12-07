@@ -71,7 +71,7 @@ Outbound email is needed for invites, password resets and approvals, so it is pa
 
 ## Multisite
 
-One install can hold several sites: a SQLite file per site plus one small shared `install.db` for people, memberships, sessions, sites and domains ([ADR 0021](decisions/0021-multisite.md), delivered in stages by [ADR 0025](decisions/0025-multisite-delivery-plan.md)). It is **off by default**. Stages 1 to 6 are built; stages 7 and 8 and the items under "Not built yet" are planned. A fresh install runs one site exactly as before.
+One install can hold several sites: a SQLite file per site plus one small shared `install.db` for people, memberships, sessions, sites and domains ([ADR 0021](decisions/0021-multisite.md), delivered in stages by [ADR 0025](decisions/0025-multisite-delivery-plan.md)). It is **off by default**. Stages 1 to 6, stage 7 import (`scripts/site.ts import`, #72) and the manual-mode Domains screen (#74) are built. Cloudflare for SaaS is not yet. A fresh install runs one site exactly as before.
 
 **Flags** (all in the builder's environment, see `deploy/env.example`; each step needs the ones above it):
 
@@ -83,6 +83,8 @@ One install can hold several sites: a SQLite file per site plus one small shared
 | `SITEBUILDER_SITES_ROOT_DOMAIN=skewstone.com` | Optional. Gives each new site a built-in address `<slug>.<root>` (needs the wildcard DNS and edge config below). |
 | `SITEBUILDER_SITE_POOL_CAP=32` | How many site databases the builder keeps open. |
 | `SITEBUILDER_EDGE_SYNC=0` | Optional. The builder keeps `edge/sites.conf` in step whenever `<data>/edge` exists (see below). Set this to `0` to stop that. |
+| `SITEBUILDER_SITES_DATA_ROOT` | Optional. Directory that holds each v2 site's files (`sites/<id>/`, with that site's database, media and releases). Default: the directory that contains `install.db`. |
+| `SITEBUILDER_SOURCE_SECRET_KEY` | Used only when importing a standalone install with `npx tsx scripts/site.ts import`. The source install's secret key, needed only if that source stores secrets. Alternatively pass `--source-key-file`. Never printed. No default. |
 
 **What you get**
 
@@ -92,7 +94,8 @@ One install can hold several sites: a SQLite file per site plus one small shared
 - **Worker and backups.** The worker drains every active site, and one site failing does not stop the others. One install-wide backup covers every site (ADR 0028).
 - **Plugins** are installed per site, so two sites can run different versions of a plugin ([plugins.md](plugins.md)).
 - **AI tokens** belong to a person and belong to one site; a token used on another site gets `401` ([agent-gateway.md](agent-gateway.md#make-a-token)).
-- **Domains and the edge config.** `server/services/multisite/domains.ts` keeps each site's hostnames in `install.db` (built-in `<slug>.<root>`, custom domains `pending` until an operator confirms the DNS, one primary, the rest redirect). `npm run edge-config -- --install <install.db> --out <dir> --sites-root <dir>` writes `sites.conf`: one nginx server block per v2 site with live domains, a 301 for redirect domains, and an empty 404 `default_server` for unknown hosts. Once `<data>/edge` exists, the builder keeps that file in step with `install.db` (a couple of seconds after start, every 10 seconds, and straight after a site is created; it only rewrites the file when the text changes). Set `SITEBUILDER_EDGE_SYNC=0` to stop that. The nginx entrypoint reloads when the file or a site's live maps change, and only after `nginx -t` passes. The shipped nginx config still does not include the file until you add the include at go-live; site #1 keeps its `PUBLIC_HOST` block. There is no Domains screen yet.
+- **Import.** `npx tsx scripts/site.ts import --from <copy dir> --slug <slug>` brings a standalone install in as a v2 site (#72). Always run it on a copy of the source data, never a live directory. If the source stores secrets, pass its key with `--source-key-file` or `SITEBUILDER_SOURCE_SECRET_KEY` (never printed). Re-running for the same source or slug is refused.
+- **Domains and the edge config.** `server/services/multisite/domains.ts` keeps each site's hostnames in `install.db` (built-in `<slug>.<root>`, custom domains `pending` until an operator confirms the DNS, one primary, the rest redirect). `npm run edge-config -- --install <install.db> --out <dir> --sites-root <dir>` writes `sites.conf`: one nginx server block per v2 site with live domains, a 301 for redirect domains, and an empty 404 `default_server` for unknown hosts. Once `<data>/edge` exists, the builder keeps that file in step with `install.db` (a couple of seconds after start, every 10 seconds, and straight after a site is created; it only rewrites the file when the text changes). Set `SITEBUILDER_EDGE_SYNC=0` to stop that. The nginx entrypoint reloads when the file or a site's live maps change, and only after `nginx -t` passes. The shipped nginx config still does not include the file until you add the include at go-live; site #1 keeps its `PUBLIC_HOST` block. **Settings, Domains** is the manual-mode screen for this: on every site but the first, a site admin adds a custom hostname and sees the DNS records to create (a CNAME, or an ALIAS / flattened CNAME for a bare domain, pointing at the built-in address, and a TXT record at `_skewstone.<hostname>`). A platform operator confirms those records and puts the address live, or marks it failed. A live custom address can be made the primary; a custom address that is not the live primary can be removed. The first site's address stays in Settings, General (the list on Domains is read-only there). Every change syncs the edge config. Cloudflare for SaaS is not built yet.
 - **nginx variable room.** Edge sites add per-site map variables, and the default 64-byte hash bucket is too small ("could not build variables_hash" from `nginx -t`). The shipped `deploy/nginx.conf.template` sets `variables_hash_bucket_size 128;` and `variables_hash_max_size 4096;`. Keep both lines if you use your own nginx config.
 
 **Switching it on** is a staged, reversible job with its own checklist: [how-to/multisite-go-live.md](how-to/multisite-go-live.md).
@@ -101,7 +104,7 @@ One install can hold several sites: a SQLite file per site plus one small shared
 
 **Run the copy by hand.** `npm run install-db -- --site <sitebuilder.db> --install <install.db>` prints what changed. A second run with nothing changed prints all zeros.
 
-**Not built yet** (planned in ADR 0025): a Domains screen with Cloudflare for SaaS, moving skewstone.com in as a second site (stage 7), and retiring the demo's process-wide sandboxes (stage 8). Rolling a site back does not restore which plugin versions were enabled.
+**Not built yet** (planned in ADR 0025): Cloudflare for SaaS on the Domains screen, the cutover that moves skewstone.com in as a second site (the stage 7 import script is ready), and retiring the demo's process-wide sandboxes. Rolling a site back does not restore which plugin versions were enabled.
 
 ## Liquid Glass kill switch
 

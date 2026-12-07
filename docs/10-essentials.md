@@ -123,8 +123,8 @@ In the spirit of doing one thing well, the list is deliberately lean. Anything t
 | Site name and domain | Site name, primary domain, title pattern | must | Settings > General |
 | Favicon and app icons | Generated from the logo, with an override | must | Brand (from logo), Settings > General |
 | 404 page | On-brand not-found page built from blocks | must | Pages (system page) |
-| Analytics and tag manager | Named integrations by id (GA4, Tag Manager, Plausible), no raw snippet slot (ADR 0011) | must | Settings > Tracking and consent |
-| Cookie consent | Cookiebot by id to start with; tracking waits for consent (Consent Mode defaults to denied) | must | Settings > Tracking and consent |
+| Analytics and tag manager | Named integrations by id (GA4, Tag Manager, Plausible), no raw snippet slot (ADR 0011) | must | Settings > Tracking |
+| Cookie consent | Built-in banner when something needs consent (GA4, Tag Manager, or an extra script not marked necessary). Cookiebot is optional and replaces the built-in banner if set. Consent Mode defaults to denied. `consent` is `banner` (ask first, the default) or `none` (don't ask). `tagsBeforeConsent` loads Google tags before Accept (cookieless pings while denied) | must | Settings > Tracking |
 | Languages | Locale-aware data model from day one; translated pages and a language switcher later | later | Settings > Languages, page editor language switch |
 | Legal pages | Starter privacy and cookies pages to adapt | nice | Pages (from templates) |
 
@@ -174,7 +174,7 @@ Custom HTML, a head snippet and extra tracking scripts are available when an adm
 
 ## Decided
 
-- Cookie consent: named integrations (Cookiebot first), no built-in banner in v1.
+- Cookie consent: a built-in banner (default `consent: banner`) when GA4, Tag Manager, or a non-necessary extra script is set; Consent Mode defaults to denied; Cookiebot is optional and brings its own banner; `tagsBeforeConsent` loads Google tags before Accept; `consent: none` leaves Consent Mode out.
 - Redirects: nginx map in v1.
 - Sign in: Cloudflare Access in front plus the builder's own email and password. Magic links later.
 - Contact forms: embeds in v1; a native form is not planned.

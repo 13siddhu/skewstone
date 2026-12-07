@@ -456,7 +456,8 @@ With multisite on ([16-operations.md](16-operations.md#multisite), [ADR 0021](de
 
 A platform operator creates a site from **Settings, Sites** (or `POST /api/v1/sites`): a name, an optional address name, and they become its first admin. Admins invite people from **Settings, Users**. On the first site the invite goes out by email. On any other site, a brand-new person gets a one-time link (`/invite#token=…`), shown once to the admin, valid for 7 days; someone who already has an account is added and can sign in and open that site at once. Operators are made on the first site.
 
-Not built yet: a Domains screen.
+**Settings, Domains** lists the site's addresses. On the first site the list is read-only: that address is set in Settings, General. On any other site, a site admin can add a custom hostname; the screen shows the DNS records to create (a CNAME, or an ALIAS / flattened CNAME for a bare domain, pointing at the built-in address, and a TXT record at `_skewstone.<hostname>`). A platform operator checks those records and puts the address live, or marks it failed. A live custom address can be made the primary; a custom address that is not the live primary can be removed. Cloudflare for SaaS is not built yet.
+
 
 ## Open questions
 

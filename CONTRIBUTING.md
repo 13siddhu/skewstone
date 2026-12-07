@@ -63,4 +63,4 @@ The public demo password `skewstone-demo` is not a secret. It is printed on the 
 
 ## Official plugins
 
-Only maintainers sign official plugins. The private signing key is never committed and never placed on the public demo host. Contributors do not need it to open a pull request. The keygen script arrives with the plugins release. Do not invent a key or add one to this repo.
+Only maintainers sign official plugins. The private signing key is never committed and never placed on the public demo host. Contributors do not need it to open a pull request. Maintainers make a key with `npm run plugin-keygen` (the private key is written to a path outside this repository and is never printed). Do not invent a key or add one to this repo.

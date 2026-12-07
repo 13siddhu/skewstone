@@ -15,12 +15,11 @@ default. Paths assume the standard compose install (`deploy/docker-compose.yml`)
 ## 1. Env flags (the builder's `.env`, then restart the builder container)
 ```
 SITEBUILDER_INSTALL_DB=/var/lib/sitebuilder/data/install.db
-SITEBUILDER_ROLES_FROM_INSTALL=1
 SITEBUILDER_MULTISITE=1
 SITEBUILDER_SITES_ROOT_DOMAIN=skewstone.com    # only if step 3 (wildcard DNS) is going ahead; otherwise leave unset
 ```
 Effect: everyone signs in again once (sessions move to `install.db`). The first site is unchanged at its plain paths.
-Rollback: remove `SITEBUILDER_MULTISITE` (and the others) and restart. The first site works as before. New sites stay on disk,
+Rollback: remove `SITEBUILDER_MULTISITE` and restart. The first site works as before. New sites stay on disk,
 unreachable.
 
 ## 2. nginx (the compose nginx of the install)

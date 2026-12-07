@@ -23,7 +23,7 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY --from=build /app/.output ./.output
 COPY --from=build /app/package.json ./
 COPY --from=build /app/scripts ./scripts
-# demo:golden and demo:sweep import the TypeScript sources. The product seed still runs on the host.
+# demo:golden, demo:sweep and the product seed import the TypeScript sources, so server/ and shared/ are copied into the image.
 COPY --from=build /app/server ./server
 COPY --from=build /app/shared ./shared
 # Official plugin sources, packed unsigned when a site template runs without SITEBUILDER_PLUGIN_REPO_DIR.

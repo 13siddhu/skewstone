@@ -110,6 +110,13 @@ describe('skewstone nginx', () => {
     expect(ingress).not.toContain('credentials')
   })
 
+  it('sends frame-ancestors and X-Frame-Options on published demo pages, which do not use csp.map', () => {
+    const site = section('demo-site')
+    const serverHeaders = site.slice(0, site.indexOf('location'))
+    expect(serverHeaders).toContain("add_header Content-Security-Policy \"frame-ancestors 'none'\" always;")
+    expect(serverHeaders).toContain('add_header X-Frame-Options "DENY" always;')
+  })
+
   it('keeps the demo agent door private: loopback only, not in the tunnel, and 404 on the public builder', () => {
     const door = section('demo agent door (private)')
     expect(door).toContain('listen 127.0.0.1:8086;')

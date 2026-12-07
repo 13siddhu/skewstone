@@ -5,6 +5,8 @@ Releases follow semantic versioning ([docs/16-operations.md](docs/16-operations.
 
 ## Unreleased
 
+- **Published-page clickjacking headers:** `frame-ancestors 'none'` is no longer in the page CSP `<meta>` (browsers ignore it there). The release `csp.map` and the shipped public nginx, multisite edge and demo public site send it as an HTTP header, with `X-Frame-Options: DENY`.
+
 ## v0.2.0 (2026-12-07)
 
 Self-hosting without Cloudflare, install-wide backups, tokens that mint tokens, consent that starts denied, and owner

@@ -2032,9 +2032,14 @@ export function buildCsp(bag: Collector, tracking: SiteSettings['tracking'], css
     `base-uri 'self'`,
     `form-action 'self'`,
     `object-src 'none'`,
-    `frame-ancestors 'none'`,
   ]
   return parts.join('; ') + ';'
+}
+
+/** Browsers ignore frame-ancestors in a meta CSP and log a warning. Use this form for the HTTP header and for csp.map. */
+export function cspWithFrameAncestors(csp: string): string {
+  if (/(?:^|;)\s*frame-ancestors\b/i.test(csp)) return csp
+  return csp.replace(/;?\s*$/, '') + "; frame-ancestors 'none';"
 }
 
 function trackingNeedsScript(tracking: SiteSettings['tracking']): boolean {

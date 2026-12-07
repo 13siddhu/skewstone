@@ -22,6 +22,7 @@ import {
   htmlPathFor,
   loadPageDoc,
   loadSiteRenderContext,
+  cspWithFrameAncestors,
   nginxMapLines,
   redirectsMap,
   renderAnalyticsJs,
@@ -178,7 +179,7 @@ function writeSiteFiles(ctx: ServiceCtx, dest: string, manifest: ReleaseManifest
     if (html.includes('src="/thermometer.js"')) needsThermometerJs = true
     if (html.includes('src="/glass.js"')) needsGlassJs = true
     const match = html.match(/http-equiv="Content-Security-Policy" content="([^"]*)"/)
-    if (match?.[1]) cspEntries.push({ uri: entry.path, value: unescapeHtml(match[1]) })
+    if (match?.[1]) cspEntries.push({ uri: entry.path, value: cspWithFrameAncestors(unescapeHtml(match[1])) })
   }
   // Write header.js, hero.js and thermometer.js into this release only when a page references them.
   // Leave an existing file in place when this release does not ask for it: hardLinkCopy already

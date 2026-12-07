@@ -114,6 +114,8 @@ describe('gate test 6 (edge half): generated nginx config', () => {
     expect(bravo).not.toContain(A)
     expect(conf).toContain(`include /var/lib/sitebuilder/sites/${A}/current/cache-tags.map;`)
     expect(conf).toContain(`default "${A}:shell";`)
+    expect(alpha).toContain('add_header X-Frame-Options "DENY" always;')
+    expect(conf).toContain("default \"default-src 'self'; frame-ancestors 'none';\";")
   })
 
   it('serves a page at its clean URL without a slash redirect, and keeps the per-page header maps matching', () => {

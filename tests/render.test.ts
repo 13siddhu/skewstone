@@ -12,7 +12,7 @@ import { createMediaRenditionsHandler, updateMedia, uploadMedia } from '../serve
 import { applyPageOps, createPage, getPage } from '../server/services/pages'
 import { createPublishHandler, currentRelease, unpublishPage } from '../server/services/publish'
 import { createFileReleaseWriter, readCurrentReleaseId } from '../server/services/release'
-import { EMBED_JS, HERO_JS, THERMOMETER_JS, STYLE_HASH, THEME_CSS, escapeHtml, htmlPathFor, nginxMapLines, publicUrl, redirectsMap, renderAnalyticsJs, renderPageHtml, robotsTxt, siteOrigin, sitemapXml, styleHash, type SiteRenderContext } from '../server/services/render'
+import { EMBED_JS, HERO_JS, THERMOMETER_JS, STYLE_HASH, THEME_CSS, buildCsp, cspWithFrameAncestors, escapeHtml, htmlPathFor, nginxMapLines, publicUrl, redirectsMap, renderAnalyticsJs, renderPageHtml, robotsTxt, siteOrigin, sitemapXml, styleHash, type SiteRenderContext } from '../server/services/render'
 import { CssRejected } from '../shared/css/sanitize'
 import { Hero, MatchThermometer, TrustStrip } from '../shared/blocks/library'
 import { emptyPageDoc } from '../shared/page'
@@ -1284,7 +1284,27 @@ describe('published photos', () => {
   })
 })
 
+describe('published page CSP', () => {
+  const tracking = { ga4: null, gtm: null, plausible: null, cookiebot: null }
+  const bag = { scriptSrcs: new Set(), styleSrcs: new Set(), frameSrcs: new Set(), imgSrcs: new Set(), fontSrcs: new Set(), connectSrcs: new Set(), scriptHashes: new Set(), needsVirtuousEmbed: false } as unknown as Parameters<typeof buildCsp>[0]
+
+  it('omits frame-ancestors from the meta policy', () => {
+    const csp = buildCsp(bag, tracking)
+    expect(csp).not.toMatch(/frame-ancestors/)
+    expect(csp).toContain("object-src 'none'")
+  })
+
+  it('adds frame-ancestors for the HTTP header and csp.map, and does not duplicate it', () => {
+    const csp = buildCsp(bag, tracking)
+    const header = cspWithFrameAncestors(csp)
+    expect(header).toContain("frame-ancestors 'none'")
+    expect(header.startsWith(csp.replace(/;\s*$/, ''))).toBe(true)
+    expect(cspWithFrameAncestors(header)).toBe(header)
+  })
+})
+
 describe('published custom CSS', () => {
+
   it('writes the style hash into the page and into csp.map', async () => {
     const s = setup()
     s.ctx.db.update(sites).set({ primaryDomain: 'example.org' }).where(eq(sites.id, s.ctx.siteId)).run()
@@ -1313,7 +1333,10 @@ describe('published custom CSS', () => {
     expect(html).toContain('data-sb-css="b_css01"')
     const meta = html.match(/http-equiv="Content-Security-Policy" content="([^"]*)"/)?.[1] ?? ''
     expect(meta).toContain(escapeHtml(hash))
-    expect(readFileSync(join(root, 'releases', releaseId, 'csp.map'), 'utf8')).toContain(hash)
+    expect(meta).not.toContain('frame-ancestors')
+    const map = readFileSync(join(root, 'releases', releaseId, 'csp.map'), 'utf8')
+    expect(map).toContain(hash)
+    expect(map).toContain("frame-ancestors 'none'")
   })
 
   it('does not write rejected CSS into a release', async () => {

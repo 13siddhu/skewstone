@@ -44,6 +44,7 @@ function siteBlock(site: SiteRow, primary: string, redirects: string[], paths: {
   const headers = [
     `add_header Cache-Tag $cache_tags_${v} always;`,
     `add_header Content-Security-Policy $content_csp_${v} always;`,
+    'add_header X-Frame-Options "DENY" always;',
     'add_header Cache-Control $edge_cache_control always;',
     'add_header X-Content-Type-Options "nosniff" always;',
     'add_header Referrer-Policy "strict-origin-when-cross-origin" always;',

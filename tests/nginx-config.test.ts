@@ -97,13 +97,16 @@ describe('nginx config', () => {
     const nosniff = 'add_header X-Content-Type-Options "nosniff" always;'
     const referrer = 'add_header Referrer-Policy "strict-origin-when-cross-origin" always;'
     const pageCsp = 'add_header Content-Security-Policy $content_csp always;'
+    const frameOptions = 'add_header X-Frame-Options "DENY" always;'
     const publicBlock = template.slice(0, template.indexOf('# Builder'))
     const builderBlock = template.slice(template.indexOf('# Builder'), template.indexOf('# Preview links'))
     const serverHeaders = publicBlock.slice(0, publicBlock.indexOf('\n  location '))
     expect(serverHeaders).toContain(pageCsp)
+    expect(serverHeaders).toContain(frameOptions)
     expect(serverHeaders).toContain(nosniff)
     expect(serverHeaders).toContain(referrer)
     expect(template.match(/add_header Content-Security-Policy \$content_csp always;/g)).toHaveLength(1)
+    expect(template.match(/add_header X-Frame-Options "DENY" always;/g)).toHaveLength(1)
 
     const locationBody = (marker: string) => {
       const start = publicBlock.indexOf(marker)

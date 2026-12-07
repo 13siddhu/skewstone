@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { PERMISSIONS_POLICY } from '../server/services/multisite/edge'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const nginx = readFileSync(join(root, 'deploy/skewstone/nginx.conf'), 'utf8')
@@ -112,9 +113,19 @@ describe('skewstone nginx', () => {
 
   it('sends frame-ancestors and X-Frame-Options on published demo pages, which do not use csp.map', () => {
     const site = section('demo-site')
-    const serverHeaders = site.slice(0, site.indexOf('location'))
+    const serverHeaders = site.slice(0, site.indexOf('\n  location '))
     expect(serverHeaders).toContain("add_header Content-Security-Policy \"frame-ancestors 'none'\" always;")
     expect(serverHeaders).toContain('add_header X-Frame-Options "DENY" always;')
+  })
+
+  it('sends HSTS over TLS only and the Permissions-Policy on every demo-site response', () => {
+    expect(nginx).toMatch(/map \$skew_forwarded_proto \$skew_hsts \{\n {2}https "max-age=31536000";\n {2}default "";\n\}/)
+    const site = section('demo-site')
+    const hsts = 'add_header Strict-Transport-Security $skew_hsts always;'
+    const permissions = `add_header Permissions-Policy "${PERMISSIONS_POLICY}" always;`
+    // The server block plus its three locations (robots.txt, documents, other media): each sets add_header, so each repeats these.
+    expect(site.split(hsts).length - 1).toBe(4)
+    expect(site.split(permissions).length - 1).toBe(4)
   })
 
   it('keeps the demo agent door private: loopback only, not in the tunnel, and 404 on the public builder', () => {

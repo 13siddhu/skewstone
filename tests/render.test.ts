@@ -90,6 +90,22 @@ describe('public-site renderer', () => {
     expect(rendered.deps.bundleId).toBeTruthy()
   })
 
+  it('emits og:description and twitter:card, and twitter:card alone without a description', async () => {
+    const doc = emptyPageDoc('Winter appeal')
+    doc.seo.description = 'Help "us" <this> winter & beyond.'
+    const withDescription = await renderPageHtml({ doc, pageId: 'pg_winter', versionId: 'ver_1', path: '/winter-appeal', site: site() })
+    expect(withDescription.html).toContain('<meta property="og:description" content="Help &quot;us&quot; &lt;this&gt; winter &amp; beyond.">')
+    expect(withDescription.html).toContain('<meta name="twitter:card" content="summary">')
+
+    const bare = emptyPageDoc('Home')
+    const withoutDescription = await renderPageHtml({ doc: bare, pageId: 'pg_home', versionId: 'ver_1', path: '/', site: site() })
+    expect(withoutDescription.html).not.toContain('og:description')
+    expect(withoutDescription.html).toContain('<meta name="twitter:card" content="summary">')
+
+    const withImage = await renderPageHtml({ doc: bare, pageId: 'pg_home', versionId: 'ver_1', path: '/', site: site({ defaultSocialImage: 'med_social' }) })
+    expect(withImage.html).toContain('<meta name="twitter:card" content="summary_large_image">')
+  })
+
   it('renders a video hero with a poster and a muted looping video for larger screens', async () => {
     const doc = emptyPageDoc('Home')
     doc.blocks = [

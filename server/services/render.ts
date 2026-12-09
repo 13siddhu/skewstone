@@ -2276,8 +2276,7 @@ export async function renderPageHtml(input: {
   ${canonical ? `<link rel="canonical" href="${escapeHtml(canonical)}">` : ''}
   ${ogImage ? `<meta property="og:image" content="${escapeHtml(ogImage)}">` : ''}
   <meta property="og:title" content="${escapeHtml(title)}">
-  ${description ? `<meta property="og:description" content="${escapeHtml(description)}">` : ''}
-  <meta name="twitter:card" content="${ogImage ? 'summary_large_image' : 'summary'}">
+  ${description ? `<meta property="og:description" content="${escapeHtml(description)}">\n  ` : ''}<meta name="twitter:card" content="${ogImage ? 'summary_large_image' : 'summary'}">
   ${pluginHead}<style>${css}</style>
   ${headHtml ? headHtml + '\n  ' : ''}${preload}
 </head>

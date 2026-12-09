@@ -347,16 +347,17 @@ http {
       pageId: 'pg_home',
       versionId: 'ver_1',
       path: '/',
+      // No origin: the home page's Organization JSON-LD names the light logo, but only when there is an origin.
       site: site({
+        origin: null,
         brand: { ...defaultBrandDoc(), logoMediaId: logoId, logoDarkMediaId: darkId },
         header,
         media: { [logoId]: entry(logoId), [darkId]: entry(darkId) },
       }),
     })
-    const body = withDark.html.slice(withDark.html.indexOf('<body>'))
-    expect(body).toContain('site-header-dark')
-    expect(body).toContain(`/media/${darkId}-600.webp`)
-    expect(body).not.toContain(`/media/${logoId}-600.webp`)
+    expect(withDark.html).toContain('site-header-dark')
+    expect(withDark.html).toContain(`/media/${darkId}-600.webp`)
+    expect(withDark.html).not.toContain(`/media/${logoId}-600.webp`)
     expect(withDark.deps.media).toContain(darkId)
 
     const filtered = await renderPageHtml({

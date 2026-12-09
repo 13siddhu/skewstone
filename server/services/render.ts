@@ -1681,6 +1681,13 @@ function renderMobileNav(site: SiteRenderContext, bag: Collector): VNode | null 
   ])
 }
 
+/** The site-relative URL a logo is served from: the SVG itself, or the widest raster rendition. */
+function logoSrcPath(id: string, entry: MediaCatalogEntry): string {
+  if (entry.kind === 'svg' || entry.mime === 'image/svg+xml') return `/media/${id}.svg`
+  const widths = widthsForMedia(entry)
+  return `/media/${id}-${widths[widths.length - 1] ?? 320}.webp`
+}
+
 function logoOrName(site: SiteRenderContext, bag: Collector, opts: { dark?: boolean } = {}): VNode | string {
   const dark = !!opts.dark
   const darkId = site.brand?.logoDarkMediaId
@@ -1699,7 +1706,7 @@ function logoOrName(site: SiteRenderContext, bag: Collector, opts: { dark?: bool
   if (entry.kind === 'svg' || entry.mime === 'image/svg+xml') {
     return h('img', {
       class: className,
-      src: `/media/${id}.svg`,
+      src: logoSrcPath(id, entry),
       alt,
       width: box.width,
       height: box.height,
@@ -1707,10 +1714,9 @@ function logoOrName(site: SiteRenderContext, bag: Collector, opts: { dark?: bool
     })
   }
   const widths = widthsForMedia(entry)
-  const srcW = widths[widths.length - 1] ?? 320
   return h('img', {
     class: className,
-    src: `/media/${id}-${srcW}.webp`,
+    src: logoSrcPath(id, entry),
     srcset: widths.map((w) => `/media/${id}-${w}.webp ${w}w`).join(', '),
     sizes: '(max-width: 1023px) 134px, 224px',
     alt,
@@ -1783,18 +1789,15 @@ function faviconTags(site: SiteRenderContext): string {
   `
 }
 
+/** The brand logo as an absolute URL for structured data. None without a site origin, the same as the page `url`. */
 function brandLogoUrl(site: SiteRenderContext, bag: Collector): string | null {
+  const origin = site.origin?.trim()
   const id = site.brand?.logoMediaId
-  if (!id) return null
+  if (!origin || !id) return null
   const entry = site.media[id]
   if (!entry || entry.kind === 'video' || entry.kind === 'document' || entry.kind === 'font') return null
   bag.media.add(id)
-  if (entry.kind === 'svg' || entry.mime === 'image/svg+xml') {
-    return publicUrl(site.origin, `/media/${id}.svg`)
-  }
-  const widths = widthsForMedia(entry)
-  const w = widths[widths.length - 1] ?? 320
-  return publicUrl(site.origin, `/media/${id}-${w}.webp`)
+  return publicUrl(origin, logoSrcPath(id, entry))
 }
 
 function organizationJsonLd(site: SiteRenderContext, bag: Collector): string {

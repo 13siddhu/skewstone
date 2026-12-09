@@ -51,13 +51,13 @@ In the spirit of doing one thing well, the list is deliberately lean. Anything t
 
 | Feature | Description | Priority | Where in the GUI |
 | --- | --- | --- | --- |
-| Page meta | Title (with site pattern), meta description | must | Page editor > Page tab > SEO |
+| Page meta | Title (with site pattern), meta description (also sent as `og:description` when set, with a `twitter:card` tag) | must | Page editor > Page tab > SEO |
 | Social image | Open Graph and Twitter card image, defaults to the hero, cropped to 1200 x 630 | must | Page editor > Page tab > SEO |
 | Canonical and noindex | Canonical URL and a noindex toggle per page | must | Page editor > Page tab > SEO |
 | sitemap.xml | Generated on publish from indexable pages | must | Automatic (view in Settings > SEO) |
 | robots.txt | Sensible default, editable by admins | must | Settings > SEO |
 | Redirects | Old path to new path table (301 or 302), output to nginx on publish | must | Settings > Redirects |
-| Structured data | JSON-LD for the organisation (for example NGO or Organization), breadcrumbs, articles, events | nice | Automatic from blocks and Settings > SEO |
+| Structured data | JSON-LD for the organisation (for example NGO or Organization), breadcrumbs, articles, events. Shipped: an `Organization` on the home page only, with the site name, plus the site address and brand logo when the site has an origin. The rest is not built | nice | Automatic from the site name, origin and brand logo |
 | SEO checks | Warn about missing titles, descriptions, duplicate titles, broken links | nice | Review screen, page editor |
 
 ## Users, roles and auth

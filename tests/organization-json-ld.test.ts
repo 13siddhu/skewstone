@@ -126,6 +126,23 @@ describe('Organization JSON-LD on the home page', () => {
       name: 'Example charity',
     })
 
+    // A logo alone is not enough: without an origin it would be a relative URL, so it is left out, like `url`.
+    const brandWithLogo = defaultBrandDoc()
+    brandWithLogo.logoMediaId = 'm_logo0001'
+    const noOriginWithLogo = await renderPageHtml({
+      doc: emptyPageDoc('Home'),
+      pageId: 'pg_home',
+      versionId: 'ver_1',
+      path: '/',
+      site: makeSite({ origin: null, brand: brandWithLogo, media: { m_logo0001: mediaEntry() } }),
+    })
+    expect(noOriginWithLogo.html).not.toContain('"logo"')
+    expect(JSON.parse(extractJsonLd(noOriginWithLogo.html)[0]!)).toEqual({
+      '@context': 'https://schema.org',
+      '@type': 'Organization',
+      name: 'Example charity',
+    })
+
     const allEmpty = await renderPageHtml({
       doc: emptyPageDoc('Home'),
       pageId: 'pg_home',
